@@ -1,0 +1,347 @@
+import { boundsOf, intersects } from '../geometry';
+import { strokePathData } from '../ink/outline';
+import { PENS } from '../pens';
+import { frameOnScreen } from '../select';
+import { RULER_HALF, rulerDegrees, type Ruler } from '../tools/ruler';
+import { isDarkColor, type Box, type Paper, type SceneElement, type StrokeElement } from '../types';
+import { visibleBounds, type Camera } from '../viewport';
+import { paintBox, paintStroke, type PaintEnv } from './paint';
+
+const DOT_STEP = 24;
+const GRID_STEP = 24;
+const RULE_STEP = 32;
+
+/** Eraser outline shown under the finger, in world units. */
+export interface Cursor {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Everything drawn on top of the scene while the user is in the middle of something. */
+export interface LiveLayer {
+  /** The stroke or shape being drawn. */
+  element: SceneElement | null;
+  cursor: Cursor | null;
+  /** The lasso loop so far, flat [x, y, …] in world units. */
+  lasso: number[] | null;
+  /** Frame around the current selection; handles are hidden for locked selections. */
+  frame: { box: Box; handles: boolean } | null;
+  /** Laser-pointer trails: flat [x, y, …] in world units, each with its current strength 0–1. */
+  laser?: { points: number[]; alpha: number }[];
+  ruler?: Ruler | null;
+}
+
+/**
+ * Two stacked canvases: `scene` holds the paper and all finished content and is only
+ * redrawn when something changes; `live` holds just what is under the finger, so each
+ * new touch sample costs one small repaint.
+ */
+export class Renderer {
+  private sctx: CanvasRenderingContext2D;
+  private lctx: CanvasRenderingContext2D;
+  private paths = new WeakMap<StrokeElement, Path2D>();
+  private width = 0;
+  private height = 0;
+  private dpr = 1;
+
+  constructor(
+    private sceneCanvas: HTMLCanvasElement,
+    private liveCanvas: HTMLCanvasElement,
+    /** False for exports that may leave the paper out and need a see-through canvas. */
+    opaque = true,
+  ) {
+    this.sctx = sceneCanvas.getContext('2d', { alpha: !opaque })!;
+    // `desynchronized` lets Chrome skip the compositor queue for lower pen-to-ink latency.
+    this.lctx = liveCanvas.getContext('2d', { desynchronized: true })!;
+  }
+
+  resize(width: number, height: number, dpr: number): void {
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
+    for (const c of [this.sceneCanvas, this.liveCanvas]) {
+      c.width = Math.max(1, Math.round(width * dpr));
+      c.height = Math.max(1, Math.round(height * dpr));
+      c.style.width = `${width}px`;
+      c.style.height = `${height}px`;
+    }
+  }
+
+  drawScene(
+    cam: Camera,
+    elements: readonly SceneElement[],
+    paper: Paper,
+    env: Omit<PaintEnv, 'paperDark'>,
+    /** Leave the paper out: ink on a see-through background, coloured as for light paper. */
+    inkOnly = false,
+  ): void {
+    const ctx = this.sctx;
+    const { dpr } = this;
+    const paperDark = !inkOnly && isDarkColor(paper.color);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (inkOnly) {
+      ctx.clearRect(0, 0, this.width, this.height);
+    } else {
+      ctx.fillStyle = paper.color;
+      ctx.fillRect(0, 0, this.width, this.height);
+      this.drawPattern(ctx, cam, paper, paperDark);
+    }
+
+    this.applyCamera(ctx, cam);
+    const view = visibleBounds(cam, this.width, this.height);
+    const full: PaintEnv = { ...env, paperDark };
+    for (const el of elements) {
+      if (!intersects(boundsOf(el), view)) continue;
+      if (el.type === 'stroke') paintStroke(ctx, el, this.pathFor(el), paperDark);
+      else paintBox(ctx, el, full);
+    }
+  }
+
+  drawLive(cam: Camera, layer: LiveLayer, paper: Paper, env: Omit<PaintEnv, 'paperDark'>): void {
+    const ctx = this.lctx;
+    const { dpr } = this;
+    const paperDark = isDarkColor(paper.color);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.liveCanvas.width, this.liveCanvas.height);
+
+    // A fresh highlight is blended by the browser, matching how it looks once committed.
+    const live = layer.element;
+    const tints = live?.type === 'stroke' && PENS[live.pen].tints;
+    const blend = tints ? (paperDark ? 'screen' : 'multiply') : '';
+    if (this.liveCanvas.style.mixBlendMode !== blend) this.liveCanvas.style.mixBlendMode = blend;
+
+    this.applyCamera(ctx, cam);
+    if (live?.type === 'stroke') {
+      if (live.points.length > 0) {
+        paintStroke(ctx, live, new Path2D(strokePathData(live, false)), paperDark, false);
+      }
+    } else if (live) {
+      paintBox(ctx, live, { ...env, paperDark });
+    }
+
+    if (layer.cursor) {
+      const c = layer.cursor;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fillStyle = paperDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.06)';
+      ctx.fill();
+      ctx.lineWidth = 1.25 / cam.zoom;
+      ctx.strokeStyle = paperDark ? 'rgba(255, 255, 255, 0.7)' : 'rgba(0, 0, 0, 0.45)';
+      ctx.stroke();
+    }
+
+    for (const trail of layer.laser ?? []) this.drawLaser(ctx, cam, trail.points, trail.alpha);
+
+    // The rest is interface, not content: drawn in screen px so it never scales with zoom.
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (layer.ruler) this.drawRuler(ctx, layer.ruler, paperDark);
+    const line = paperDark ? '#f4f4f6' : '#1b1b1f';
+    const halo = paperDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)';
+
+    if (layer.lasso && layer.lasso.length >= 4) {
+      const p = layer.lasso;
+      ctx.beginPath();
+      ctx.moveTo((p[0] - cam.x) * cam.zoom, (p[1] - cam.y) * cam.zoom);
+      for (let i = 2; i < p.length; i += 2) {
+        ctx.lineTo((p[i] - cam.x) * cam.zoom, (p[i + 1] - cam.y) * cam.zoom);
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.setLineDash([]);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = halo;
+      ctx.stroke();
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = line;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (layer.frame) {
+      const f = frameOnScreen(layer.frame.box, cam);
+      const outline = () => {
+        ctx.beginPath();
+        f.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+      };
+      outline();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = halo;
+      ctx.stroke();
+      outline();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = line;
+      if (!layer.frame.handles) ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (layer.frame.handles) {
+        ctx.beginPath();
+        ctx.moveTo(f.topMid[0], f.topMid[1]);
+        ctx.lineTo(f.rotate[0], f.rotate[1]);
+        ctx.stroke();
+        for (const [x, y] of [...f.corners, f.rotate]) {
+          ctx.beginPath();
+          ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+          ctx.fillStyle = paperDark ? '#1d1f23' : '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = line;
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  /** A red dot with a glowing tail, the way a laser pointer looks on a wall. */
+  private drawLaser(
+    ctx: CanvasRenderingContext2D,
+    cam: Camera,
+    points: number[],
+    alpha: number,
+  ): void {
+    if (points.length < 2 || alpha <= 0) return;
+    ctx.beginPath();
+    ctx.moveTo(points[0], points[1]);
+    // A single touch still needs a visible dot.
+    if (points.length === 2) ctx.lineTo(points[0] + 0.01, points[1]);
+    for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const px = 1 / cam.zoom;
+    ctx.lineWidth = 14 * px;
+    ctx.strokeStyle = `rgba(255, 45, 58, ${0.2 * alpha})`;
+    ctx.stroke();
+    ctx.lineWidth = 6 * px;
+    ctx.strokeStyle = `rgba(255, 45, 58, ${0.9 * alpha})`;
+    ctx.stroke();
+    ctx.lineWidth = 2 * px;
+    ctx.strokeStyle = `rgba(255, 236, 232, ${alpha})`;
+    ctx.stroke();
+  }
+
+  /** A see-through straight edge with tick marks and its angle. The context is in screen px. */
+  private drawRuler(ctx: CanvasRenderingContext2D, ruler: Ruler, dark: boolean): void {
+    // Long enough to cross the screen at any angle from any position on it.
+    const reach = Math.ceil((Math.hypot(this.width, this.height) * 2) / 10) * 10;
+    const ink = dark ? '255, 255, 255' : '20, 22, 34';
+    ctx.save();
+    ctx.translate(ruler.x, ruler.y);
+    ctx.rotate(ruler.angle);
+
+    ctx.fillStyle = dark ? 'rgba(70, 72, 82, 0.5)' : 'rgba(255, 255, 255, 0.55)';
+    ctx.fillRect(-reach, -RULER_HALF, reach * 2, RULER_HALF * 2);
+
+    ctx.beginPath();
+    for (const edge of [-RULER_HALF, RULER_HALF]) {
+      ctx.moveTo(-reach, edge);
+      ctx.lineTo(reach, edge);
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(${ink}, 0.45)`;
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (let x = -reach; x <= reach; x += 10) {
+      const long = x % 50 === 0;
+      const len = long ? 12 : 6;
+      ctx.moveTo(x, -RULER_HALF);
+      ctx.lineTo(x, -RULER_HALF + len);
+      ctx.moveTo(x, RULER_HALF);
+      ctx.lineTo(x, RULER_HALF - len);
+    }
+    ctx.strokeStyle = `rgba(${ink}, 0.3)`;
+    ctx.stroke();
+
+    const label = `${rulerDegrees(ruler.angle)}°`;
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(label).width + 18;
+    // Past a quarter turn the label is flipped so it is never read upside down.
+    if (ruler.angle > Math.PI / 2) ctx.rotate(Math.PI);
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -12, w, 24, 12);
+    ctx.fillStyle = dark ? 'rgba(20, 21, 25, 0.75)' : 'rgba(255, 255, 255, 0.9)';
+    ctx.fill();
+    ctx.fillStyle = `rgba(${ink}, 0.85)`;
+    ctx.fillText(label, 0, 0.5);
+    ctx.restore();
+  }
+
+  private applyCamera(ctx: CanvasRenderingContext2D, cam: Camera): void {
+    const k = cam.zoom * this.dpr;
+    ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
+  }
+
+  private pathFor(el: StrokeElement): Path2D {
+    let p = this.paths.get(el);
+    if (!p) {
+      p = new Path2D(strokePathData(el, true));
+      this.paths.set(el, p);
+    }
+    return p;
+  }
+
+  /** Paper markings, drawn in screen space so lines stay one crisp pixel at any zoom. */
+  private drawPattern(ctx: CanvasRenderingContext2D, cam: Camera, paper: Paper, dark: boolean): void {
+    if (paper.pattern === 'blank') return;
+    const tint = dark ? '255, 255, 255' : '50, 55, 70';
+
+    if (paper.pattern === 'dots') {
+      const step = this.screenStep(DOT_STEP, cam.zoom, 14);
+      const r = Math.max(0.7, Math.min(1.5, 1.1 * cam.zoom));
+      ctx.beginPath();
+      this.eachLine(cam.x, this.width, cam.zoom, step, (sx) => {
+        this.eachLine(cam.y, this.height, cam.zoom, step, (sy) => {
+          ctx.moveTo(sx + r, sy);
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        });
+      });
+      ctx.fillStyle = `rgba(${tint}, ${dark ? 0.22 : 0.2})`;
+      ctx.fill();
+      return;
+    }
+
+    const base = paper.pattern === 'grid' ? GRID_STEP : RULE_STEP;
+    const step = this.screenStep(base, cam.zoom, 10);
+    ctx.beginPath();
+    this.eachLine(cam.y, this.height, cam.zoom, step, (sy) => {
+      const y = Math.round(sy) + 0.5;
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.width, y);
+    });
+    if (paper.pattern === 'grid') {
+      this.eachLine(cam.x, this.width, cam.zoom, step, (sx) => {
+        const x = Math.round(sx) + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this.height);
+      });
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(${tint}, ${dark ? 0.13 : 0.11})`;
+    ctx.stroke();
+  }
+
+  /** Thin the markings out as the view zooms away so they never turn into a grey haze. */
+  private screenStep(base: number, zoom: number, minPx: number): number {
+    let step = base;
+    while (step * zoom < minPx) step *= 2;
+    return step;
+  }
+
+  /** Call `fn` with the screen position of every multiple of `step` visible along one axis. */
+  private eachLine(
+    origin: number,
+    extent: number,
+    zoom: number,
+    step: number,
+    fn: (screenPos: number) => void,
+  ): void {
+    const end = origin + extent / zoom;
+    for (let w = Math.floor(origin / step) * step; w <= end; w += step) fn((w - origin) * zoom);
+  }
+}

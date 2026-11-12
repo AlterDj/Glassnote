@@ -1,0 +1,113 @@
+import { boundsOf, boxCorners, distPointSeg2, pointInPolygon, toLocal } from './geometry';
+import type { Box, SceneElement } from './types';
+
+/**
+ * Move, uniformly scale and rotate about a pivot. Every element type can follow this
+ * exactly (circles stay circles, text stays text), which is why selections resize
+ * proportionally rather than stretching.
+ */
+export interface Similarity {
+  /** Pivot for scale and rotation. */
+  ox: number;
+  oy: number;
+  scale: number;
+  rotation: number;
+  /** Translation applied afterwards. */
+  dx: number;
+  dy: number;
+}
+
+export const IDENTITY: Similarity = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: 0, dy: 0 };
+
+export function applyToPoint(t: Similarity, x: number, y: number): [number, number] {
+  const cos = Math.cos(t.rotation) * t.scale;
+  const sin = Math.sin(t.rotation) * t.scale;
+  const px = x - t.ox;
+  const py = y - t.oy;
+  return [t.ox + px * cos - py * sin + t.dx, t.oy + px * sin + py * cos + t.dy];
+}
+
+export function transformBox<T extends Box>(b: T, t: Similarity): T {
+  const [cx, cy] = applyToPoint(t, b.cx, b.cy);
+  return { ...b, cx, cy, w: b.w * t.scale, h: b.h * t.scale, rotation: b.rotation + t.rotation };
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** A transformed copy; the original is left untouched so undo can put it back. */
+export function transformElement(el: SceneElement, t: Similarity): SceneElement {
+  switch (el.type) {
+    case 'stroke': {
+      const src = el.points;
+      const points = new Array<number>(src.length);
+      for (let i = 0; i < src.length; i += 3) {
+        const [x, y] = applyToPoint(t, src[i], src[i + 1]);
+        points[i] = round2(x);
+        points[i + 1] = round2(y);
+        points[i + 2] = src[i + 2];
+      }
+      return { ...el, points, size: el.size * t.scale };
+    }
+    case 'shape':
+      return { ...transformBox(el, t), size: el.size * t.scale };
+    case 'text':
+      return { ...transformBox(el, t), fontSize: el.fontSize * t.scale };
+    default:
+      return transformBox(el, t);
+  }
+}
+
+/** The two ends of a line or arrow shape. */
+export function lineEnds(b: Box): [number, number, number, number] {
+  const dx = (Math.cos(b.rotation) * b.w) / 2;
+  const dy = (Math.sin(b.rotation) * b.w) / 2;
+  return [b.cx - dx, b.cy - dy, b.cx + dx, b.cy + dy];
+}
+
+/** Is the world point on the element, within `tol` world units? */
+export function hitElement(el: SceneElement, x: number, y: number, tol: number): boolean {
+  const bounds = boundsOf(el);
+  if (
+    x < bounds.minX - tol ||
+    x > bounds.maxX + tol ||
+    y < bounds.minY - tol ||
+    y > bounds.maxY + tol
+  ) {
+    return false;
+  }
+
+  if (el.type === 'stroke') {
+    const reach = el.size / 2 + tol;
+    const p = el.points;
+    if (p.length === 3) return Math.hypot(p[0] - x, p[1] - y) <= reach;
+    for (let i = 0; i + 5 < p.length; i += 3) {
+      if (distPointSeg2(x, y, p[i], p[i + 1], p[i + 3], p[i + 4]) <= reach * reach) return true;
+    }
+    return false;
+  }
+
+  if (el.type === 'shape' && (el.kind === 'line' || el.kind === 'arrow')) {
+    const [ax, ay, bx, by] = lineEnds(el);
+    const reach = el.size / 2 + tol;
+    return distPointSeg2(x, y, ax, ay, bx, by) <= reach * reach;
+  }
+
+  const local = toLocal(el, x, y);
+  return Math.abs(local.x) <= el.w / 2 + tol && Math.abs(local.y) <= el.h / 2 + tol;
+}
+
+/** Does a lasso loop (flat [x, y, …]) capture the element? */
+export function lassoHits(el: SceneElement, poly: number[]): boolean {
+  if (el.type === 'stroke') {
+    // Most of the stroke must be inside, so brushing past a long line does not grab it.
+    const p = el.points;
+    let inside = 0;
+    for (let i = 0; i < p.length; i += 3) if (pointInPolygon(p[i], p[i + 1], poly)) inside++;
+    return inside * 2 >= p.length / 3;
+  }
+  if (pointInPolygon(el.cx, el.cy, poly)) return true;
+  // A big object counts once most of its corners are inside.
+  let corners = 0;
+  for (const [x, y] of boxCorners(el)) if (pointInPolygon(x, y, poly)) corners++;
+  return corners >= 3;
+}

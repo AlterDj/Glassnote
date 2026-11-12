@@ -1,0 +1,136 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { AUTO_INK, PENS } from '../../engine/pens';
+import type { PenKind, ShapeKind, ToolConfig } from '../../engine/types';
+
+export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add';
+export type WritingPen = Exclude<PenKind, 'highlighter'>;
+/** What the Add slot places: a sticky note, a text box or one of the shapes. */
+export type AddKind = ShapeKind | 'text' | 'sticky';
+
+export const WRITING_PENS: WritingPen[] = ['fountain', 'fineliner', 'pencil', 'marker'];
+export const SHAPE_KINDS: ShapeKind[] = ['rect', 'ellipse', 'triangle', 'line', 'arrow'];
+
+/** Eraser size limits, in screen px of radius. */
+export const ERASER_MIN = 6;
+export const ERASER_MAX = 40;
+
+export const TEXT_SIZES = [
+  { value: '16', label: 'Small' },
+  { value: '22', label: 'Medium' },
+  { value: '32', label: 'Large' },
+];
+
+const MAX_RECENT = 6;
+
+interface ToolsState {
+  active: ActiveTool;
+  /** The tool to return to after placing a note or text box. */
+  previous: Exclude<ActiveTool, 'add'>;
+  /** Which writing pen the Pen slot holds. */
+  pen: WritingPen;
+  /** The Pen slot is pointing instead of writing. Not kept between visits. */
+  laser: boolean;
+  /** Each pen remembers its own size. */
+  sizes: Record<PenKind, number>;
+  penColor: string;
+  highlighterColor: string;
+  eraserMode: 'stroke' | 'precise';
+  eraserRadius: number;
+  /** Custom colours picked recently, newest first. */
+  recentColors: string[];
+  addKind: AddKind;
+  shapeSize: number;
+  textSize: number;
+  stickyColor: string;
+
+  setActive(tool: ActiveTool): void;
+  returnToPrevious(): void;
+  setPen(pen: WritingPen): void;
+  setLaser(laser: boolean): void;
+  setSize(pen: PenKind, size: number): void;
+  setPenColor(color: string, custom?: boolean): void;
+  setHighlighterColor(color: string): void;
+  setEraserMode(mode: 'stroke' | 'precise'): void;
+  setEraserRadius(radius: number): void;
+  setAddKind(kind: AddKind): void;
+  setShapeSize(size: number): void;
+  setTextSize(size: number): void;
+  setStickyColor(color: string): void;
+}
+
+const defaultSizes = Object.fromEntries(
+  Object.entries(PENS).map(([kind, spec]) => [kind, spec.defaultSize]),
+) as Record<PenKind, number>;
+
+export const useTools = create<ToolsState>()(
+  persist(
+    (set) => ({
+      active: 'pen',
+      previous: 'pen',
+      pen: 'fountain',
+      laser: false,
+      sizes: defaultSizes,
+      penColor: AUTO_INK,
+      highlighterColor: '#ffd60a',
+      eraserMode: 'stroke',
+      eraserRadius: 14,
+      recentColors: [],
+      addKind: 'sticky',
+      shapeSize: 2.5,
+      textSize: 22,
+      stickyColor: '#ffe27a',
+
+      setActive: (active) =>
+        set((s) => ({ active, previous: s.active === 'add' ? s.previous : s.active })),
+      returnToPrevious: () => set((s) => ({ active: s.previous })),
+      setPen: (pen) => set({ pen, laser: false }),
+      setLaser: (laser) => set({ laser }),
+      setSize: (pen, size) => set((s) => ({ sizes: { ...s.sizes, [pen]: size } })),
+      setPenColor: (penColor, custom = false) =>
+        set((s) => ({
+          penColor,
+          recentColors: custom
+            ? [penColor, ...s.recentColors.filter((c) => c !== penColor)].slice(0, MAX_RECENT)
+            : s.recentColors,
+        })),
+      setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
+      setEraserMode: (eraserMode) => set({ eraserMode }),
+      setEraserRadius: (eraserRadius) => set({ eraserRadius }),
+      setAddKind: (addKind) => set({ addKind }),
+      setShapeSize: (shapeSize) => set({ shapeSize }),
+      setTextSize: (textSize) => set({ textSize }),
+      setStickyColor: (stickyColor) => set({ stickyColor }),
+    }),
+    {
+      name: 'glassnote.tools',
+      version: 1,
+      // Coming back to a pen that leaves no ink would be a nasty surprise.
+      partialize: ({ laser: _laser, ...rest }) => rest,
+    },
+  ),
+);
+
+/** What the engine should do with the next touch, given the current selections. */
+export function toolConfig(s: ToolsState): ToolConfig {
+  switch (s.active) {
+    case 'eraser':
+      return { type: 'eraser', mode: s.eraserMode, radius: s.eraserRadius };
+    case 'lasso':
+      return { type: 'lasso' };
+    case 'highlighter':
+      return {
+        type: 'pen',
+        pen: 'highlighter',
+        color: s.highlighterColor,
+        size: s.sizes.highlighter,
+      };
+    case 'add':
+      if (s.addKind === 'sticky') return { type: 'sticky', color: s.stickyColor };
+      if (s.addKind === 'text') return { type: 'text', color: s.penColor, fontSize: s.textSize };
+      return { type: 'shape', kind: s.addKind, color: s.penColor, size: s.shapeSize };
+    case 'pen':
+      if (s.laser) return { type: 'laser' };
+      return { type: 'pen', pen: s.pen, color: s.penColor, size: s.sizes[s.pen] };
+  }
+}

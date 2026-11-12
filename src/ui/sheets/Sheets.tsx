@@ -1,0 +1,415 @@
+import { motion } from 'motion/react';
+import { useContext, useSyncExternalStore, type ReactNode } from 'react';
+import type { Engine, SelectionInfo } from '../../engine/engine';
+import { PAPER_COLORS, PAPER_PATTERNS, PENS, resolveColor } from '../../engine/pens';
+import { isDarkColor, type Paper } from '../../engine/types';
+import { Segmented, SizeSlider, SPRING, StrokeSample, Swatches } from '../controls/controls';
+import { AddKindIcon, ImageIcon, LaserIcon, PdfIcon, RulerIcon } from '../icons';
+import { HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS } from '../palette';
+import {
+  ERASER_MAX,
+  ERASER_MIN,
+  SHAPE_KINDS,
+  TEXT_SIZES,
+  useTools,
+  WRITING_PENS,
+  type AddKind,
+} from '../state/tools';
+import { SurfaceDark } from '../surface';
+
+export type SheetId = 'pen' | 'highlighter' | 'eraser' | 'add' | 'color' | 'paper';
+
+/** A glass panel that grows out of the control that opened it. */
+function Sheet({
+  anchor,
+  label,
+  children,
+}: {
+  anchor: 'tools' | 'top';
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <motion.div
+      className={`sheet sheet--${anchor} glass`}
+      role="dialog"
+      aria-label={label}
+      initial={{ opacity: 0, scale: 0.92 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
+      transition={SPRING}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Lays the ruler on the screen or takes it away. */
+function RulerToggle({ engine }: { engine: Engine }) {
+  const on = useSyncExternalStore(engine.subscribe, () => engine.getState().ruler);
+  return (
+    <button
+      type="button"
+      className="add-tile add-tile--row"
+      aria-pressed={on}
+      onClick={() => engine.toggleRuler()}
+    >
+      <RulerIcon />
+      <span>Ruler</span>
+    </button>
+  );
+}
+
+function PenSheet({ engine }: { engine: Engine }) {
+  const { pen, laser, sizes, penColor, setPen, setLaser, setSize } = useTools();
+  const spec = PENS[pen];
+  return (
+    <Sheet anchor="tools" label="Pen options">
+      <div className="pen-grid" role="radiogroup" aria-label="Pen">
+        {WRITING_PENS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            className="pen-tile"
+            aria-checked={!laser && kind === pen}
+            onClick={() => setPen(kind)}
+          >
+            <StrokeSample pen={kind} color={penColor} size={sizes[kind]} />
+            <span className="pen-tile__name">{PENS[kind].label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="add-grid add-grid--pairs">
+        <button
+          type="button"
+          className="add-tile add-tile--row"
+          aria-pressed={laser}
+          onClick={() => setLaser(!laser)}
+        >
+          <LaserIcon />
+          <span>Laser pointer</span>
+        </button>
+        <RulerToggle engine={engine} />
+      </div>
+      {laser ? (
+        <p className="sheet__note">Points without writing: the trail fades and is never saved.</p>
+      ) : (
+        <SizeSlider
+          label="Size"
+          value={sizes[pen]}
+          min={spec.minSize}
+          max={spec.maxSize}
+          onChange={(v) => setSize(pen, v)}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+function HighlighterSheet({ engine }: { engine: Engine }) {
+  const { sizes, highlighterColor, setSize, setHighlighterColor } = useTools();
+  const spec = PENS.highlighter;
+  return (
+    <Sheet anchor="tools" label="Highlighter options">
+      <div className="sample-well">
+        <StrokeSample
+          pen="highlighter"
+          color={highlighterColor}
+          size={sizes.highlighter}
+          width={280}
+          height={52}
+        />
+      </div>
+      <Swatches
+        label="Highlighter colour"
+        colors={HIGHLIGHT_COLORS}
+        value={highlighterColor}
+        onPick={setHighlighterColor}
+      />
+      <SizeSlider
+        label="Size"
+        value={sizes.highlighter}
+        min={spec.minSize}
+        max={spec.maxSize}
+        step={1}
+        onChange={(v) => setSize('highlighter', v)}
+      />
+      <RulerToggle engine={engine} />
+    </Sheet>
+  );
+}
+
+function EraserSheet() {
+  const { eraserMode, eraserRadius, setEraserMode, setEraserRadius } = useTools();
+  return (
+    <Sheet anchor="tools" label="Eraser options">
+      <Segmented
+        label="Eraser type"
+        value={eraserMode}
+        onChange={setEraserMode}
+        options={[
+          { value: 'stroke', label: 'Whole stroke' },
+          { value: 'precise', label: 'Precise' },
+        ]}
+      />
+      <p className="sheet__note">
+        {eraserMode === 'stroke'
+          ? 'Touching a line removes all of it.'
+          : 'Removes only what you rub over.'}
+      </p>
+      <SizeSlider
+        label="Size"
+        value={eraserRadius}
+        min={ERASER_MIN}
+        max={ERASER_MAX}
+        step={1}
+        onChange={setEraserRadius}
+      />
+    </Sheet>
+  );
+}
+
+const ADD_LABELS: Record<AddKind, string> = {
+  sticky: 'Sticky note',
+  text: 'Text',
+  rect: 'Rectangle',
+  ellipse: 'Ellipse',
+  triangle: 'Triangle',
+  line: 'Line',
+  arrow: 'Arrow',
+};
+
+/** Everything that is placed rather than drawn: notes, text, pictures and shapes. */
+function AddSheet({ onPickImage, onPickPdf }: { onPickImage(): void; onPickPdf(): void }) {
+  const t = useTools();
+  const isShape = t.addKind !== 'sticky' && t.addKind !== 'text';
+
+  return (
+    <Sheet anchor="tools" label="Add to the page">
+      <div className="add-grid add-grid--pairs">
+        {(['sticky', 'text'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className="add-tile add-tile--row"
+            aria-pressed={t.addKind === kind}
+            onClick={() => t.setAddKind(kind)}
+          >
+            <AddKindIcon kind={kind} />
+            <span>{ADD_LABELS[kind]}</span>
+          </button>
+        ))}
+        <button type="button" className="add-tile add-tile--row" onClick={onPickImage}>
+          <ImageIcon />
+          <span>Picture</span>
+        </button>
+        <button type="button" className="add-tile add-tile--row" onClick={onPickPdf}>
+          <PdfIcon />
+          <span>PDF pages</span>
+        </button>
+      </div>
+
+      <div className="shape-row" role="group" aria-label="Shapes">
+        {SHAPE_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className="shape-button"
+            aria-label={ADD_LABELS[kind]}
+            aria-pressed={t.addKind === kind}
+            onClick={() => t.setAddKind(kind)}
+          >
+            <AddKindIcon kind={kind} />
+          </button>
+        ))}
+      </div>
+
+      {t.addKind === 'sticky' && (
+        <>
+          <Swatches
+            label="Note colour"
+            colors={STICKY_COLORS}
+            value={t.stickyColor}
+            onPick={t.setStickyColor}
+          />
+          <p className="sheet__note">Tap the page to stick a note there.</p>
+        </>
+      )}
+      {t.addKind === 'text' && (
+        <>
+          <Segmented
+            label="Text size"
+            value={String(t.textSize)}
+            options={TEXT_SIZES}
+            onChange={(v) => t.setTextSize(Number(v))}
+          />
+          <p className="sheet__note">Tap the page to start typing there.</p>
+        </>
+      )}
+      {isShape && (
+        <>
+          <SizeSlider
+            label="Line"
+            value={t.shapeSize}
+            min={1}
+            max={10}
+            onChange={t.setShapeSize}
+          />
+          <p className="sheet__note">Drag on the page to draw the {ADD_LABELS[t.addKind].toLowerCase()}.</p>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function ColorSheet({ engine, selection }: { engine: Engine; selection: SelectionInfo | null }) {
+  const t = useTools();
+  const dark = useContext(SurfaceDark);
+
+  // With something selected, a colour repaints the selection instead of loading the pen.
+  if (t.active === 'lasso' && selection) {
+    const colors = selection.allSticky ? STICKY_COLORS : INK_COLORS;
+    return (
+      <Sheet anchor="tools" label="Colour of the selection">
+        <Swatches
+          label="Colour of the selection"
+          colors={colors}
+          value=""
+          onPick={(c) => engine.recolorSelection(c)}
+        />
+      </Sheet>
+    );
+  }
+
+  if (t.active === 'highlighter') {
+    return (
+      <Sheet anchor="tools" label="Highlighter colour">
+        <Swatches
+          label="Highlighter colour"
+          colors={HIGHLIGHT_COLORS}
+          value={t.highlighterColor}
+          onPick={t.setHighlighterColor}
+        />
+      </Sheet>
+    );
+  }
+
+  if (t.active === 'add' && t.addKind === 'sticky') {
+    return (
+      <Sheet anchor="tools" label="Note colour">
+        <Swatches
+          label="Note colour"
+          colors={STICKY_COLORS}
+          value={t.stickyColor}
+          onPick={t.setStickyColor}
+        />
+      </Sheet>
+    );
+  }
+
+  const isCustom = !INK_COLORS.some((c) => c.color === t.penColor);
+  return (
+    <Sheet anchor="tools" label="Ink colour">
+      <Swatches label="Ink colour" colors={INK_COLORS} value={t.penColor} onPick={t.setPenColor} />
+      <div className="swatch-row">
+        <label className="swatch swatch--custom" data-checked={isCustom}>
+          <span className="visually-hidden">Choose any colour</span>
+          <input
+            type="color"
+            value={resolveColor(t.penColor, dark)}
+            onChange={(e) => t.setPenColor(e.target.value, true)}
+          />
+        </label>
+        {t.recentColors.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className="swatch"
+            aria-label={`Recent colour ${c}`}
+            aria-pressed={c === t.penColor}
+            style={{ background: c }}
+            onClick={() => t.setPenColor(c)}
+          />
+        ))}
+        {t.recentColors.length === 0 && (
+          <span className="sheet__note">Colours you mix appear here.</span>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function PaperSheet({ paper, onChange }: { paper: Paper; onChange(paper: Paper): void }) {
+  return (
+    <Sheet anchor="top" label="Paper">
+      <div className="paper-grid" role="radiogroup" aria-label="Paper colour">
+        {PAPER_COLORS.map((p) => (
+          <button
+            key={p.color}
+            type="button"
+            role="radio"
+            className="paper-chip"
+            aria-checked={p.color === paper.color}
+            onClick={() => onChange({ ...paper, color: p.color })}
+          >
+            <span className="paper-chip__face" style={{ background: p.color }} />
+            <span className="paper-chip__name">{p.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="paper-grid paper-grid--patterns" role="radiogroup" aria-label="Paper pattern">
+        {PAPER_PATTERNS.map((p) => (
+          <button
+            key={p.pattern}
+            type="button"
+            role="radio"
+            className="paper-chip"
+            aria-checked={p.pattern === paper.pattern}
+            onClick={() => onChange({ ...paper, pattern: p.pattern })}
+          >
+            <span
+              className={`paper-chip__face pattern pattern--${p.pattern}`}
+              data-dark={isDarkColor(paper.color)}
+              style={{ backgroundColor: paper.color }}
+            />
+            <span className="paper-chip__name">{p.label}</span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+export function SheetFor({
+  sheet,
+  engine,
+  selection,
+  paper,
+  onPaper,
+  onPickImage,
+  onPickPdf,
+}: {
+  sheet: SheetId;
+  engine: Engine;
+  selection: SelectionInfo | null;
+  paper: Paper;
+  onPaper(paper: Paper): void;
+  onPickImage(): void;
+  onPickPdf(): void;
+}) {
+  switch (sheet) {
+    case 'pen':
+      return <PenSheet engine={engine} />;
+    case 'highlighter':
+      return <HighlighterSheet engine={engine} />;
+    case 'eraser':
+      return <EraserSheet />;
+    case 'add':
+      return <AddSheet onPickImage={onPickImage} onPickPdf={onPickPdf} />;
+    case 'color':
+      return <ColorSheet engine={engine} selection={selection} />;
+    case 'paper':
+      return <PaperSheet paper={paper} onChange={onPaper} />;
+  }
+}

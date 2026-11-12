@@ -1,0 +1,203 @@
+import { PENS, resolveColor } from '../pens';
+import { canvasMeasure, fitSticky, fontFor, LINE_HEIGHT, STICKY_SIZE } from '../text';
+import type {
+  BoxElement,
+  ImageElement,
+  ShapeElement,
+  StickyElement,
+  StrokeElement,
+  TextElement,
+} from '../types';
+
+const GRAIN_TILE = 128;
+const tiles = new Map<string, HTMLCanvasElement>();
+const patterns = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasPattern>>();
+
+/** A tile of the given colour with uneven opacity, like graphite catching on paper tooth. */
+function grainTile(color: string): HTMLCanvasElement {
+  let tile = tiles.get(color);
+  if (tile) return tile;
+
+  tile = document.createElement('canvas');
+  tile.width = GRAIN_TILE;
+  tile.height = GRAIN_TILE;
+  const ctx = tile.getContext('2d')!;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, GRAIN_TILE, GRAIN_TILE);
+
+  const img = ctx.getImageData(0, 0, GRAIN_TILE, GRAIN_TILE);
+  // Fixed seed: the same paper tooth every time, so pencil never shimmers between redraws.
+  let seed = 0x2f6e2b1;
+  for (let i = 3; i < img.data.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const r = seed / 0xffffffff;
+    img.data[i] = r < 0.14 ? 70 : 150 + Math.round(r * 105);
+  }
+  ctx.putImageData(img, 0, 0);
+  tiles.set(color, tile);
+  return tile;
+}
+
+function grainPattern(ctx: CanvasRenderingContext2D, color: string): CanvasPattern | string {
+  let byColor = patterns.get(ctx);
+  if (!byColor) {
+    byColor = new Map();
+    patterns.set(ctx, byColor);
+  }
+  let pattern = byColor.get(color);
+  if (!pattern) {
+    const created = ctx.createPattern(grainTile(color), 'repeat');
+    if (!created) return color;
+    // Two texels per world unit keeps the grain fine at normal zoom.
+    created.setTransform(new DOMMatrix().scale(0.5));
+    byColor.set(color, created);
+    pattern = created;
+  }
+  return pattern;
+}
+
+/**
+ * Fill a stroke's outline the way its pen lays down ink. Used by the canvas and by previews.
+ *
+ * Highlighter is blended rather than painted over: on light paper it multiplies (ink
+ * underneath stays dark), on dark paper it screens (white ink stays white). So it never
+ * covers writing, and it still shows on top of images.
+ */
+export function paintStroke(
+  ctx: CanvasRenderingContext2D,
+  el: Pick<StrokeElement, 'pen' | 'color'>,
+  path: Path2D,
+  paperDark: boolean,
+  blend = true,
+): void {
+  const spec = PENS[el.pen];
+  const color = resolveColor(el.color, paperDark);
+  ctx.globalAlpha = spec.opacity;
+  if (spec.tints && blend) ctx.globalCompositeOperation = paperDark ? 'screen' : 'multiply';
+  ctx.fillStyle = spec.grain ? grainPattern(ctx, color) : color;
+  ctx.fill(path);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+export interface PaintEnv {
+  paperDark: boolean;
+  /** The decoded picture for an image element, or null while it is still loading. */
+  image(assetId: string): CanvasImageSource | null;
+  /** The element being typed into; its text is shown by the editor, not the canvas. */
+  editingId: string | null;
+}
+
+function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement): void {
+  const hw = el.w / 2;
+  const hh = el.h / 2;
+  ctx.beginPath();
+  switch (el.kind) {
+    case 'rect':
+      ctx.rect(-hw, -hh, el.w, el.h);
+      break;
+    case 'ellipse':
+      ctx.ellipse(0, 0, Math.max(hw, 0.01), Math.max(hh, 0.01), 0, 0, Math.PI * 2);
+      break;
+    case 'triangle':
+      ctx.moveTo(-hw, hh);
+      ctx.lineTo(hw, hh);
+      ctx.lineTo(-hw + (el.apex ?? 0.5) * el.w, -hh);
+      ctx.closePath();
+      break;
+    case 'line':
+    case 'arrow': {
+      ctx.moveTo(-hw, 0);
+      ctx.lineTo(hw, 0);
+      if (el.kind === 'arrow') {
+        const head = Math.min(el.w * 0.45, Math.max(10, el.size * 4.5));
+        const spread = head * 0.55;
+        ctx.moveTo(hw - head, -spread);
+        ctx.lineTo(hw, 0);
+        ctx.lineTo(hw - head, spread);
+      }
+      break;
+    }
+  }
+}
+
+function paintShape(ctx: CanvasRenderingContext2D, el: ShapeElement, env: PaintEnv): void {
+  shapePath(ctx, el);
+  ctx.strokeStyle = resolveColor(el.color, env.paperDark);
+  ctx.lineWidth = el.size;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+}
+
+function paintLines(
+  ctx: CanvasRenderingContext2D,
+  lines: string[],
+  fontSize: number,
+  left: number,
+  top: number,
+): void {
+  ctx.font = fontFor(fontSize);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const lineHeight = fontSize * LINE_HEIGHT;
+  lines.forEach((line, i) => ctx.fillText(line, left, top + lineHeight * (i + 0.5)));
+}
+
+function paintText(ctx: CanvasRenderingContext2D, el: TextElement, env: PaintEnv): void {
+  if (env.editingId === el.id) return;
+  ctx.fillStyle = resolveColor(el.color, env.paperDark);
+  paintLines(ctx, el.text.split('\n'), el.fontSize, -el.w / 2, -el.h / 2);
+}
+
+function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: PaintEnv): void {
+  const k = el.w / STICKY_SIZE;
+  // A soft shadow below the note lifts it off the page.
+  ctx.shadowColor = 'rgba(20, 22, 34, 0.22)';
+  ctx.shadowBlur = 10 * k;
+  ctx.shadowOffsetY = 3 * k;
+  ctx.fillStyle = el.color;
+  ctx.beginPath();
+  ctx.roundRect(-el.w / 2, -el.h / 2, el.w, el.h, 3 * k);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  if (env.editingId === el.id || !el.text) return;
+  const fit = fitSticky(el.text, el.w, el.h, canvasMeasure);
+  ctx.fillStyle = 'rgba(27, 27, 31, 0.9)';
+  paintLines(ctx, fit.lines, fit.fontSize, -el.w / 2 + fit.pad, -el.h / 2 + fit.pad);
+}
+
+function paintImage(ctx: CanvasRenderingContext2D, el: ImageElement, env: PaintEnv): void {
+  const picture = env.image(el.assetId);
+  if (picture) {
+    ctx.drawImage(picture, -el.w / 2, -el.h / 2, el.w, el.h);
+  } else {
+    ctx.fillStyle = env.paperDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(20, 22, 34, 0.06)';
+    ctx.fillRect(-el.w / 2, -el.h / 2, el.w, el.h);
+  }
+}
+
+/** Paint a shape, text box, sticky note or image. The context is in world space. */
+export function paintBox(ctx: CanvasRenderingContext2D, el: BoxElement, env: PaintEnv): void {
+  ctx.save();
+  ctx.translate(el.cx, el.cy);
+  if (el.rotation) ctx.rotate(el.rotation);
+  switch (el.type) {
+    case 'shape':
+      paintShape(ctx, el, env);
+      break;
+    case 'text':
+      paintText(ctx, el, env);
+      break;
+    case 'sticky':
+      paintSticky(ctx, el, env);
+      break;
+    case 'image':
+      paintImage(ctx, el, env);
+      break;
+  }
+  ctx.restore();
+}
