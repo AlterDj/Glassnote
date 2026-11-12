@@ -128,7 +128,7 @@ export function Toolbar({
         <EraserIcon />
       </ToolButton>
       <ToolButton
-        label="Select"
+        label="Select and move"
         active={active === 'lasso'}
         onPress={() => {
           t.setActive('lasso');
