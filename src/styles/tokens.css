@@ -1,0 +1,78 @@
+/*
+ * Layout: the canvas is the whole screen. Controls are a few small glass islands
+ * floating over it: tools at the bottom centre (or the left edge on wide and
+ * landscape screens), history and paper at the top right.
+ *
+ * Colour: the controls are colourless. The only colour on screen is the ink.
+ */
+:root {
+  color-scheme: light;
+
+  --font: 'Instrument Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+
+  /* The page behind the canvas matches the default paper so resizes never flash. */
+  --paper: #fbfbf9;
+
+  --text: #1b1b1f;
+  --text-muted: rgb(58 60 70 / 0.62);
+
+  /* Selected things are filled with ink; their contents flip to paper. */
+  --solid: #1b1b1f;
+  --on-solid: #ffffff;
+
+  /* Glass: a translucent tint over blurred content, a bright top edge, a soft drop shadow. */
+  --glass-tint: rgb(255 255 255 / 0.56);
+  --glass-tint-dense: rgb(255 255 255 / 0.76);
+  --glass-edge: rgb(0 0 0 / 0.07);
+  --glass-highlight: rgb(255 255 255 / 0.9);
+  --glass-shadow:
+    0 10px 28px -14px rgb(24 24 48 / 0.28), 0 1px 4px -1px rgb(24 24 48 / 0.1);
+  --glass-blur: blur(20px) saturate(180%);
+
+  --press: rgb(20 22 34 / 0.07);
+  --well: rgb(20 22 34 / 0.05);
+  --well-strong: rgb(20 22 34 / 0.09);
+  --rule: rgb(20 22 34 / 0.14);
+  --raised: #ffffff;
+  --raised-shadow: 0 1px 3px rgb(20 22 34 / 0.16), 0 0 0 0.5px rgb(20 22 34 / 0.06);
+
+  --radius-pill: 999px;
+  --radius-sheet: 26px;
+  --radius-tile: 16px;
+  --hit: 44px;
+  --bar: 50px;
+  --gap: 16px;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/*
+ * Glass takes its look from what is underneath it, not from the system theme:
+ * light glass over light paper, dark glass over dark paper. Screens set
+ * `.surface-dark` on their root when their background is dark.
+ */
+.surface-dark {
+  color-scheme: dark;
+  --text: #f4f4f6;
+  --text-muted: rgb(235 236 245 / 0.62);
+  --solid: #f4f4f6;
+  --on-solid: #1b1b1f;
+  --glass-tint: rgb(46 47 52 / 0.62);
+  --glass-tint-dense: rgb(46 47 52 / 0.82);
+  --glass-edge: rgb(255 255 255 / 0.1);
+  --glass-highlight: rgb(255 255 255 / 0.16);
+  --glass-shadow:
+    0 10px 28px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.35);
+  --press: rgb(255 255 255 / 0.12);
+  --well: rgb(255 255 255 / 0.07);
+  --well-strong: rgb(255 255 255 / 0.13);
+  --rule: rgb(255 255 255 / 0.2);
+  --raised: #6a6c75;
+  --raised-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}

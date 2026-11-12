@@ -1,0 +1,818 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createFolder,
+  createNote,
+  deleteFolder,
+  deleteNote,
+  duplicateNote,
+  listFolders,
+  listNotes,
+  listThumbs,
+  loadNote,
+  renameFolder,
+  restoreNote,
+  saveNote,
+  trashNote,
+  updateNote,
+  DEFAULT_TITLE,
+  type Folder,
+  type NoteMeta,
+} from '../../store/db';
+import {
+  BACKUP_EXTENSION,
+  backupBlob,
+  describeImport,
+  importBackup,
+  parseBackup,
+} from '../../store/backup';
+import { arrangeNotes, formatWhen, SORTS } from '../../store/library';
+import { layoutPages } from '../../engine/pages';
+import { fileName } from '../../export';
+import { saveFile } from '../../export/save';
+import { ExportPanel } from '../export/ExportPanel';
+import { SPRING } from '../controls/controls';
+import {
+  CheckIcon,
+  CloseIcon,
+  DuplicateIcon,
+  FolderIcon,
+  ImportIcon,
+  MoreIcon,
+  PinIcon,
+  PlusIcon,
+  RenameIcon,
+  SaveIcon,
+  SearchIcon,
+  ShareIcon,
+  SortIcon,
+  TrashIcon,
+} from '../icons';
+import { useLibraryPrefs } from '../state/library';
+import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
+import { backfillThumb } from '../thumbs';
+
+/** How long a deleted note can be brought back. */
+const UNDO_MS = 6000;
+
+type Menu =
+  | { kind: 'note'; id: string }
+  | { kind: 'folder'; id: string }
+  | { kind: 'new-folder'; moveNoteId?: string }
+  | { kind: 'sort' }
+  | { kind: 'more' }
+  | null;
+
+function useSystemDark(): boolean {
+  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const on = () => setDark(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return dark;
+}
+
+export function Library({
+  onOpen,
+}: {
+  /** Open a note; `from` is where its card sits on screen, for the opening animation. */
+  onOpen(id: string, from?: DOMRect): void;
+}) {
+  const dark = useSystemDark();
+  const prefs = useLibraryPrefs();
+  const [notes, setNotes] = useState<NoteMeta[] | null>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState('');
+  const [menu, setMenu] = useState<Menu>(null);
+  const [deleted, setDeleted] = useState<NoteMeta | null>(null);
+  const [message, setMessage] = useState('');
+  const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const urls = useRef(new Map<string, string>());
+  const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const alive = useRef(true);
+
+  /** Show a picture for every listed note that has none on screen yet. */
+  const syncThumbs = useCallback(async (list: NoteMeta[]) => {
+    const missing = list.filter((n) => !urls.current.has(n.id));
+    if (missing.length === 0) return;
+    const stored = await listThumbs();
+    for (const n of missing) {
+      // Notes written before the library existed have no picture stored; draw one now.
+      const blob = stored.get(n.id) ?? (await backfillThumb(n.id));
+      if (!alive.current) return;
+      if (!blob || urls.current.has(n.id)) continue;
+      const url = URL.createObjectURL(blob);
+      urls.current.set(n.id, url);
+      setThumbs((t) => ({ ...t, [n.id]: url }));
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const [n, f] = await Promise.all([listNotes(), listFolders()]);
+    if (!alive.current) return n;
+    setNotes(n);
+    setFolders(f);
+    void syncThumbs(n).catch((err) => console.error('Could not draw the thumbnails', err));
+    return n;
+  }, [syncThumbs]);
+
+  useEffect(() => {
+    alive.current = true;
+    void refresh().catch((err) => console.error('Could not read the library', err));
+    const held = urls.current;
+    return () => {
+      alive.current = false;
+      clearTimeout(undoTimer.current);
+      clearTimeout(messageTimer.current);
+      for (const url of held.values()) URL.revokeObjectURL(url);
+      held.clear();
+    };
+  }, [refresh]);
+
+  // A remembered folder may have been deleted since.
+  const folder = folders.find((f) => f.id === prefs.folderId) ?? null;
+  const folderId = folder?.id ?? null;
+
+  const shown = useMemo(
+    () => (notes ? arrangeNotes(notes, { folderId, search, sort: prefs.sort }) : []),
+    [notes, folderId, search, prefs.sort],
+  );
+
+  const newNote = async (from: DOMRect) => {
+    const note = await createNote(DEFAULT_TITLE, folderId);
+    onOpen(note.meta.id, from);
+  };
+
+  const remove = async (note: NoteMeta) => {
+    setMenu(null);
+    clearTimeout(undoTimer.current);
+    // Only the latest deletion can be undone; an earlier one is now final.
+    if (deleted) void deleteNote(deleted.id);
+    await trashNote(note.id);
+    await refresh();
+    setDeleted(note);
+    undoTimer.current = setTimeout(() => {
+      void deleteNote(note.id);
+      setDeleted(null);
+    }, UNDO_MS);
+  };
+
+  const undoDelete = async () => {
+    if (!deleted) return;
+    clearTimeout(undoTimer.current);
+    await restoreNote(deleted.id);
+    setDeleted(null);
+    await refresh();
+  };
+
+  const say = (text: string) => {
+    clearTimeout(messageTimer.current);
+    setMessage(text);
+    messageTimer.current = setTimeout(() => setMessage(''), 4500);
+  };
+
+  const backUp = async () => {
+    setMenu(null);
+    try {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const how = await saveFile(
+        fileName(`Glassnote backup ${stamp}`, BACKUP_EXTENSION),
+        await backupBlob(),
+      );
+      if (how !== 'cancelled') say(total === 1 ? 'Backed up 1 note' : `Backed up ${total} notes`);
+    } catch (err) {
+      console.error('Backup failed', err);
+      say('The backup could not be saved');
+    }
+  };
+
+  /** A PDF becomes a new note with its pages laid out, ready to write on. */
+  const importPdfFile = async (file: File) => {
+    try {
+      say('Opening the PDF…');
+      const result = await importPdf(file, (done, n) =>
+        say(`Reading page ${Math.min(done + 1, n)} of ${n}`),
+      );
+      const title = file.name.replace(/\.pdf$/i, '').trim() || DEFAULT_TITLE;
+      const note = await createNote(title, folderId);
+      const margin = 16;
+      const zoom = Math.min(1.5, (window.innerWidth - margin * 2) / PAGE_WIDTH);
+      await saveNote(
+        { ...note.meta, camera: { x: -margin / zoom, y: -margin / zoom, zoom } },
+        layoutPages(result.pages, PAGE_WIDTH / 2, 0),
+      );
+      say(describePdf(result));
+      onOpen(note.meta.id);
+    } catch (err) {
+      console.error('Could not read the PDF', err);
+      say('That PDF could not be read');
+    }
+  };
+
+  const importFile = async (file: File) => {
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return importPdfFile(file);
+    try {
+      const result = await importBackup(parseBackup(await file.text()));
+      // Updated notes need new pictures, so every thumbnail is fetched again.
+      for (const url of urls.current.values()) URL.revokeObjectURL(url);
+      urls.current.clear();
+      setThumbs({});
+      await refresh();
+      say(describeImport(result));
+    } catch (err) {
+      console.error('Import failed', err);
+      say(err instanceof Error ? err.message : 'That file could not be imported');
+    }
+  };
+
+  const act = async (work: Promise<unknown>, close = true) => {
+    if (close) setMenu(null);
+    await work;
+    await refresh();
+  };
+
+  const total = notes?.length ?? 0;
+  const menuNote = menu?.kind === 'note' ? notes?.find((n) => n.id === menu.id) : undefined;
+  const menuFolder = menu?.kind === 'folder' ? folders.find((f) => f.id === menu.id) : undefined;
+  const searching = search.trim() !== '';
+
+  return (
+    <div className={dark ? 'library surface-dark' : 'library'}>
+      <div className="library__scroll">
+        <header className="library__head">
+          <div className="library__titles">
+            <h1>{folder ? folder.name : 'Notes'}</h1>
+            <p>
+              {notes === null
+                ? ' '
+                : shown.length === 1
+                  ? '1 note'
+                  : `${shown.length} notes`}
+            </p>
+          </div>
+          <div className="library__actions glass pill">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Sort notes"
+              aria-expanded={menu?.kind === 'sort'}
+              onClick={() => setMenu({ kind: 'sort' })}
+            >
+              <SortIcon />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Backup, import and folder options"
+              aria-expanded={menu?.kind === 'more'}
+              onClick={() => setMenu({ kind: 'more' })}
+            >
+              <MoreIcon />
+            </button>
+          </div>
+        </header>
+
+        <label className="search">
+          <SearchIcon />
+          <input
+            type="search"
+            className="field"
+            placeholder="Search titles"
+            aria-label="Search notes by title"
+            enterKeyHint="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {searching && (
+            <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
+              <CloseIcon />
+            </button>
+          )}
+        </label>
+
+        <nav className="chips" aria-label="Folders">
+          <Chip label="All notes" selected={folderId === null} onPress={() => prefs.setFolder(null)} />
+          {folders.map((f) => (
+            <Chip
+              key={f.id}
+              label={f.name}
+              selected={folderId === f.id}
+              onPress={() => prefs.setFolder(f.id)}
+              onHold={() => setMenu({ kind: 'folder', id: f.id })}
+            />
+          ))}
+          <button
+            type="button"
+            className="chip chip--add"
+            aria-label="New folder"
+            onClick={() => setMenu({ kind: 'new-folder' })}
+          >
+            <PlusIcon />
+          </button>
+        </nav>
+
+        {notes !== null && shown.length === 0 ? (
+          <div className="library__empty">
+            <p className="hint__title">
+              {searching ? 'Nothing found' : total === 0 ? 'No notes yet' : 'This folder is empty'}
+            </p>
+            <p className="hint__body">
+              {searching
+                ? `No title contains “${search.trim()}”.`
+                : 'Tap New note to start writing.'}
+            </p>
+          </div>
+        ) : (
+          <ul className="grid">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {shown.map((n) => (
+                <Card
+                  key={n.id}
+                  note={n}
+                  thumb={thumbs[n.id]}
+                  onOpen={(rect) => onOpen(n.id, rect)}
+                  onMenu={() => setMenu({ kind: 'note', id: n.id })}
+                />
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+      </div>
+
+      <motion.button
+        type="button"
+        className="fab"
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        whileTap={{ scale: 0.95 }}
+        transition={SPRING}
+        onClick={(e) => void newNote(e.currentTarget.getBoundingClientRect())}
+      >
+        <PlusIcon />
+        New note
+      </motion.button>
+
+      <AnimatePresence>
+        {deleted && (
+          <motion.div
+            className="toast glass"
+            role="status"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
+            transition={SPRING}
+          >
+            <span>Deleted “{deleted.title}”</span>
+            <button type="button" onClick={() => void undoDelete()}>
+              Undo
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {message && !deleted && (
+          <motion.div
+            className="toast toast--plain glass"
+            role="status"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
+            transition={SPRING}
+          >
+            <span>{message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,.pdf,application/json,application/pdf"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void importFile(file);
+        }}
+      />
+
+      <AnimatePresence>
+        {menu?.kind === 'more' && (
+          <Sheet key="more" title="Library" onClose={() => setMenu(null)}>
+            <div className="rows">
+              <Row icon={<SaveIcon />} label="Back up all notes" onPress={() => void backUp()} />
+              <Row
+                icon={<ImportIcon />}
+                label="Import notes, a backup or a PDF"
+                onPress={() => {
+                  setMenu(null);
+                  fileRef.current?.click();
+                }}
+              />
+              {folder && (
+                <Row
+                  icon={<FolderIcon />}
+                  label={`Folder “${folder.name}”`}
+                  onPress={() => setMenu({ kind: 'folder', id: folder.id })}
+                />
+              )}
+            </div>
+            <p className="sheet__note">
+              A PDF opens as a new note to write on. A backup is one file holding every
+              note, folder and picture. Importing never
+              removes anything: it adds notes and replaces only older copies of the same note.
+            </p>
+          </Sheet>
+        )}
+        {menuNote && (
+          <NoteMenu
+            key="note"
+            note={menuNote}
+            folders={folders}
+            onClose={() => setMenu(null)}
+            onRename={(title) => act(updateNote(menuNote.id, { title }))}
+            onPin={() => act(updateNote(menuNote.id, { pinned: !menuNote.pinned }))}
+            onDuplicate={() => act(duplicateNote(menuNote.id))}
+            onMove={(to) => act(updateNote(menuNote.id, { folderId: to }))}
+            onNewFolder={() => setMenu({ kind: 'new-folder', moveNoteId: menuNote.id })}
+            onDelete={() => void remove(menuNote)}
+          />
+        )}
+        {menuFolder && (
+          <FolderMenu
+            key="folder"
+            folder={menuFolder}
+            onClose={() => setMenu(null)}
+            onRename={(name) => act(renameFolder(menuFolder.id, name))}
+            onDelete={() => {
+              if (prefs.folderId === menuFolder.id) prefs.setFolder(null);
+              void act(deleteFolder(menuFolder.id));
+            }}
+          />
+        )}
+        {menu?.kind === 'new-folder' && (
+          <Sheet key="new-folder" title="New folder" onClose={() => setMenu(null)}>
+            <NameForm
+              label="Folder name"
+              initial=""
+              submit="Create"
+              onSubmit={(name) =>
+                act(
+                  createFolder(name).then(async (f) => {
+                    if (menu.moveNoteId) await updateNote(menu.moveNoteId, { folderId: f.id });
+                    else prefs.setFolder(f.id);
+                  }),
+                )
+              }
+            />
+          </Sheet>
+        )}
+        {menu?.kind === 'sort' && (
+          <Sheet key="sort" title="Sort by" onClose={() => setMenu(null)}>
+            <div className="rows" role="radiogroup" aria-label="Sort by">
+              {SORTS.map((s) => (
+                <button
+                  key={s.value}
+                  type="button"
+                  role="radio"
+                  className="row"
+                  aria-checked={prefs.sort === s.value}
+                  onClick={() => {
+                    prefs.setSort(s.value);
+                    setMenu(null);
+                  }}
+                >
+                  <span className="row__label">{s.label}</span>
+                  {prefs.sort === s.value && <CheckIcon />}
+                </button>
+              ))}
+            </div>
+            <p className="sheet__note">Pinned notes always stay first.</p>
+          </Sheet>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Chip({
+  label,
+  selected,
+  onPress,
+  onHold,
+}: {
+  label: string;
+  selected: boolean;
+  onPress(): void;
+  onHold?(): void;
+}) {
+  return (
+    <button
+      type="button"
+      className="chip"
+      aria-pressed={selected}
+      onClick={onPress}
+      onContextMenu={(e) => {
+        if (!onHold) return;
+        e.preventDefault();
+        onHold();
+      }}
+    >
+      <span className="chip__label">{label}</span>
+    </button>
+  );
+}
+
+function Card({
+  note,
+  thumb,
+  onOpen,
+  onMenu,
+}: {
+  note: NoteMeta;
+  thumb: string | undefined;
+  onOpen(rect: DOMRect): void;
+  onMenu(): void;
+}) {
+  const paperRef = useRef<HTMLSpanElement>(null);
+  return (
+    <motion.li
+      className="card"
+      layout
+      initial={{ opacity: 0, scale: 0.94 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.16 } }}
+      transition={SPRING}
+    >
+      <motion.button
+        type="button"
+        className="card__open"
+        whileTap={{ scale: 0.97 }}
+        transition={SPRING}
+        onClick={() => onOpen(paperRef.current!.getBoundingClientRect())}
+        // A long press on a touchscreen arrives as a context-menu request.
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onMenu();
+        }}
+      >
+        <span ref={paperRef} className="card__paper" style={{ background: note.paper.color }}>
+          {thumb && <img src={thumb} alt="" draggable={false} />}
+          {note.pinned && (
+            <span className="card__pin" aria-label="Pinned">
+              <PinIcon />
+            </span>
+          )}
+        </span>
+        <span className="card__title">{note.title}</span>
+        <span className="card__when">{formatWhen(note.updatedAt)}</span>
+      </motion.button>
+      <button
+        type="button"
+        className="card__more"
+        aria-label={`Options for ${note.title}`}
+        onClick={onMenu}
+      >
+        <MoreIcon />
+      </button>
+    </motion.li>
+  );
+}
+
+/** A panel that rises over the library; tapping outside it, or Escape, puts it away. */
+function Sheet({
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  onClose(): void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal">
+      <motion.div
+        className="modal__scrim"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        onClick={onClose}
+      />
+      <motion.div
+        className="modal__panel glass"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        initial={{ opacity: 0, y: 40, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 24, transition: { duration: 0.15 } }}
+        transition={SPRING}
+      >
+        <div className="modal__head">
+          <div>
+            <h2>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        {children}
+      </motion.div>
+    </div>
+  );
+}
+
+function NameForm({
+  label,
+  initial,
+  submit,
+  onSubmit,
+}: {
+  label: string;
+  initial: string;
+  submit: string;
+  onSubmit(name: string): void;
+}) {
+  const [value, setValue] = useState(initial);
+  const name = value.trim();
+  return (
+    <form
+      className="name-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name) onSubmit(name);
+      }}
+    >
+      <input
+        className="field field--boxed"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        maxLength={80}
+        autoFocus
+        enterKeyHint="done"
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <button type="submit" className="solid-button" disabled={!name}>
+        {submit}
+      </button>
+    </form>
+  );
+}
+
+function Row({
+  icon,
+  label,
+  danger,
+  onPress,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  danger?: boolean;
+  onPress(): void;
+  children?: ReactNode;
+}) {
+  return (
+    <button type="button" className={danger ? 'row row--danger' : 'row'} onClick={onPress}>
+      {icon}
+      <span className="row__label">{label}</span>
+      {children}
+    </button>
+  );
+}
+
+function NoteMenu({
+  note,
+  folders,
+  onClose,
+  onRename,
+  onPin,
+  onDuplicate,
+  onMove,
+  onNewFolder,
+  onDelete,
+}: {
+  note: NoteMeta;
+  folders: Folder[];
+  onClose(): void;
+  onRename(title: string): void;
+  onPin(): void;
+  onDuplicate(): void;
+  onMove(folderId: string | null): void;
+  onNewFolder(): void;
+  onDelete(): void;
+}) {
+  const [mode, setMode] = useState<'actions' | 'rename' | 'move' | 'export'>('actions');
+
+  if (mode === 'export') {
+    return (
+      <Sheet title="Share or export" subtitle={note.title} onClose={onClose}>
+        <ExportPanel
+          title={note.title}
+          load={async () => {
+            const loaded = await loadNote(note.id);
+            return loaded && { elements: loaded.elements, paper: loaded.meta.paper };
+          }}
+          noteFile={() => backupBlob([note.id])}
+        />
+      </Sheet>
+    );
+  }
+
+  if (mode === 'rename') {
+    return (
+      <Sheet title="Rename note" onClose={onClose}>
+        <NameForm label="Title" initial={note.title} submit="Save" onSubmit={onRename} />
+      </Sheet>
+    );
+  }
+
+  if (mode === 'move') {
+    return (
+      <Sheet title="Move to" subtitle={note.title} onClose={onClose}>
+        <div className="rows" role="radiogroup" aria-label="Folder">
+          {[{ id: null as string | null, name: 'No folder' }, ...folders].map((f) => (
+            <button
+              key={f.id ?? 'none'}
+              type="button"
+              role="radio"
+              className="row"
+              aria-checked={note.folderId === f.id}
+              onClick={() => onMove(f.id)}
+            >
+              <FolderIcon />
+              <span className="row__label">{f.name}</span>
+              {note.folderId === f.id && <CheckIcon />}
+            </button>
+          ))}
+          <Row icon={<PlusIcon />} label="New folder" onPress={onNewFolder} />
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet title={note.title} subtitle={`Edited ${formatWhen(note.updatedAt)}`} onClose={onClose}>
+      <div className="rows">
+        <Row icon={<RenameIcon />} label="Rename" onPress={() => setMode('rename')} />
+        <Row icon={<PinIcon />} label={note.pinned ? 'Unpin' : 'Pin to top'} onPress={onPin} />
+        <Row icon={<DuplicateIcon />} label="Duplicate" onPress={onDuplicate} />
+        <Row icon={<FolderIcon />} label="Move to folder" onPress={() => setMode('move')} />
+        <Row icon={<ShareIcon />} label="Share or export" onPress={() => setMode('export')} />
+        <Row icon={<TrashIcon />} label="Delete" danger onPress={onDelete} />
+      </div>
+    </Sheet>
+  );
+}
+
+function FolderMenu({
+  folder,
+  onClose,
+  onRename,
+  onDelete,
+}: {
+  folder: Folder;
+  onClose(): void;
+  onRename(name: string): void;
+  onDelete(): void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+
+  if (renaming) {
+    return (
+      <Sheet title="Rename folder" onClose={onClose}>
+        <NameForm label="Folder name" initial={folder.name} submit="Save" onSubmit={onRename} />
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet title={folder.name} subtitle="Folder" onClose={onClose}>
+      <div className="rows">
+        <Row icon={<RenameIcon />} label="Rename" onPress={() => setRenaming(true)} />
+        <Row icon={<TrashIcon />} label="Delete folder" danger onPress={onDelete} />
+      </div>
+      <p className="sheet__note">Deleting a folder keeps its notes; they move to All notes.</p>
+    </Sheet>
+  );
+}

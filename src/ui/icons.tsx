@@ -1,0 +1,342 @@
+import type { ReactNode } from 'react';
+import type { PenKind } from '../engine/types';
+
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const UndoIcon = () => (
+  <Icon>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+  </Icon>
+);
+
+export const RedoIcon = () => (
+  <Icon>
+    <path d="m15 14 5-5-5-5" />
+    <path d="M20 9H10a6 6 0 0 0 0 12h3" />
+  </Icon>
+);
+
+/* Writing instruments are all drawn the same way: upright, tip down. */
+
+const FountainIcon = () => (
+  <Icon>
+    <path d="M9.5 2.5h5V8l3 5.5-5.5 8-5.5-8L9.5 8z" />
+    <path d="M12 21.5V14" />
+    <circle cx="12" cy="12.4" r="1.3" />
+  </Icon>
+);
+
+const FinelinerIcon = () => (
+  <Icon>
+    <path d="M9.8 2.5h4.4v12.2L12 21.5l-2.2-6.8z" />
+    <path d="M9.8 6.5h4.4" />
+    <path d="M9.8 14.7h4.4" />
+  </Icon>
+);
+
+const PencilIcon = () => (
+  <Icon>
+    <path d="M8.8 2.5h6.4v12L12 21.5l-3.2-7z" />
+    <path d="M8.8 14.5l1.6-1.2 1.6 1.2 1.6-1.2 1.6 1.2" />
+    <path d="M8.8 5.5h6.4" />
+  </Icon>
+);
+
+const MarkerIcon = () => (
+  <Icon>
+    <path d="M8 2.5h8v10l-1.8 3.2H9.8L8 12.5z" />
+    <path d="M10.2 15.7v3.8l3.6-1.8v-2" />
+    <path d="M8 6h8" />
+  </Icon>
+);
+
+export const HighlighterIcon = () => (
+  <Icon>
+    <path d="M7.5 2.5h9v8.5l-2 3.2h-5l-2-3.2z" />
+    <path d="M9.5 14.2v3.3h5v-3.3" />
+    <path d="M5 21.5h14" />
+  </Icon>
+);
+
+export const EraserIcon = () => (
+  <Icon>
+    <path d="M20.5 20.5H9.6l-5.4-5.4a2 2 0 0 1 0-2.8l8.1-8.1a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8l-8.3 8.3" />
+    <path d="m8.6 8.8 7.9 7.9" />
+  </Icon>
+);
+
+export const PaperIcon = () => (
+  <Icon>
+    <path d="M6 3h8.5L19 7.5V21H6z" />
+    <path d="M14.5 3v4.5H19" />
+    <path d="M9 12.5h7M9 16.5h7" />
+  </Icon>
+);
+
+export function PenIcon({ kind }: { kind: PenKind }) {
+  switch (kind) {
+    case 'fountain':
+      return <FountainIcon />;
+    case 'fineliner':
+      return <FinelinerIcon />;
+    case 'pencil':
+      return <PencilIcon />;
+    case 'marker':
+      return <MarkerIcon />;
+    case 'highlighter':
+      return <HighlighterIcon />;
+  }
+}
+
+export const LassoIcon = () => (
+  <Icon>
+    <ellipse cx="12" cy="10" rx="8.5" ry="6" strokeDasharray="3 2.7" />
+    <path d="M7.6 15.4c-1.3 1.7-.5 3.8 1.3 3.8 1.7 0 2.4-1.8 1.2-3.1" />
+  </Icon>
+);
+
+const StickyIcon = () => (
+  <Icon>
+    <path d="M5 4.5h14v9.5l-5 5H5z" />
+    <path d="M19 14h-5v5" />
+  </Icon>
+);
+
+const TextIcon = () => (
+  <Icon>
+    <path d="M6 7V5h12v2" />
+    <path d="M12 5v14" />
+    <path d="M9.5 19h5" />
+  </Icon>
+);
+
+export const ImageIcon = () => (
+  <Icon>
+    <path d="M4 5.5h16v13H4z" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m4.5 17 5-4.5 3.5 3 2.5-2 4 3.5" />
+  </Icon>
+);
+
+const RectIcon = () => (
+  <Icon>
+    <path d="M4.5 6.5h15v11h-15z" />
+  </Icon>
+);
+
+const EllipseIcon = () => (
+  <Icon>
+    <ellipse cx="12" cy="12" rx="8" ry="6.5" />
+  </Icon>
+);
+
+const TriangleIcon = () => (
+  <Icon>
+    <path d="M12 5.5 20 19H4z" />
+  </Icon>
+);
+
+const LineIcon = () => (
+  <Icon>
+    <path d="M5 19 19 5" />
+  </Icon>
+);
+
+const ArrowIcon = () => (
+  <Icon>
+    <path d="M5 19 19 5" />
+    <path d="M11 5h8v8" />
+  </Icon>
+);
+
+/** Icon for whatever the Add slot currently places. */
+export function AddKindIcon({ kind }: { kind: string }) {
+  switch (kind) {
+    case 'sticky':
+      return <StickyIcon />;
+    case 'text':
+      return <TextIcon />;
+    case 'rect':
+      return <RectIcon />;
+    case 'ellipse':
+      return <EllipseIcon />;
+    case 'triangle':
+      return <TriangleIcon />;
+    case 'line':
+      return <LineIcon />;
+    default:
+      return <ArrowIcon />;
+  }
+}
+
+export const DuplicateIcon = () => (
+  <Icon>
+    <path d="M8.5 8.5h11v11h-11z" />
+    <path d="M15.5 8.5v-4h-11v11h4" />
+  </Icon>
+);
+
+export const FrontIcon = () => (
+  <Icon>
+    <path d="M5 4.5h14" />
+    <path d="M12 20V9" />
+    <path d="M7.5 13.5 12 9l4.5 4.5" />
+  </Icon>
+);
+
+export const BackIcon = () => (
+  <Icon>
+    <path d="M5 19.5h14" />
+    <path d="M12 4v11" />
+    <path d="M7.5 10.5 12 15l4.5-4.5" />
+  </Icon>
+);
+
+export const LockIcon = () => (
+  <Icon>
+    <path d="M6.5 11h11v9h-11z" />
+    <path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
+  </Icon>
+);
+
+export const UnlockIcon = () => (
+  <Icon>
+    <path d="M6.5 11h11v9h-11z" />
+    <path d="M8.5 11V8a3.5 3.5 0 0 1 6.8-1.2" />
+  </Icon>
+);
+
+export const TrashIcon = () => (
+  <Icon>
+    <path d="M5 7h14" />
+    <path d="M9.5 7V4.5h5V7" />
+    <path d="m7 7 .8 12.5h8.4L17 7" />
+    <path d="M10 10.5v6M14 10.5v6" />
+  </Icon>
+);
+
+export const BackChevronIcon = () => (
+  <Icon>
+    <path d="M14.5 5 7.5 12l7 7" />
+  </Icon>
+);
+
+export const PlusIcon = () => (
+  <Icon>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+export const SearchIcon = () => (
+  <Icon>
+    <circle cx="10.8" cy="10.8" r="6.3" />
+    <path d="m15.6 15.6 4.4 4.4" />
+  </Icon>
+);
+
+export const SortIcon = () => (
+  <Icon>
+    <path d="M4.5 7h15M7 12h10M9.5 17h5" />
+  </Icon>
+);
+
+export const MoreIcon = () => (
+  <Icon>
+    <circle cx="5.5" cy="12" r="0.9" fill="currentColor" />
+    <circle cx="12" cy="12" r="0.9" fill="currentColor" />
+    <circle cx="18.5" cy="12" r="0.9" fill="currentColor" />
+  </Icon>
+);
+
+export const PinIcon = () => (
+  <Icon>
+    <path d="M9 3.5h6l-.8 6 3.3 3.5h-11l3.3-3.5z" />
+    <path d="M12 13v7.5" />
+  </Icon>
+);
+
+export const FolderIcon = () => (
+  <Icon>
+    <path d="M3.5 6.5h6l2 2.5h9v10h-17z" />
+  </Icon>
+);
+
+export const RenameIcon = () => (
+  <Icon>
+    <path d="m5 19 .8-4L16.3 4.5l3.2 3.2L9 18.2z" />
+    <path d="m14 6.8 3.2 3.2" />
+  </Icon>
+);
+
+export const CloseIcon = () => (
+  <Icon>
+    <path d="m6 6 12 12M18 6 6 18" />
+  </Icon>
+);
+
+export const CheckIcon = () => (
+  <Icon>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Icon>
+);
+
+export const ShareIcon = () => (
+  <Icon>
+    <path d="M12 15V3.5" />
+    <path d="m7.5 8 4.5-4.5L16.5 8" />
+    <path d="M6 11.5v8.5h12v-8.5" />
+  </Icon>
+);
+
+export const SaveIcon = () => (
+  <Icon>
+    <path d="M12 4v11.5" />
+    <path d="m7.5 11 4.5 4.5 4.5-4.5" />
+    <path d="M5 20h14" />
+  </Icon>
+);
+
+export const ImportIcon = () => (
+  <Icon>
+    <path d="M12 20V8.5" />
+    <path d="m7.5 13 4.5-4.5 4.5 4.5" />
+    <path d="M5 4h14" />
+  </Icon>
+);
+
+export const LaserIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+    <path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18" />
+  </Icon>
+);
+
+export const RulerIcon = () => (
+  <Icon>
+    <path d="m3.5 15.5 12-12 5 5-12 12z" />
+    <path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2" />
+  </Icon>
+);
+
+export const PdfIcon = () => (
+  <Icon>
+    <path d="M6 3h8.5L19 7.5V21H6z" />
+    <path d="M14.5 3v4.5H19" />
+    <path d="M9 17v-5h1.6a1.5 1.5 0 0 1 0 3H9M14 12v5M14 12h2.5M14 14.5h2" />
+  </Icon>
+);

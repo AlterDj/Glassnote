@@ -1,0 +1,532 @@
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
+import { Engine, type DebugInfo } from '../../engine/engine';
+import { isDarkColor, type Paper } from '../../engine/types';
+import { createAutosave } from '../../store/autosave';
+import { backupBlob } from '../../store/backup';
+import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '../../store/db';
+import { SPRING } from '../controls/controls';
+import { ExportPanel } from '../export/ExportPanel';
+import { BackChevronIcon, PaperIcon, RedoIcon, ShareIcon, UndoIcon } from '../icons';
+import { addImage, firstImage } from '../images';
+import { describePdf, importPdf } from '../pdfImport';
+import { SheetFor, type SheetId } from '../sheets/Sheets';
+import { toolConfig, useTools } from '../state/tools';
+import { SurfaceDark } from '../surface';
+import { writeThumb } from '../thumbs';
+import { SelectionBar, Toolbar } from '../Toolbar/Toolbar';
+
+// The touch readout: always on in test builds, otherwise opt-in with ?debug or #debug.
+const showDebug =
+  import.meta.env.VITE_DEBUG_HUD === '1' ||
+  new URLSearchParams(location.search).has('debug') ||
+  location.hash === '#debug';
+
+export function Editor({
+  note,
+  unsaved = false,
+  onBack,
+  leaveRef,
+}: {
+  note: LoadedNote;
+  unsaved?: boolean;
+  /** Return to the library. Absent when there is no library to return to. */
+  onBack?: () => void;
+  /** The editor puts its "save everything before leaving" routine here. */
+  leaveRef?: RefObject<(() => Promise<void>) | null>;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [engine, setEngine] = useState<Engine | null>(null);
+  const [paper, setPaper] = useState<Paper>(note.meta.paper);
+  const [title, setTitle] = useState(note.meta.title);
+  const autosaveRef = useRef<ReturnType<typeof createAutosave> | null>(null);
+
+  useEffect(() => {
+    const eng = new Engine(hostRef.current!);
+    eng.setAssetLoader(getAsset);
+    eng.load(note.elements, note.meta.camera, note.meta.paper);
+    setPaper(note.meta.paper);
+
+    setTitle(note.meta.title);
+
+    const autosave = createAutosave(note.meta, () => eng.snapshot());
+    autosaveRef.current = autosave;
+    // The library picture only needs redrawing if the drawing or the paper changed.
+    let thumbStale = false;
+    const offPersist = eng.onPersist((kind) => {
+      if (kind !== 'camera') thumbStale = true;
+      autosave.schedule(kind);
+    });
+
+    const leave = async () => {
+      try {
+        eng.settle();
+        const snap = eng.snapshot();
+        await autosave.flush();
+        const meta = autosave.meta();
+        // A note that was opened and left blank is not worth keeping.
+        if (snap.elements.length === 0 && meta.title === DEFAULT_TITLE) {
+          await deleteNote(meta.id);
+        } else if (thumbStale) {
+          thumbStale = false;
+          await writeThumb(meta.id, snap.elements, snap.paper, eng.loadedImage);
+        }
+      } catch (err) {
+        console.error('Could not finish saving the note', err);
+      }
+    };
+    if (leaveRef) leaveRef.current = leave;
+    // Android can kill a backgrounded tab without warning, so save the moment we are hidden.
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void autosave.flush();
+    };
+    const onPageHide = () => void autosave.flush();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+
+    // Handy when poking at the app from the browser console during development.
+    if (import.meta.env.DEV) (window as { __engine?: Engine }).__engine = eng;
+
+    setEngine(eng);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+      offPersist();
+      if (leaveRef?.current === leave) leaveRef.current = null;
+      autosaveRef.current = null;
+      eng.destroy();
+      void autosave.flush();
+      setEngine(null);
+    };
+  }, [note, leaveRef]);
+
+  const rename = useCallback((next: string) => {
+    const clean = next.trim() || DEFAULT_TITLE;
+    setTitle(clean);
+    autosaveRef.current?.update({ title: clean });
+  }, []);
+
+  /** The note as an importable file, with everything written so far. */
+  const noteFile = useCallback(async () => {
+    engine?.settle();
+    await autosaveRef.current?.flush();
+    return backupBlob([note.meta.id]);
+  }, [engine, note]);
+
+  const changePaper = useCallback(
+    (next: Paper) => {
+      setPaper(next);
+      engine?.setPaper(next);
+    },
+    [engine],
+  );
+
+  const dark = isDarkColor(paper.color);
+
+  return (
+    <SurfaceDark.Provider value={dark}>
+      <div
+        className={dark ? 'editor surface-dark' : 'editor'}
+        style={{ background: paper.color }}
+      >
+        <div ref={hostRef} className="canvas-host" />
+        {engine && (
+          <Chrome
+            engine={engine}
+            unsaved={unsaved}
+            paper={paper}
+            onPaper={changePaper}
+            title={title}
+            onRename={rename}
+            onBack={onBack}
+            noteFile={unsaved ? undefined : noteFile}
+          />
+        )}
+      </div>
+    </SurfaceDark.Provider>
+  );
+}
+
+function Chrome({
+  engine,
+  unsaved,
+  paper,
+  onPaper,
+  title,
+  onRename,
+  onBack,
+  noteFile,
+}: {
+  engine: Engine;
+  unsaved: boolean;
+  paper: Paper;
+  onPaper(paper: Paper): void;
+  title: string;
+  onRename(title: string): void;
+  onBack?: () => void;
+  noteFile?: () => Promise<Blob>;
+}) {
+  const state = useSyncExternalStore(engine.subscribe, engine.getState);
+  const tools = useTools();
+  const [sheet, setSheet] = useState<SheetId | 'export' | null>(null);
+  const toolSheet = sheet === 'export' ? null : sheet;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState('');
+  const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(statusTimer.current), []);
+
+  const addPdf = async (file: File) => {
+    clearTimeout(statusTimer.current);
+    setStatus('Opening the PDF…');
+    let text: string;
+    try {
+      const result = await importPdf(file, (done, total) =>
+        setStatus(`Reading page ${Math.min(done + 1, total)} of ${total}`),
+      );
+      engine.insertPages(result.pages);
+      text = describePdf(result);
+    } catch (err) {
+      console.error('Could not read the PDF', err);
+      text = 'That PDF could not be read';
+    }
+    setStatus(text);
+    statusTimer.current = setTimeout(() => setStatus(''), 3500);
+  };
+
+  // The engine does whatever the toolbar currently has selected.
+  useEffect(() => {
+    engine.setTool(toolConfig(tools));
+  }, [engine, tools]);
+
+  // The engine can ask for a tool change: something got selected, or a note was placed.
+  useEffect(
+    () =>
+      engine.onRequest((req) => {
+        const t = useTools.getState();
+        if (req === 'use-lasso') t.setActive('lasso');
+        else if (t.active === 'add') t.returnToPrevious();
+        setSheet(null);
+      }),
+    [engine],
+  );
+
+  // Touching the canvas, or pressing Escape, puts any open sheet away.
+  useEffect(() => {
+    const close = () => setSheet(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    const onCanvas = () => {
+      close();
+      // Touching the page also finishes typing a title.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLInputElement) focused.blur();
+    };
+    engine.host.addEventListener('pointerdown', onCanvas);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      engine.host.removeEventListener('pointerdown', onCanvas);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [engine]);
+
+  // Pictures can also be pasted straight in.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const file = firstImage(e.clipboardData?.files);
+      if (!file) return;
+      e.preventDefault();
+      void addImage(engine, file).catch((err) => console.error('Could not add the picture', err));
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [engine]);
+
+  const selection = state.selection;
+
+  return (
+    <div className="chrome">
+      <AnimatePresence>
+        {state.isEmpty && !sheet && (
+          <motion.div
+            className="hint"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { delay: 0.25, duration: 0.5 } }}
+            exit={{ opacity: 0, transition: { duration: 0.2 } }}
+          >
+            <p className="hint__title">Start writing</p>
+            <p className="hint__body">
+              One touch draws. Two fingers move and zoom.
+              <br />
+              Tap the selected tool again for its options.
+              <br />
+              Pause at the end of a shape to tidy it.
+              <br />
+              Two-finger tap undoes, three-finger tap redoes.
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {onBack && <TitlePill title={title} onRename={onRename} onBack={onBack} />}
+
+      <motion.button
+        type="button"
+        className={
+          onBack
+            ? 'dock dock--top-left glass zoom-badge zoom-badge--second'
+            : 'dock dock--top-left glass zoom-badge'
+        }
+        aria-label={`Zoom ${Math.round(state.zoom * 100)} percent. Tap to fit content.`}
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        whileTap={{ scale: 0.94 }}
+        transition={SPRING}
+        onClick={() => engine.fitContent()}
+      >
+        {Math.round(state.zoom * 100)}%
+      </motion.button>
+
+      <motion.div
+        className="dock dock--top-right glass pill"
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={SPRING}
+      >
+        <motion.button
+          type="button"
+          className="icon-button"
+          aria-label="Undo"
+          disabled={!state.canUndo}
+          whileTap={state.canUndo ? { scale: 0.86 } : undefined}
+          transition={SPRING}
+          onClick={() => engine.undo()}
+        >
+          <UndoIcon />
+        </motion.button>
+        <motion.button
+          type="button"
+          className="icon-button"
+          aria-label="Redo"
+          disabled={!state.canRedo}
+          whileTap={state.canRedo ? { scale: 0.86 } : undefined}
+          transition={SPRING}
+          onClick={() => engine.redo()}
+        >
+          <RedoIcon />
+        </motion.button>
+        <motion.button
+          type="button"
+          className="icon-button"
+          aria-label="Paper"
+          aria-expanded={sheet === 'paper'}
+          whileTap={{ scale: 0.86 }}
+          transition={SPRING}
+          onClick={() => setSheet(sheet === 'paper' ? null : 'paper')}
+        >
+          <PaperIcon />
+        </motion.button>
+        <motion.button
+          type="button"
+          className="icon-button"
+          aria-label="Share or export"
+          aria-expanded={sheet === 'export'}
+          whileTap={{ scale: 0.86 }}
+          transition={SPRING}
+          onClick={() => setSheet(sheet === 'export' ? null : 'export')}
+        >
+          <ShareIcon />
+        </motion.button>
+      </motion.div>
+
+      <Toolbar sheet={toolSheet} onSheet={setSheet} selection={selection} />
+
+      <AnimatePresence>
+        {sheet === 'export' ? (
+          <motion.div
+            key="export"
+            className="sheet sheet--top glass"
+            role="dialog"
+            aria-label="Share or export"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
+            transition={SPRING}
+          >
+            <ExportPanel
+              title={title}
+              load={() => {
+                engine.settle();
+                const snap = engine.snapshot();
+                return { elements: snap.elements, paper: snap.paper, ready: engine.loadedImage };
+              }}
+              selected={selection ? () => engine.selectedElements() : undefined}
+              noteFile={noteFile}
+            />
+          </motion.div>
+        ) : toolSheet ? (
+          <SheetFor
+            key={toolSheet}
+            sheet={toolSheet}
+            engine={engine}
+            selection={selection}
+            paper={paper}
+            onPaper={onPaper}
+            onPickImage={() => {
+              setSheet(null);
+              fileRef.current?.click();
+            }}
+            onPickPdf={() => {
+              setSheet(null);
+              pdfRef.current?.click();
+            }}
+          />
+        ) : (
+          selection && <SelectionBar key="selection" engine={engine} selection={selection} />
+        )}
+      </AnimatePresence>
+
+      <input
+        ref={fileRef}
+        id="picture-input"
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = firstImage(e.target.files);
+          e.target.value = '';
+          if (file) {
+            void addImage(engine, file).catch((err) =>
+              console.error('Could not add the picture', err),
+            );
+          }
+        }}
+      />
+
+      <input
+        ref={pdfRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void addPdf(file);
+        }}
+      />
+
+      {status && (
+        <div className="dock glass notice notice--status" role="status">
+          {status}
+        </div>
+      )}
+
+      {unsaved && (
+        <div className="dock glass notice" role="status">
+          Not saving: this browser is blocking storage
+        </div>
+      )}
+
+      {showDebug && <DebugHud engine={engine} lower={!!onBack} />}
+    </div>
+  );
+}
+
+/** Back to the library, and the note's title; tap the title to change it. */
+function TitlePill({
+  title,
+  onRename,
+  onBack,
+}: {
+  title: string;
+  onRename(title: string): void;
+  onBack(): void;
+}) {
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <motion.div
+      className="dock dock--top-left glass pill title-pill"
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={SPRING}
+    >
+      <motion.button
+        type="button"
+        className="icon-button"
+        aria-label="Back to all notes"
+        whileTap={{ scale: 0.86 }}
+        transition={SPRING}
+        onClick={onBack}
+      >
+        <BackChevronIcon />
+      </motion.button>
+      {editing ? (
+        <input
+          aria-label="Note title"
+          defaultValue={title}
+          maxLength={80}
+          autoFocus
+          enterKeyHint="done"
+          onFocus={(e) => e.target.select()}
+          onBlur={(e) => {
+            onRename(e.target.value);
+            setEditing(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') {
+              e.currentTarget.value = title;
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="title-pill__name"
+          aria-label={`Title: ${title}. Tap to rename.`}
+          onClick={() => setEditing(true)}
+        >
+          {title}
+        </button>
+      )}
+    </motion.div>
+  );
+}
+
+/** Live readout of what the touchscreen reports; used to tune palm rejection on a real device. */
+function DebugHud({ engine, lower }: { engine: Engine; lower: boolean }) {
+  const [info, setInfo] = useState<DebugInfo | null>(null);
+
+  useEffect(() => {
+    engine.onDebug(setInfo);
+    return () => engine.onDebug(null);
+  }, [engine]);
+
+  const text = info
+    ? [
+        `type     ${info.kind}`,
+        `contact  ${info.contact}px`,
+        `pressure ${info.pressure}`,
+        `mode     ${info.mode}`,
+        `touches  ${info.pointers}`,
+        `samples  ${info.samplesPerSec}/s`,
+        `last     ${info.last}`,
+      ].join('\n')
+    : 'touch the screen';
+
+  return (
+    <div className={lower ? 'dock glass debug-hud debug-hud--second' : 'dock glass debug-hud'}>
+      {text}
+    </div>
+  );
+}
