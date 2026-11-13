@@ -104,6 +104,8 @@ const PRESS_MS = 500;
 const PRESS_SLOP = 8;
 /** A lasso shorter than this (px) is a tap. */
 const TAP_LENGTH = 10;
+/** A touch that ends this close (px) to where it began is a tap, however much it trembled. */
+const TAP_SLOP = 14;
 const DOUBLE_TAP_MS = 450;
 /** A laser trail stays at full strength this long after the touch lifts, then fades (ms). */
 const LASER_HOLD = 350;
@@ -799,7 +801,17 @@ export class Engine {
 
       case 'lasso': {
         const locked = this.state.selection?.locked ?? false;
-        const handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y) : null;
+        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y) : null;
+        if (!handle) {
+          // Pressing straight on a note, picture, text box or shape picks it up, so it can
+          // be dragged in the same movement. Ink is left to the lasso loop, which has to be
+          // able to start on top of writing.
+          const hit = this.topmostAt(w.x, w.y);
+          if (hit && !hit.locked && hit.type !== 'stroke') {
+            this.select([hit.id]);
+            handle = 'move';
+          }
+        }
         if (handle && this.frame) {
           const originals = this.selected();
           this.transforming = {
@@ -957,6 +969,17 @@ export class Engine {
       const t = this.transforming;
       this.transforming = null;
       this.lastEvent = t.mode;
+      if (t.mode === 'move' && Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) {
+        // It never really went anywhere: a tap, not a drag. Put it back exactly and treat
+        // it as a tap, so tapping twice still opens a note for typing.
+        t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
+        this.frame = t.frame0;
+        this.sceneDirty = true;
+        this.liveDirty = true;
+        this.tapSelect(w.x, w.y, p.t);
+        this.requestFrame();
+        return;
+      }
       if (t.changed) {
         this.commit(
           t.originals.map((before, i): Patch => ({ op: 'update', before, after: t.current[i] })),
@@ -967,7 +990,10 @@ export class Engine {
 
     if (this.lasso) {
       const loop = this.lasso;
-      const wasTap = this.lassoLength < TAP_LENGTH;
+      // A fat stylus tip wanders a little during a tap; judge by where it ended up.
+      const wasTap =
+        this.lassoLength < TAP_LENGTH ||
+        (Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP && this.lassoLength < 60);
       this.lasso = null;
       this.liveDirty = true;
       if (wasTap) this.tapSelect(w.x, w.y, p.t);
