@@ -33,7 +33,7 @@ const styles = outputs.filter((o) => o.type === 'asset' && o.fileName.endsWith('
 if (chunks.length !== 1) {
   throw new Error(`Expected one script chunk to inline, found ${chunks.length}.`);
 }
-const loose = outputs.filter((o) => o.type === 'asset' && !/\.(css|html)$/.test(o.fileName));
+const loose = outputs.filter((o) => o.type === 'asset' && !/\.(css|html)$/.test(o.fileName) && o.fileName !== 'sw.js');
 if (loose.length > 0) {
   throw new Error(`Assets were not embedded: ${loose.map((o) => o.fileName).join(', ')}`);
 }

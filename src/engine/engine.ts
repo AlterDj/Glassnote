@@ -29,6 +29,7 @@ import {
   measureTextBox,
   STICKY_SIZE,
 } from './text';
+import { buzz } from '../audio/haptics';
 import { erasePartial, strokeHit } from './tools/eraser';
 import {
   rulerSide,
@@ -44,6 +45,7 @@ import {
   type Box,
   type ImageElement,
   type Paper,
+  type PenKind,
   type SceneElement,
   type ShapeElement,
   type StickyElement,
@@ -120,13 +122,15 @@ interface LaserTrail {
 }
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-const buzz = (ms: number) => {
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    // Vibration is a nicety; some browsers refuse it.
-  }
-};
+
+/**
+ * What the single drawing touch is doing, for the interface to react to: sound follows
+ * the tip's speed, and controls fade when the tip passes under them.
+ */
+export type TouchReport =
+  | { kind: 'start'; x: number; y: number; voice: PenKind | 'eraser' | null }
+  | { kind: 'move'; x: number; y: number; speed: number }
+  | { kind: 'end' };
 
 interface Transforming {
   mode: Handle;
@@ -237,6 +241,8 @@ export class Engine {
   private persistListeners = new Set<(kind: PersistKind) => void>();
   private requestListeners = new Set<(req: EngineRequest) => void>();
 
+  private touchListeners = new Set<(r: TouchReport) => void>();
+  private lastTouch = { x: 0, y: 0, t: 0 };
   private debugListener: ((d: DebugInfo) => void) | null = null;
   private downIds = new Set<number>();
   private sampleTimes: number[] = [];
@@ -307,6 +313,7 @@ export class Engine {
     this.liveCanvas.remove();
     this.listeners.clear();
     this.persistListeners.clear();
+    this.touchListeners.clear();
     this.requestListeners.clear();
   }
 
@@ -345,6 +352,21 @@ export class Engine {
   onRequest(fn: (req: EngineRequest) => void): () => void {
     this.requestListeners.add(fn);
     return () => this.requestListeners.delete(fn);
+  }
+
+  /** Follow the drawing touch: where it is and how fast it is moving. */
+  onTouch(fn: (r: TouchReport) => void): () => void {
+    this.touchListeners.add(fn);
+    return () => this.touchListeners.delete(fn);
+  }
+
+  private report(r: TouchReport): void {
+    for (const fn of this.touchListeners) fn(r);
+  }
+
+  /** How large a contact patch (px) is taken for a resting palm; 0 turns the check off. */
+  setPalmContact(px: number): void {
+    this.arbiter.config.palmContact = px;
   }
 
   onDebug(fn: ((d: DebugInfo) => void) | null): void {
@@ -774,6 +796,14 @@ export class Engine {
     this.downX = p.x;
     this.downY = p.y;
     this.rulerEdge = 0;
+    this.lastTouch = { x: p.x, y: p.y, t: p.t };
+    const onRuler = !!this.ruler && rulerZone(this.ruler, p.x, p.y) === 'body';
+    this.report({
+      kind: 'start',
+      x: p.x,
+      y: p.y,
+      voice: onRuler ? null : tool.type === 'pen' ? tool.pen : tool.type === 'eraser' ? 'eraser' : null,
+    });
 
     if (this.ruler) {
       const zone = rulerZone(this.ruler, p.x, p.y);
@@ -864,6 +894,12 @@ export class Engine {
 
   private strokeMove(p: PointerSample): void {
     const w = screenToWorld(this.camera, p.x, p.y);
+    const dt = p.t - this.lastTouch.t;
+    if (dt > 0) {
+      const speed = Math.hypot(p.x - this.lastTouch.x, p.y - this.lastTouch.y) / dt;
+      this.lastTouch = { x: p.x, y: p.y, t: p.t };
+      this.report({ kind: 'move', x: p.x, y: p.y, speed });
+    }
 
     if (this.rulerDrag && this.ruler) {
       this.ruler = {
@@ -942,6 +978,7 @@ export class Engine {
 
   private strokeEnd(p: PointerSample): void {
     this.clearTimers();
+    this.report({ kind: 'end' });
     const w = screenToWorld(this.camera, p.x, p.y);
 
     if (this.rulerDrag) {
@@ -1044,6 +1081,7 @@ export class Engine {
 
   private strokeCancel(reason: CancelReason): void {
     this.clearTimers();
+    this.report({ kind: 'end' });
     this.lastEvent = `cancelled (${reason})`;
     this.rulerDrag = null;
     if (this.laserLive) {
@@ -1612,8 +1650,11 @@ export class Engine {
 
   private tap(fingers: number): void {
     this.lastEvent = `${fingers}-finger tap`;
+    if (fingers !== 2 && fingers !== 3) return;
+    const could = fingers === 2 ? this.state.canUndo : this.state.canRedo;
     if (fingers === 2) this.undo();
-    else if (fingers === 3) this.redo();
+    else this.redo();
+    if (could) buzz(8);
   }
 
   // ── DOM events ────────────────────────────────────────────────────────────
