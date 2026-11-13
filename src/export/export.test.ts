@@ -4,7 +4,9 @@ import type { SceneElement, StrokeElement } from '../engine/types';
 import {
   buildBackup,
   describeImport,
+  backupBlob,
   importBackup,
+  importNoteFile,
   parseBackup,
 } from '../store/backup';
 import {
@@ -170,6 +172,19 @@ describe('backup', () => {
     expect([...new Uint8Array(await photo!.arrayBuffer())]).toEqual([1, 2, 3, 250]);
     // The folder already existed, so it is reused, not doubled.
     expect((await listFolders()).filter((f) => f.name === 'Trips')).toHaveLength(1);
+  });
+
+  it('imports a note file picked from the canvas into the library', async () => {
+    await wipe();
+    const note = await createNote('From the canvas');
+    await saveNote(note.meta, [stroke('a')]);
+    const blob = await backupBlob([note.meta.id]);
+    await wipe();
+
+    const result = await importNoteFile(blob);
+    expect(result).toEqual({ added: 1, updated: 0, kept: 0 });
+    expect((await listNotes()).map((n) => n.title)).toEqual(['From the canvas']);
+    await expect(importNoteFile(new Blob(['not a backup']))).rejects.toThrow(/not a Glassnote backup/);
   });
 
   it('replaces only older copies when restoring over existing notes', async () => {

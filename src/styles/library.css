@@ -14,7 +14,7 @@
 /* ── Editor: back and title ─────────────────────────────────────────────── */
 
 .title-pill {
-  max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right) - 194px);
+  max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right) - 242px);
   padding-right: 6px;
 }
 
