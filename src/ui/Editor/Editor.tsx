@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
+import { inkSound } from '../../audio/inkSound';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { createAutosave } from '../../store/autosave';
@@ -18,6 +19,7 @@ import { BackChevronIcon, PaperIcon, RedoIcon, ShareIcon, UndoIcon } from '../ic
 import { addImage, firstImage } from '../images';
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
+import { PALM_CONTACT, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
 import { SurfaceDark } from '../surface';
 import { writeThumb } from '../thumbs';
@@ -206,6 +208,50 @@ function Chrome({
     engine.setTool(toolConfig(tools));
   }, [engine, tools]);
 
+  const palm = useSettings((s) => s.palm);
+  useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
+
+  // While the tip is down: the pen makes its sound, and any control it passes under
+  // fades and lets the stroke through. Done on the elements directly, since this runs
+  // for every touch sample.
+  const chromeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const REACH = 26;
+    let targets: { el: HTMLElement; rect: DOMRect }[] = [];
+    const clear = () => {
+      for (const t of targets) t.el.classList.remove('is-under');
+      targets = [];
+    };
+    const off = engine.onTouch((r) => {
+      if (r.kind === 'start') {
+        clear();
+        const controls = chromeRef.current?.querySelectorAll<HTMLElement>('.toolbar, .dock');
+        targets = [...(controls ?? [])].map((el) => ({ el, rect: el.getBoundingClientRect() }));
+        if (r.voice) inkSound.start(r.voice);
+        return;
+      }
+      if (r.kind === 'end') {
+        clear();
+        inkSound.stop();
+        return;
+      }
+      inkSound.move(r.speed);
+      for (const { el, rect } of targets) {
+        const under =
+          r.x > rect.left - REACH &&
+          r.x < rect.right + REACH &&
+          r.y > rect.top - REACH &&
+          r.y < rect.bottom + REACH;
+        el.classList.toggle('is-under', under);
+      }
+    });
+    return () => {
+      off();
+      clear();
+      inkSound.stop();
+    };
+  }, [engine]);
+
   // The engine can ask for a tool change: something got selected, or a note was placed.
   useEffect(
     () =>
@@ -253,7 +299,7 @@ function Chrome({
   const selection = state.selection;
 
   return (
-    <div className="chrome">
+    <div className="chrome" ref={chromeRef}>
       <AnimatePresence>
         {state.isEmpty && !sheet && (
           <motion.div

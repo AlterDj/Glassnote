@@ -23,6 +23,15 @@ export const TEXT_SIZES = [
 
 const MAX_RECENT = 6;
 
+/** A pen set up the way you like it: which pen, what colour, how thick. */
+export interface FavouritePen {
+  pen: WritingPen;
+  color: string;
+  size: number;
+}
+
+export const FAVOURITE_SLOTS = 3;
+
 interface ToolsState {
   active: ActiveTool;
   /** The tool to return to after placing a note or text box. */
@@ -39,6 +48,8 @@ interface ToolsState {
   eraserRadius: number;
   /** Custom colours picked recently, newest first. */
   recentColors: string[];
+  /** Saved pens, one per slot; null where nothing has been saved yet. */
+  favourites: (FavouritePen | null)[];
   addKind: AddKind;
   shapeSize: number;
   textSize: number;
@@ -48,6 +59,10 @@ interface ToolsState {
   returnToPrevious(): void;
   setPen(pen: WritingPen): void;
   setLaser(laser: boolean): void;
+  /** Remember the pen in hand in a slot. */
+  saveFavourite(slot: number): void;
+  /** Pick up the pen saved in a slot. */
+  useFavourite(slot: number): void;
   setSize(pen: PenKind, size: number): void;
   setPenColor(color: string, custom?: boolean): void;
   setHighlighterColor(color: string): void;
@@ -76,6 +91,7 @@ export const useTools = create<ToolsState>()(
       eraserMode: 'stroke',
       eraserRadius: 14,
       recentColors: [],
+      favourites: Array.from({ length: FAVOURITE_SLOTS }, () => null),
       addKind: 'sticky',
       shapeSize: 2.5,
       textSize: 22,
@@ -86,6 +102,24 @@ export const useTools = create<ToolsState>()(
       returnToPrevious: () => set((s) => ({ active: s.previous })),
       setPen: (pen) => set({ pen, laser: false }),
       setLaser: (laser) => set({ laser }),
+      saveFavourite: (slot) =>
+        set((s) => ({
+          favourites: s.favourites.map((f, i) =>
+            i === slot ? { pen: s.pen, color: s.penColor, size: s.sizes[s.pen] } : f,
+          ),
+        })),
+      useFavourite: (slot) =>
+        set((s) => {
+          const f = s.favourites[slot];
+          if (!f) return s;
+          return {
+            active: 'pen',
+            laser: false,
+            pen: f.pen,
+            penColor: f.color,
+            sizes: { ...s.sizes, [f.pen]: f.size },
+          };
+        }),
       setSize: (pen, size) => set((s) => ({ sizes: { ...s.sizes, [pen]: size } })),
       setPenColor: (penColor, custom = false) =>
         set((s) => ({
