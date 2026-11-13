@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { AUTO_INK, DEFAULT_PAPER } from '../engine/pens';
+import { AUTO_INK, defaultPaper } from '../engine/pens';
 import { newId, type Paper, type SceneElement } from '../engine/types';
 import type { Camera } from '../engine/viewport';
 
@@ -83,7 +83,7 @@ export function blankNote(title = DEFAULT_TITLE, folderId: string | null = null)
     title,
     createdAt: now,
     updatedAt: now,
-    paper: DEFAULT_PAPER,
+    paper: defaultPaper(),
     camera: { x: 0, y: 0, zoom: 1 },
     folderId,
     pinned: false,

@@ -52,6 +52,14 @@
   --safe-left: env(safe-area-inset-left, 0px);
 }
 
+/* The page behind every screen follows the phone's light or dark setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #121315;
+  }
+}
+
 /*
  * Glass takes its look from what is underneath it, not from the system theme:
  * light glass over light paper, dark glass over dark paper. Screens set

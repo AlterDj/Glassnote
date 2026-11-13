@@ -112,3 +112,10 @@ export const PAPER_PATTERNS: { label: string; pattern: PaperPattern }[] = [
 ];
 
 export const DEFAULT_PAPER: Paper = { color: '#fbfbf9', pattern: 'dots' };
+export const DARK_PAPER: Paper = { color: '#1d1f23', pattern: 'dots' };
+
+/** Paper for a new note: Slate while the phone is in dark mode, light otherwise. */
+export function defaultPaper(): Paper {
+  const dark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+  return dark ? DARK_PAPER : DEFAULT_PAPER;
+}
