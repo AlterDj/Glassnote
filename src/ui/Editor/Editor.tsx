@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
+import { writingFeel } from '../../audio/haptics';
 import { inkSound } from '../../audio/inkSound';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
@@ -21,6 +22,7 @@ import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
 import { PALM_CONTACT, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
+import { setStatusBar } from '../statusBar';
 import { SurfaceDark } from '../surface';
 import { writeThumb } from '../thumbs';
 import { SelectionBar, Toolbar } from '../Toolbar/Toolbar';
@@ -131,6 +133,7 @@ export function Editor({
   );
 
   const dark = isDarkColor(paper.color);
+  useEffect(() => setStatusBar(paper.color), [paper.color]);
 
   return (
     <SurfaceDark.Provider value={dark}>
@@ -211,7 +214,7 @@ function Chrome({
   const palm = useSettings((s) => s.palm);
   useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
 
-  // While the tip is down: the pen makes its sound, and any control it passes under
+  // While the tip is down: the pen makes its sound and feel, and any control it passes under
   // fades and lets the stroke through. Done on the elements directly, since this runs
   // for every touch sample.
   const chromeRef = useRef<HTMLDivElement>(null);
@@ -227,15 +230,18 @@ function Chrome({
         clear();
         const controls = chromeRef.current?.querySelectorAll<HTMLElement>('.toolbar, .dock');
         targets = [...(controls ?? [])].map((el) => ({ el, rect: el.getBoundingClientRect() }));
-        if (r.voice) inkSound.start(r.voice);
+        if (r.voice) inkSound.start(r.voice, r.size);
+        writingFeel.start(r.voice, r.x, r.y);
         return;
       }
       if (r.kind === 'end') {
         clear();
         inkSound.stop();
+        writingFeel.stop();
         return;
       }
       inkSound.move(r.speed);
+      writingFeel.move(r.x, r.y);
       for (const { el, rect } of targets) {
         const under =
           r.x > rect.left - REACH &&
@@ -249,6 +255,7 @@ function Chrome({
       off();
       clear();
       inkSound.stop();
+      writingFeel.stop();
     };
   }, [engine]);
 
