@@ -168,6 +168,11 @@ export async function importBackup(file: BackupFile): Promise<ImportResult> {
   return result;
 }
 
+/** Read a note or backup file someone picked and bring its notes into the library. */
+export async function importNoteFile(file: Blob): Promise<ImportResult> {
+  return importBackup(parseBackup(await file.text()));
+}
+
 /** A sentence for the person about what an import did. */
 export function describeImport(r: ImportResult): string {
   const count = (k: number) => (k === 1 ? '1 note' : `${k} notes`);

@@ -11,6 +11,8 @@ export function setHaptics(on: boolean): void {
 
 export function buzz(ms: number): void {
   if (!enabled) return;
+  // Chrome refuses (and logs) every pulse until the page has had a real touch.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   try {
     navigator.vibrate?.(ms);
   } catch {
