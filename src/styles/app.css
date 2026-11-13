@@ -58,6 +58,11 @@ input:focus-visible,
   color: var(--text);
 }
 
+/* Light paper keeps light controls even when the phone is in dark mode. */
+.editor:not(.surface-dark) {
+  color-scheme: light;
+}
+
 .canvas-host {
   position: absolute;
   inset: 0;

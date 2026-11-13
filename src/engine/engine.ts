@@ -128,7 +128,7 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
  * the tip's speed, and controls fade when the tip passes under them.
  */
 export type TouchReport =
-  | { kind: 'start'; x: number; y: number; voice: PenKind | 'eraser' | null }
+  | { kind: 'start'; x: number; y: number; voice: PenKind | 'eraser' | null; size?: number }
   | { kind: 'move'; x: number; y: number; speed: number }
   | { kind: 'end' };
 
@@ -803,6 +803,7 @@ export class Engine {
       x: p.x,
       y: p.y,
       voice: onRuler ? null : tool.type === 'pen' ? tool.pen : tool.type === 'eraser' ? 'eraser' : null,
+      size: tool.type === 'pen' ? tool.size : undefined,
     });
 
     if (this.ruler) {
