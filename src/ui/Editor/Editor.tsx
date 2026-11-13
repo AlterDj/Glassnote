@@ -12,11 +12,21 @@ import { inkSound } from '../../audio/inkSound';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { createAutosave } from '../../store/autosave';
-import { backupBlob } from '../../store/backup';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '../../store/db';
+import { backupBlob, describeImport, importNoteFile } from '../../store/backup';
 import { SPRING } from '../controls/controls';
 import { ExportPanel } from '../export/ExportPanel';
-import { BackChevronIcon, PaperIcon, RedoIcon, ShareIcon, UndoIcon } from '../icons';
+import {
+  BackChevronIcon,
+  ImageIcon,
+  ImportIcon,
+  NoteFileIcon,
+  PaperIcon,
+  PdfIcon,
+  RedoIcon,
+  ShareIcon,
+  UndoIcon,
+} from '../icons';
 import { addImage, firstImage } from '../images';
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
@@ -180,10 +190,11 @@ function Chrome({
 }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
   const tools = useTools();
-  const [sheet, setSheet] = useState<SheetId | 'export' | null>(null);
-  const toolSheet = sheet === 'export' ? null : sheet;
+  const [sheet, setSheet] = useState<SheetId | 'export' | 'import' | null>(null);
+  const toolSheet = sheet === 'export' || sheet === 'import' ? null : sheet;
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
   const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(statusTimer.current), []);
@@ -206,6 +217,26 @@ function Chrome({
     statusTimer.current = setTimeout(() => setStatus(''), 3500);
   };
 
+  /** A note or backup file joins the library, as it would from there; this note stays open. */
+  const addNoteFile = async (file: File) => {
+    clearTimeout(statusTimer.current);
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return addPdf(file);
+    let text: string;
+    try {
+      text = `Library: ${describeImport(await importNoteFile(file))}`;
+    } catch (err) {
+      console.error('Import failed', err);
+      text = err instanceof Error ? err.message : 'That file could not be imported';
+    }
+    setStatus(text);
+    statusTimer.current = setTimeout(() => setStatus(''), 3500);
+  };
+
+  const pick = (input: RefObject<HTMLInputElement | null>) => {
+    setSheet(null);
+    input.current?.click();
+  };
+
   // The engine does whatever the toolbar currently has selected.
   useEffect(() => {
     engine.setTool(toolConfig(tools));
@@ -213,6 +244,8 @@ function Chrome({
 
   const palm = useSettings((s) => s.palm);
   useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
+  const neat = useSettings((s) => s.neat);
+  useEffect(() => engine.setNeat(neat), [engine, neat]);
 
   // While the tip is down: the pen makes its sound and feel, and any control it passes under
   // fades and lets the stroke through. Done on the elements directly, since this runs
@@ -324,6 +357,12 @@ function Chrome({
               Pause at the end of a shape to tidy it.
               <br />
               Two-finger tap undoes, three-finger tap redoes.
+              {neat !== 'off' && (
+                <>
+                  <br />
+                  Neat writing tidies each word as you go.
+                </>
+              )}
             </p>
           </motion.div>
         )}
@@ -390,6 +429,17 @@ function Chrome({
         <motion.button
           type="button"
           className="icon-button"
+          aria-label="Import"
+          aria-expanded={sheet === 'import'}
+          whileTap={{ scale: 0.86 }}
+          transition={SPRING}
+          onClick={() => setSheet(sheet === 'import' ? null : 'import')}
+        >
+          <ImportIcon />
+        </motion.button>
+        <motion.button
+          type="button"
+          className="icon-button"
           aria-label="Share or export"
           aria-expanded={sheet === 'export'}
           whileTap={{ scale: 0.86 }}
@@ -424,6 +474,36 @@ function Chrome({
               selected={selection ? () => engine.selectedElements() : undefined}
               noteFile={noteFile}
             />
+          </motion.div>
+        ) : sheet === 'import' ? (
+          <motion.div
+            key="import"
+            className="sheet sheet--top glass import-sheet"
+            role="dialog"
+            aria-label="Import"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
+            transition={SPRING}
+          >
+            <div className="rows">
+              <button type="button" className="row" onClick={() => pick(fileRef)}>
+                <ImageIcon />
+                <span className="row__label">Picture</span>
+              </button>
+              <button type="button" className="row" onClick={() => pick(pdfRef)}>
+                <PdfIcon />
+                <span className="row__label">PDF pages</span>
+              </button>
+              <button type="button" className="row" onClick={() => pick(noteRef)}>
+                <NoteFileIcon />
+                <span className="row__label">Glassnote note or backup</span>
+              </button>
+            </div>
+            <p className="sheet__note">
+              Pictures and PDF pages land on this page. A note or backup file is added to your
+              library.
+            </p>
           </motion.div>
         ) : toolSheet ? (
           <SheetFor
@@ -473,6 +553,18 @@ function Chrome({
           const file = e.target.files?.[0];
           e.target.value = '';
           if (file) void addPdf(file);
+        }}
+      />
+
+      <input
+        ref={noteRef}
+        type="file"
+        accept=".json,application/json,.pdf,application/pdf"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void addNoteFile(file);
         }}
       />
 

@@ -15,6 +15,19 @@ import {
   type PointerDown,
   type PointerSample,
 } from './input/arbiter';
+import {
+  applyTransform,
+  isIdentity,
+  isWriting,
+  polishLine,
+  smoothStroke,
+  transformMetrics,
+  WordFinder,
+  wordMetrics,
+  WORD_PAUSE_MS,
+  type FinishedWord,
+  type NeatLevel,
+} from './ink/neaten';
 import { StrokeBuilder } from './ink/strokeBuilder';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import { Renderer, type Cursor } from './render/renderer';
@@ -177,6 +190,13 @@ export class Engine {
   private holdX = 0;
   private holdY = 0;
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // Neat writing: words found as they are written, and strokes easing into their tidy form.
+  private neat: NeatLevel = 'off';
+  private words = new WordFinder();
+  private wordTimer: ReturnType<typeof setTimeout> | undefined;
+  private tweens = new Map<string, { from: number[]; to: StrokeElement; start: number; ms: number }>();
+  private tweenRaf = 0;
   private pressTimer: ReturnType<typeof setTimeout> | undefined;
   /** An eraser drag in progress: everything it has changed so far, and where it last was. */
   private erasing: { patches: Patch[]; x: number; y: number } | null = null;
@@ -299,6 +319,8 @@ export class Engine {
     cancelAnimationFrame(this.inertiaRaf);
     cancelAnimationFrame(this.animRaf);
     cancelAnimationFrame(this.laserRaf);
+    cancelAnimationFrame(this.tweenRaf);
+    clearTimeout(this.wordTimer);
     this.resizeObserver.disconnect();
     const host = this.host;
     host.removeEventListener('pointerdown', this.onPointerDown);
@@ -320,6 +342,8 @@ export class Engine {
   // ── Public API ────────────────────────────────────────────────────────────
 
   load(elements: SceneElement[], camera?: Camera, paper?: Paper): void {
+    this.finishTweens();
+    this.closeWords();
     this.scene.elements = elements.slice();
     this.history.clear();
     this.selection = [];
@@ -333,7 +357,11 @@ export class Engine {
   }
 
   snapshot(): { elements: SceneElement[]; camera: Camera; paper: Paper } {
-    return { elements: this.scene.elements, camera: { ...this.camera }, paper: this.paper };
+    // A stroke still easing into place is saved as it will end up.
+    const elements = this.tweens.size
+      ? this.scene.elements.map((el) => this.tweens.get(el.id)?.to ?? el)
+      : this.scene.elements;
+    return { elements, camera: { ...this.camera }, paper: this.paper };
   }
 
   getState = (): EngineState => this.state;
@@ -362,6 +390,14 @@ export class Engine {
 
   private report(r: TouchReport): void {
     for (const fn of this.touchListeners) fn(r);
+  }
+
+  /** Neat writing: how firmly each stroke and word is tidied as it is written. */
+  setNeat(level: NeatLevel): void {
+    if (level === this.neat) return;
+    this.finishTweens();
+    this.closeWords();
+    this.neat = level;
   }
 
   /** How large a contact patch (px) is taken for a resting palm; 0 turns the check off. */
@@ -425,6 +461,7 @@ export class Engine {
 
   /** Choose what the next touch does. Takes effect from the next stroke. */
   setTool(tool: ToolConfig): void {
+    if (tool.type !== 'pen') this.closeWords();
     this.tool = tool;
     // A selection only makes sense while the lasso is in hand.
     if (tool.type !== 'lasso' && this.selection.length > 0) this.select([]);
@@ -442,6 +479,8 @@ export class Engine {
   undo(): void {
     if (this.busy()) return;
     this.commitEditing();
+    this.finishTweens();
+    this.closeWords();
     if (this.history.undo(this.scene)) {
       this.select([]);
       this.afterDocChange();
@@ -451,6 +490,8 @@ export class Engine {
   redo(): void {
     if (this.busy()) return;
     this.commitEditing();
+    this.finishTweens();
+    this.closeWords();
     if (this.history.redo(this.scene)) {
       this.select([]);
       this.afterDocChange();
@@ -581,8 +622,9 @@ export class Engine {
     this.syncState();
   }
 
-  private commit(patches: Patch[]): void {
+  private commit(patches: Patch[], keepTweens = false): void {
     if (patches.length === 0) return;
+    if (!keepTweens) this.finishTweens();
     this.history.commit(patches);
     this.afterDocChange();
   }
@@ -798,6 +840,8 @@ export class Engine {
     this.rulerEdge = 0;
     this.lastTouch = { x: p.x, y: p.y, t: p.t };
     const onRuler = !!this.ruler && rulerZone(this.ruler, p.x, p.y) === 'body';
+    // The word in progress waits for this touch: it may be the next letter.
+    clearTimeout(this.wordTimer);
     this.report({
       kind: 'start',
       x: p.x,
@@ -1077,11 +1121,125 @@ export class Engine {
     this.lastEvent = this.rulerEdge ? 'ruled stroke' : 'stroke';
     const at = this.inkPoint(p.x, p.y);
     builder.add(at.x, at.y, p.t, p.pressure);
+    if (this.neat !== 'off' && !this.rulerEdge && isWriting(live.pen, live.points, this.camera.zoom)) {
+      this.addNeatStroke(live);
+      return;
+    }
+    // A drawing, a ruled line or a highlight ends the line of writing.
+    this.closeWords();
     this.commit([this.scene.add(live)]);
+  }
+
+  // ── Neat writing ──────────────────────────────────────────────────────────
+
+  /** A writing stroke lifts: it settles into a smooth line, and may finish a word. */
+  private addNeatStroke(live: StrokeElement): void {
+    if (this.neat === 'off') return;
+    this.lastEvent = 'neat stroke';
+    const { from, to } = smoothStroke(live.points, this.neat, this.camera.zoom);
+    const done: StrokeElement = { ...live, points: to };
+    this.commit([this.scene.add(done)]);
+    this.tween([{ from, to: done }], 110);
+    const finished = this.words.add({ id: done.id, points: to, t: performance.now() });
+    if (finished) this.polishWord(finished);
+    this.wordTimer = setTimeout(this.onWordPause, WORD_PAUSE_MS);
+  }
+
+  /** The pen has rested long enough: the word in progress is done. */
+  private onWordPause = (): void => {
+    if (this.busy()) return;
+    const finished = this.words.finishPending();
+    if (finished) this.polishWord(finished);
+  };
+
+  /** A finished word eases onto its line, as one step that undo can take back. */
+  private polishWord(word: FinishedWord): void {
+    if (this.neat === 'off') return;
+    this.finishTweens(word.ids);
+    const els = word.ids.map((id) => this.scene.byId(id));
+    // Something in it was erased or changed meanwhile: leave it, and start afresh.
+    if (els.some((el) => el?.type !== 'stroke')) {
+      this.closeWords();
+      return;
+    }
+    const strokes = els as StrokeElement[];
+    const m = wordMetrics(strokes.map((el) => el.points));
+    const t = polishLine([...word.line, m], {
+      level: this.neat,
+      ruled: this.paper.pattern === 'ruled',
+    });
+    if (isIdentity(t)) {
+      this.words.settle(word.ids, m);
+      return;
+    }
+    const moved = strokes.map((el) => ({ ...el, points: applyTransform(el.points, t) }));
+    const patches = strokes.map((el, i) => this.scene.replace(el, moved[i])!);
+    this.lastEvent = 'neat word';
+    this.commit(patches, true);
+    this.tween(
+      strokes.map((el, i) => ({ from: el.points, to: moved[i] })),
+      220,
+    );
+    this.words.settle(word.ids, transformMetrics(m, t));
+  }
+
+  /** Forget the line being written; the next stroke starts a new one. */
+  private closeWords(): void {
+    clearTimeout(this.wordTimer);
+    this.words.reset();
+  }
+
+  /** Ease strokes from their old points to where they now are. */
+  private tween(pairs: { from: number[]; to: StrokeElement }[], ms: number): void {
+    const start = performance.now();
+    for (const { from, to } of pairs) {
+      if (from.length !== to.points.length) continue;
+      this.tweens.set(to.id, { from, to, start, ms });
+      this.scene.replace(to, { ...to, points: from });
+    }
+    if (this.tweens.size && !this.tweenRaf) this.tweenRaf = requestAnimationFrame(this.stepTweens);
+  }
+
+  private stepTweens = (): void => {
+    this.tweenRaf = 0;
+    const now = performance.now();
+    for (const [id, tw] of this.tweens) {
+      const k = Math.min(1, (now - tw.start) / tw.ms);
+      if (k >= 1) {
+        this.scene.replace(tw.to, tw.to);
+        this.tweens.delete(id);
+        continue;
+      }
+      const e = easeOutCubic(k);
+      const target = tw.to.points;
+      const points = tw.from.map((v, i) => v + (target[i] - v) * e);
+      this.scene.replace(tw.to, { ...tw.to, points });
+    }
+    this.sceneDirty = true;
+    this.requestFrame();
+    if (this.tweens.size) this.tweenRaf = requestAnimationFrame(this.stepTweens);
+  };
+
+  /** Put strokes that are still easing (these, or all) straight where they end up. */
+  private finishTweens(ids?: string[]): void {
+    if (this.tweens.size === 0) return;
+    for (const [id, tw] of this.tweens) {
+      if (ids && !ids.includes(id)) continue;
+      this.scene.replace(tw.to, tw.to);
+      this.tweens.delete(id);
+    }
+    if (this.tweens.size === 0) {
+      cancelAnimationFrame(this.tweenRaf);
+      this.tweenRaf = 0;
+    }
+    this.sceneDirty = true;
+    this.requestFrame();
   }
 
   private strokeCancel(reason: CancelReason): void {
     this.clearTimers();
+    // The touch was a pan or a palm, not the next letter: the word may still finish.
+    if (this.words.pending) this.wordTimer = setTimeout(this.onWordPause, WORD_PAUSE_MS);
     this.report({ kind: 'end' });
     this.lastEvent = `cancelled (${reason})`;
     this.rulerDrag = null;

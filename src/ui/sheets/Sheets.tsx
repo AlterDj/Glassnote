@@ -4,7 +4,8 @@ import type { Engine, SelectionInfo } from '../../engine/engine';
 import { PAPER_COLORS, PAPER_PATTERNS, PENS, resolveColor } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { Segmented, SizeSlider, SPRING, StrokeSample, Swatches } from '../controls/controls';
-import { AddKindIcon, ImageIcon, LaserIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
+import { AddKindIcon, ImageIcon, LaserIcon, NeatIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
+import { useSettings } from '../state/settings';
 import { HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS } from '../palette';
 import {
   ERASER_MAX,
@@ -56,6 +57,23 @@ function RulerToggle({ engine }: { engine: Engine }) {
     >
       <RulerIcon />
       <span>Ruler</span>
+    </button>
+  );
+}
+
+/** One tap turns neat writing on at the strength last used, or off again. */
+function NeatToggle() {
+  const { neat, neatLast, set } = useSettings();
+  const on = neat !== 'off';
+  return (
+    <button
+      type="button"
+      className="add-tile add-tile--row"
+      aria-pressed={on}
+      onClick={() => set({ neat: on ? 'off' : neatLast })}
+    >
+      <NeatIcon />
+      <span>Neat writing</span>
     </button>
   );
 }
@@ -124,6 +142,7 @@ function PenSheet({ engine }: { engine: Engine }) {
           <span>Laser pointer</span>
         </button>
         <RulerToggle engine={engine} />
+        <NeatToggle />
       </div>
       {laser ? (
         <p className="sheet__note">Points without writing: the trail fades and is never saved.</p>

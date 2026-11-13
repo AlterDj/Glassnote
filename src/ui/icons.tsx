@@ -319,6 +319,23 @@ export const ImportIcon = () => (
   </Icon>
 );
 
+/** A note file: a page with a folded corner and a line of writing. */
+export const NoteFileIcon = () => (
+  <Icon>
+    <path d="M6 3h8.5L19 7.5V21H6z" />
+    <path d="M14.5 3v4.5H19" />
+    <path d="M9 15.5c1-1.6 1.8-1.6 2.4 0s1.4 1.6 2.4 0 1.4-1.6 2.2 0" />
+  </Icon>
+);
+
+/** Neat writing: a wavy line that settles into a smooth one, with a spark. */
+export const NeatIcon = () => (
+  <Icon>
+    <path d="M3.5 16.5c2-3 3.5-3 5 0s3 3 5 0 3-3 4.5-1" />
+    <path d="M17 4.5v4M15 6.5h4" />
+  </Icon>
+);
+
 export const LaserIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
