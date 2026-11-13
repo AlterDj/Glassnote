@@ -23,8 +23,7 @@ import {
   BACKUP_EXTENSION,
   backupBlob,
   describeImport,
-  importBackup,
-  parseBackup,
+  importNoteFile,
 } from '../../store/backup';
 import { arrangeNotes, formatWhen, SORTS } from '../../store/library';
 import { layoutPages } from '../../engine/pages';
@@ -50,7 +49,7 @@ import {
   TrashIcon,
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
-import { PALM_LEVELS, useSettings, type PalmLevel } from '../state/settings';
+import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting } from '../state/settings';
 import { Segmented } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
@@ -212,7 +211,7 @@ export function Library({
   const importFile = async (file: File) => {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return importPdfFile(file);
     try {
-      const result = await importBackup(parseBackup(await file.text()));
+      const result = await importNoteFile(file);
       // Updated notes need new pictures, so every thumbnail is fetched again.
       for (const url of urls.current.values()) URL.revokeObjectURL(url);
       urls.current.clear();
@@ -558,6 +557,17 @@ function SettingsPanel() {
           onChange={(leftHanded) => s.set({ leftHanded })}
         />
       </div>
+      <p className="sheet__label">Neat handwriting</p>
+      <Segmented<NeatSetting>
+        label="Neat handwriting"
+        value={s.neat}
+        options={NEAT_LEVELS}
+        onChange={(neat) => s.set({ neat })}
+      />
+      <p className="sheet__note">
+        Tidies your own writing as you go: shaky lines smooth out, and each word settles onto
+        the line at an even size, slant and spacing. Nothing is read or sent anywhere.
+      </p>
       <p className="sheet__label">Palm rejection</p>
       <Segmented<PalmLevel>
         label="Palm rejection"
