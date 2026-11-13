@@ -1,5 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { setHaptics } from './audio/haptics';
+import { inkSound } from './audio/inkSound';
+import { useSettings } from './ui/state/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from './store/db';
 import { Editor } from './ui/Editor/Editor';
 import { Library } from './ui/Library/Library';
@@ -98,6 +101,24 @@ export function App() {
       alive = false;
     };
   }, [show]);
+
+  const { sounds, haptics, leftHanded } = useSettings();
+  useEffect(() => setHaptics(haptics), [haptics]);
+  useEffect(() => inkSound.setEnabled(sounds), [sounds]);
+  useEffect(() => {
+    document.documentElement.dataset.hand = leftHanded ? 'left' : 'right';
+  }, [leftHanded]);
+
+  // Sound may only start once the page has been touched, so wake it on the first lift.
+  useEffect(() => {
+    const wake = () => inkSound.unlock();
+    window.addEventListener('pointerup', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      window.removeEventListener('pointerup', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, []);
 
   // The system back gesture closes the open note.
   useEffect(() => {

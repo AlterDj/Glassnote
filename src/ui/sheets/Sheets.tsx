@@ -4,7 +4,7 @@ import type { Engine, SelectionInfo } from '../../engine/engine';
 import { PAPER_COLORS, PAPER_PATTERNS, PENS, resolveColor } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { Segmented, SizeSlider, SPRING, StrokeSample, Swatches } from '../controls/controls';
-import { AddKindIcon, ImageIcon, LaserIcon, PdfIcon, RulerIcon } from '../icons';
+import { AddKindIcon, ImageIcon, LaserIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
 import { HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS } from '../palette';
 import {
   ERASER_MAX,
@@ -61,8 +61,10 @@ function RulerToggle({ engine }: { engine: Engine }) {
 }
 
 function PenSheet({ engine }: { engine: Engine }) {
-  const { pen, laser, sizes, penColor, setPen, setLaser, setSize } = useTools();
+  const { pen, laser, sizes, penColor, favourites, setPen, setLaser, setSize, saveFavourite, useFavourite } =
+    useTools();
   const spec = PENS[pen];
+  const saved = favourites.some(Boolean);
   return (
     <Sheet anchor="tools" label="Pen options">
       <div className="pen-grid" role="radiogroup" aria-label="Pen">
@@ -80,6 +82,37 @@ function PenSheet({ engine }: { engine: Engine }) {
           </button>
         ))}
       </div>
+      <div className="favourites" role="group" aria-label="Favourite pens">
+        {favourites.map((f, i) => (
+          <button
+            key={i}
+            type="button"
+            className="favourite"
+            aria-label={
+              f
+                ? `Favourite ${i + 1}: ${PENS[f.pen].label}. Hold to replace it with the pen in hand.`
+                : `Save the pen in hand as favourite ${i + 1}`
+            }
+            onClick={() => (f ? useFavourite(i) : saveFavourite(i))}
+            // A long press on a touchscreen arrives as a context-menu request.
+            onContextMenu={(e) => {
+              e.preventDefault();
+              saveFavourite(i);
+            }}
+          >
+            {f ? (
+              <StrokeSample pen={f.pen} color={f.color} size={f.size} width={84} height={30} />
+            ) : (
+              <PlusIcon />
+            )}
+          </button>
+        ))}
+      </div>
+      <p className="sheet__note">
+        {saved
+          ? 'Favourites: tap to pick one up, hold to replace it with the pen in hand.'
+          : 'Tap a slot to save the pen in hand as a favourite.'}
+      </p>
       <div className="add-grid add-grid--pairs">
         <button
           type="button"

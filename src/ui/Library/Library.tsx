@@ -44,11 +44,14 @@ import {
   RenameIcon,
   SaveIcon,
   SearchIcon,
+  SettingsIcon,
   ShareIcon,
   SortIcon,
   TrashIcon,
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
+import { PALM_LEVELS, useSettings, type PalmLevel } from '../state/settings';
+import { Segmented } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
 
@@ -61,6 +64,7 @@ type Menu =
   | { kind: 'new-folder'; moveNoteId?: string }
   | { kind: 'sort' }
   | { kind: 'more' }
+  | { kind: 'settings' }
   | null;
 
 function useSystemDark(): boolean {
@@ -415,6 +419,11 @@ export function Library({
                   fileRef.current?.click();
                 }}
               />
+              <Row
+                icon={<SettingsIcon />}
+                label="Settings"
+                onPress={() => setMenu({ kind: 'settings' })}
+              />
               {folder && (
                 <Row
                   icon={<FolderIcon />}
@@ -428,6 +437,11 @@ export function Library({
               note, folder and picture. Importing never
               removes anything: it adds notes and replaces only older copies of the same note.
             </p>
+          </Sheet>
+        )}
+        {menu?.kind === 'settings' && (
+          <Sheet key="settings" title="Settings" onClose={() => setMenu(null)}>
+            <SettingsPanel />
           </Sheet>
         )}
         {menuNote && (
@@ -498,6 +512,77 @@ export function Library({
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function Toggle({
+  label,
+  note,
+  value,
+  onChange,
+}: {
+  label: string;
+  note?: string;
+  value: boolean;
+  onChange(value: boolean): void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="row row--switch"
+      aria-checked={value}
+      onClick={() => onChange(!value)}
+    >
+      <span className="row__label">
+        {label}
+        {note && <small>{note}</small>}
+      </span>
+      <span className="switch" aria-hidden="true" />
+    </button>
+  );
+}
+
+function SettingsPanel() {
+  const s = useSettings();
+  return (
+    <>
+      <div className="rows">
+        <Toggle
+          label="Writing sounds"
+          note="A soft pen-on-paper sound that follows your stroke"
+          value={s.sounds}
+          onChange={(sounds) => s.set({ sounds })}
+        />
+        <Toggle
+          label="Vibration"
+          note="A small tap on undo, snapping and selecting"
+          value={s.haptics}
+          onChange={(haptics) => s.set({ haptics })}
+        />
+        <Toggle
+          label="Left-handed layout"
+          note="Side controls move to the right on wide screens"
+          value={s.leftHanded}
+          onChange={(leftHanded) => s.set({ leftHanded })}
+        />
+      </div>
+      <p className="sheet__label">Palm rejection</p>
+      <Segmented<PalmLevel>
+        label="Palm rejection"
+        value={s.palm}
+        options={PALM_LEVELS}
+        onChange={(palm) => s.set({ palm })}
+      />
+      <p className="sheet__note">
+        Palm rejection ignores touches with a large contact patch.{' '}
+        {s.palm === 'off'
+          ? 'Off: every touch counts.'
+          : s.palm === 'strict'
+            ? 'Strict: use this if your hand still leaves marks. A flat fingertip may be ignored.'
+            : 'Normal suits most hands.'}
+      </p>
+    </>
   );
 }
 
