@@ -54,6 +54,7 @@ import { PALM_LEVELS, useSettings, type PalmLevel } from '../state/settings';
 import { Segmented } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
+import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
 
 /** How long a deleted note can be brought back. */
 const UNDO_MS = 6000;
@@ -67,17 +68,6 @@ type Menu =
   | { kind: 'settings' }
   | null;
 
-function useSystemDark(): boolean {
-  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-  useEffect(() => {
-    const mq = matchMedia('(prefers-color-scheme: dark)');
-    const on = () => setDark(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return dark;
-}
-
 export function Library({
   onOpen,
 }: {
@@ -85,6 +75,7 @@ export function Library({
   onOpen(id: string, from?: DOMRect): void;
 }) {
   const dark = useSystemDark();
+  useEffect(() => setStatusBar(dark ? DESK_DARK : DESK_LIGHT), [dark]);
   const prefs = useLibraryPrefs();
   const [notes, setNotes] = useState<NoteMeta[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -556,7 +547,7 @@ function SettingsPanel() {
         />
         <Toggle
           label="Vibration"
-          note="A small tap on undo, snapping and selecting"
+          note="A soft texture while writing, and a small tap on undo, snapping and selecting"
           value={s.haptics}
           onChange={(haptics) => s.set({ haptics })}
         />
