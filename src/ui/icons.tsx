@@ -336,6 +336,14 @@ export const NeatIcon = () => (
   </Icon>
 );
 
+/** Write as letters: a scribble becoming a clean letter A. */
+export const LettersIcon = () => (
+  <Icon>
+    <path d="M3.5 17c1.5-2.5 2.6-2.5 3.6 0s2-2.5 3-1" />
+    <path d="m13 18 3.5-11 3.5 11M14.3 14h4.4" />
+  </Icon>
+);
+
 export const LaserIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />

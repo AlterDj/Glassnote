@@ -9,6 +9,9 @@
  *  - touch landing while the first has
  *    been resting still                → the first was a resting hand; the new one draws
  *
+ * With an active pen (`penOnly`), none of that guessing is needed: the pen draws and
+ * fingers only move the page: one finger pans, two pinch, two or three tap to undo/redo.
+ *
  * Pure state machine: no DOM, no timers, so it can be unit-tested.
  */
 
@@ -76,6 +79,10 @@ export interface ArbiterConfig {
   longPressMs: number;
   /** Touches with a contact patch at least this large are palms. 0 disables the check. */
   palmContact: number;
+  /** An active pen is in use: only it draws, and fingers pan and zoom. */
+  penOnly: boolean;
+  /** In pen mode, a touch this soon after the pen hovered nearby is the hand holding it. */
+  hoverPalmMs: number;
 }
 
 export const DEFAULT_ARBITER_CONFIG: ArbiterConfig = {
@@ -88,6 +95,8 @@ export const DEFAULT_ARBITER_CONFIG: ArbiterConfig = {
   tapSlopMulti: 22,
   longPressMs: 500,
   palmContact: 90,
+  penOnly: false,
+  hoverPalmMs: 400,
 };
 
 export type ArbiterMode = 'idle' | 'stroke' | 'gesture' | 'settle';
@@ -125,12 +134,18 @@ export class Arbiter {
   private prevCy = 0;
   private prevSpread = 0;
   private prevAngle = 0;
+  private lastHoverT = -Infinity;
 
   constructor(
     private h: ArbiterHandlers,
     config: Partial<ArbiterConfig> = {},
   ) {
     this.config = { ...DEFAULT_ARBITER_CONFIG, ...config };
+  }
+
+  /** The pen is hovering over the screen; a hand may be about to land. */
+  penHover(t: number): void {
+    this.lastHoverT = t;
   }
 
   down(p: PointerDown): void {
@@ -140,6 +155,37 @@ export class Arbiter {
     if (p.kind === 'touch' && cfg.palmContact > 0 && p.contact >= cfg.palmContact) {
       this.ignored.add(p.id);
       return;
+    }
+
+    if (cfg.penOnly) {
+      if (p.kind === 'pen') {
+        if (this.mode === 'stroke') return;
+        // The pen wins: whatever the fingers were doing stops, and it draws.
+        if (this.mode === 'gesture' || this.mode === 'settle') {
+          if (this.active) this.h.gestureEnd(p.t);
+          for (const id of this.fingers.keys()) this.ignored.add(id);
+          this.fingers.clear();
+          this.active = false;
+          this.tapOk = false;
+        }
+        this.beginStroke(p);
+        return;
+      }
+      // A finger: never ink. Ignored while the pen writes or has just hovered nearby.
+      if (this.mode === 'stroke' || p.t - this.lastHoverT < cfg.hoverPalmMs) {
+        this.ignored.add(p.id);
+        return;
+      }
+      if (this.mode === 'idle') {
+        this.fingers.clear();
+        this.fingers.set(p.id, { x: p.x, y: p.y, startX: p.x, startY: p.y });
+        this.mode = 'gesture';
+        this.gestureStartT = p.t;
+        this.tapCount = 1;
+        this.active = false;
+        this.tapOk = true;
+        return;
+      }
     }
 
     switch (this.mode) {
