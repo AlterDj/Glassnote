@@ -49,12 +49,11 @@ import {
   TrashIcon,
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
-import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS } from '../state/settings';
+import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS, type LetterLangSetting } from '../state/settings';
 import { Segmented } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
 import type { BarrelAction } from '../../engine/engine';
-import type { LetterLang } from '../../engine/letters/recognize';
 import type { LetterStyle } from '../../engine/letters/typeset';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
 
@@ -557,7 +556,8 @@ function SettingsPanel() {
       />
       <p className="sheet__note">
         Tidies your own writing as you go: shaky lines smooth out, and each word settles onto
-        the line at an even size, slant and spacing. Nothing is read or sent anywhere.
+        the line at an even size, slant and spacing. Nothing is read or sent anywhere. With
+        Write as letters on too, the letters line up the same way.
       </p>
       <div className="rows">
         <Toggle
@@ -569,7 +569,7 @@ function SettingsPanel() {
       </div>
       {s.letters && (
         <>
-          <Segmented<LetterLang>
+          <Segmented<LetterLangSetting>
             label="Language for letters"
             value={s.lettersLang}
             options={LETTER_LANGS}
@@ -581,6 +581,21 @@ function SettingsPanel() {
             options={LETTER_STYLES}
             onChange={(letterStyle) => s.set({ letterStyle })}
           />
+          <p className="sheet__label">My words</p>
+          <textarea
+            className="field my-words"
+            rows={2}
+            placeholder="Dhruv, Glassnote, …"
+            aria-label="My words: names and words to keep exactly as spelled"
+            spellCheck={false}
+            value={s.myWords}
+            onChange={(e) => s.set({ myWords: e.target.value })}
+          />
+          <p className="sheet__note">
+            Names and words no dictionary knows, separated by commas. When your writing
+            looks like one of them, in English or German, it is kept exactly as spelled here.
+            Both reads every word in English and German and keeps the reading that fits best.
+          </p>
         </>
       )}
       <p className="sheet__note">
