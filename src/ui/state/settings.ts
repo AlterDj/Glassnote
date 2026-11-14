@@ -24,10 +24,24 @@ export const NEAT_LEVELS: { value: NeatSetting; label: string }[] = [
   { value: 'strong', label: 'Strong' },
 ];
 
-export const LETTER_LANGS: { value: LetterLang; label: string }[] = [
+/** Which languages writing is read in; Both weighs English and German readings together. */
+export type LetterLangSetting = LetterLang | 'both';
+
+export const LETTER_LANGS: { value: LetterLangSetting; label: string }[] = [
+  { value: 'both', label: 'Both' },
   { value: 'en', label: 'English' },
   { value: 'de', label: 'Deutsch' },
 ];
+
+/** My words as typed (comma, semicolon or new line between them) to a clean list. */
+export function parseMyWords(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[,;\n]+/)) {
+    const w = raw.trim().replace(/\s+/g, '');
+    if (w && !out.some((o) => o.toLocaleLowerCase('de') === w.toLocaleLowerCase('de'))) out.push(w);
+  }
+  return out;
+}
 
 export const LETTER_STYLES: { value: LetterStyle; label: string }[] = [
   { value: 'print', label: 'Print' },
@@ -40,7 +54,7 @@ export const BARREL_ACTIONS: { value: BarrelAction; label: string }[] = [
   { value: 'undo', label: 'Undo' },
 ];
 
-const browserLang = (): LetterLang =>
+export const browserLang = (): LetterLang =>
   typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en';
 
 export const PALM_CONTACT: Record<PalmLevel, number> = { off: 0, normal: 90, strict: 60 };
@@ -55,7 +69,9 @@ interface Settings {
   neatLast: Exclude<NeatSetting, 'off'>;
   /** Write as letters: each word is read and redrawn in a handwriting font. */
   letters: boolean;
-  lettersLang: LetterLang;
+  lettersLang: LetterLangSetting;
+  /** Names and words to keep exactly as spelled, as typed in Settings. */
+  myWords: string;
   letterStyle: LetterStyle;
   /** Pen mode turns on by itself when an active pen is used. */
   stylusAuto: boolean;
@@ -73,21 +89,14 @@ export const useSettings = create<Settings>()(
       neat: 'off',
       neatLast: 'gentle',
       letters: false,
-      lettersLang: browserLang(),
+      lettersLang: 'both',
+      myWords: '',
       letterStyle: 'print',
       stylusAuto: true,
       penSeen: false,
       barrelAction: 'eraser',
-      // Neat writing and writing as letters are two ways of tidying: only one at a time.
-      set: (patch) => {
-        const next: Partial<Settings> = { ...patch };
-        if (patch.neat && patch.neat !== 'off') {
-          next.neatLast = patch.neat;
-          next.letters = false;
-        }
-        if (patch.letters) next.neat = 'off';
-        set(next);
-      },
+      set: (patch) =>
+        set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),
     { name: 'glassnote.settings' },
   ),

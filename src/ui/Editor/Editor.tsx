@@ -28,7 +28,7 @@ import {
 import { addImage, firstImage } from '../images';
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
-import { PALM_CONTACT, useSettings } from '../state/settings';
+import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
 import { setStatusBar } from '../statusBar';
 import { SurfaceDark } from '../surface';
@@ -247,9 +247,17 @@ function Chrome({
   const letters = useSettings((s) => s.letters);
   const lettersLang = useSettings((s) => s.lettersLang);
   const letterStyle = useSettings((s) => s.letterStyle);
+  const myWordsText = useSettings((s) => s.myWords);
   useEffect(
-    () => engine.setLetters({ on: letters, lang: lettersLang, style: letterStyle }),
-    [engine, letters, lettersLang, letterStyle],
+    () =>
+      engine.setLetters({
+        on: letters,
+        langs: lettersLang === 'both' ? ['en', 'de'] : [lettersLang],
+        prefer: lettersLang === 'both' ? browserLang() : lettersLang,
+        style: letterStyle,
+        myWords: parseMyWords(myWordsText),
+      }),
+    [engine, letters, lettersLang, letterStyle, myWordsText],
   );
   const stylusAuto = useSettings((s) => s.stylusAuto);
   const penSeen = useSettings((s) => s.penSeen);
