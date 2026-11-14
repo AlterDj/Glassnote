@@ -1,6 +1,6 @@
 import { boundsOf, intersects } from '../geometry';
 import { strokePathData } from '../ink/outline';
-import { PENS } from '../pens';
+import { PENS, resolveColor } from '../pens';
 import { frameOnScreen } from '../select';
 import { RULER_HALF, rulerDegrees, type Ruler } from '../tools/ruler';
 import { isDarkColor, type Box, type Paper, type SceneElement, type StrokeElement } from '../types';
@@ -30,6 +30,8 @@ export interface LiveLayer {
   /** Laser-pointer trails: flat [x, y, …] in world units, each with its current strength 0–1. */
   laser?: { points: number[]; alpha: number }[];
   ruler?: Ruler | null;
+  /** Where a hovering pen would put its ink: centre and radius in world units. */
+  hover?: { x: number; y: number; r: number; color: string } | null;
 }
 
 /**
@@ -119,6 +121,16 @@ export class Renderer {
       }
     } else if (live) {
       paintBox(ctx, live, { ...env, paperDark });
+    }
+
+    if (layer.hover) {
+      const h = layer.hover;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, Math.max(h.r, 1.2 / cam.zoom), 0, Math.PI * 2);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = resolveColor(h.color, paperDark);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     if (layer.cursor) {

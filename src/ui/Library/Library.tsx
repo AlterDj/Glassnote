@@ -49,10 +49,13 @@ import {
   TrashIcon,
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
-import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting } from '../state/settings';
+import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS } from '../state/settings';
 import { Segmented } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
+import type { BarrelAction } from '../../engine/engine';
+import type { LetterLang } from '../../engine/letters/recognize';
+import type { LetterStyle } from '../../engine/letters/typeset';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
 
 /** How long a deleted note can be brought back. */
@@ -539,18 +542,6 @@ function SettingsPanel() {
     <>
       <div className="rows">
         <Toggle
-          label="Writing sounds"
-          note="A soft pen-on-paper sound that follows your stroke"
-          value={s.sounds}
-          onChange={(sounds) => s.set({ sounds })}
-        />
-        <Toggle
-          label="Vibration"
-          note="A soft texture while writing, and a small tap on undo, snapping and selecting"
-          value={s.haptics}
-          onChange={(haptics) => s.set({ haptics })}
-        />
-        <Toggle
           label="Left-handed layout"
           note="Side controls move to the right on wide screens"
           value={s.leftHanded}
@@ -568,6 +559,64 @@ function SettingsPanel() {
         Tidies your own writing as you go: shaky lines smooth out, and each word settles onto
         the line at an even size, slant and spacing. Nothing is read or sent anywhere.
       </p>
+      <div className="rows">
+        <Toggle
+          label="Write as letters"
+          note="Each word you write is read and redrawn in a neat handwriting font"
+          value={s.letters}
+          onChange={(letters) => s.set({ letters })}
+        />
+      </div>
+      {s.letters && (
+        <>
+          <Segmented<LetterLang>
+            label="Language for letters"
+            value={s.lettersLang}
+            options={LETTER_LANGS}
+            onChange={(lettersLang) => s.set({ lettersLang })}
+          />
+          <Segmented<LetterStyle>
+            label="Letter style"
+            value={s.letterStyle}
+            options={LETTER_STYLES}
+            onChange={(letterStyle) => s.set({ letterStyle })}
+          />
+        </>
+      )}
+      <p className="sheet__note">
+        To read your writing, the shape of each word (its pen lines only, nothing else from
+        the note) is sent to Google's handwriting service. Needs a connection; offline, your
+        writing simply stays as ink.
+      </p>
+      <p className="sheet__label">Active stylus</p>
+      <div className="rows">
+        <Toggle
+          label="Pen mode"
+          note={
+            s.penSeen
+              ? 'Only the pen writes; fingers pan and zoom'
+              : 'Turns on by itself the first time you use an active pen (Surface Pen, Apple Pencil, S Pen)'
+          }
+          value={s.stylusAuto}
+          onChange={(stylusAuto) => s.set({ stylusAuto })}
+        />
+      </div>
+      {s.penSeen && (
+        <>
+          <p className="sheet__label">Pen side button</p>
+          <Segmented<BarrelAction>
+            label="Pen side button"
+            value={s.barrelAction}
+            options={BARREL_ACTIONS}
+            onChange={(barrelAction) => s.set({ barrelAction })}
+          />
+          <p className="sheet__note">
+            Hold the button while writing to erase or lasso; with Undo, press it while the pen
+            hovers. The eraser end of a Surface Pen always erases. Apple Pencil double-tap and
+            squeeze are not available to web pages.
+          </p>
+        </>
+      )}
       <p className="sheet__label">Palm rejection</p>
       <Segmented<PalmLevel>
         label="Palm rejection"
