@@ -7,8 +7,6 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
-import { writingFeel } from '../../audio/haptics';
-import { inkSound } from '../../audio/inkSound';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { createAutosave } from '../../store/autosave';
@@ -246,8 +244,30 @@ function Chrome({
   useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
   const neat = useSettings((s) => s.neat);
   useEffect(() => engine.setNeat(neat), [engine, neat]);
+  const letters = useSettings((s) => s.letters);
+  const lettersLang = useSettings((s) => s.lettersLang);
+  const letterStyle = useSettings((s) => s.letterStyle);
+  useEffect(
+    () => engine.setLetters({ on: letters, lang: lettersLang, style: letterStyle }),
+    [engine, letters, lettersLang, letterStyle],
+  );
+  const stylusAuto = useSettings((s) => s.stylusAuto);
+  const penSeen = useSettings((s) => s.penSeen);
+  const barrelAction = useSettings((s) => s.barrelAction);
+  const eraserMode = tools.eraserMode;
+  const eraserRadius = tools.eraserRadius;
+  useEffect(
+    () =>
+      engine.setStylus({
+        auto: stylusAuto,
+        penSeen,
+        barrel: barrelAction,
+        eraser: { mode: eraserMode, radius: eraserRadius },
+      }),
+    [engine, stylusAuto, penSeen, barrelAction, eraserMode, eraserRadius],
+  );
 
-  // While the tip is down: the pen makes its sound and feel, and any control it passes under
+  // While the tip is down: any control it passes under
   // fades and lets the stroke through. Done on the elements directly, since this runs
   // for every touch sample.
   const chromeRef = useRef<HTMLDivElement>(null);
@@ -263,18 +283,12 @@ function Chrome({
         clear();
         const controls = chromeRef.current?.querySelectorAll<HTMLElement>('.toolbar, .dock');
         targets = [...(controls ?? [])].map((el) => ({ el, rect: el.getBoundingClientRect() }));
-        if (r.voice) inkSound.start(r.voice, r.size);
-        writingFeel.start(r.voice, r.x, r.y);
         return;
       }
       if (r.kind === 'end') {
         clear();
-        inkSound.stop();
-        writingFeel.stop();
         return;
       }
-      inkSound.move(r.speed);
-      writingFeel.move(r.x, r.y);
       for (const { el, rect } of targets) {
         const under =
           r.x > rect.left - REACH &&
@@ -287,8 +301,6 @@ function Chrome({
     return () => {
       off();
       clear();
-      inkSound.stop();
-      writingFeel.stop();
     };
   }, [engine]);
 
@@ -296,6 +308,16 @@ function Chrome({
   useEffect(
     () =>
       engine.onRequest((req) => {
+        if (req === 'pen-detected') {
+          useSettings.getState().set({ penSeen: true });
+          return;
+        }
+        if (req === 'letters-offline') {
+          clearTimeout(statusTimer.current);
+          setStatus("Couldn't reach the handwriting reader; your writing stays as ink");
+          statusTimer.current = setTimeout(() => setStatus(''), 4500);
+          return;
+        }
         const t = useTools.getState();
         if (req === 'use-lasso') t.setActive('lasso');
         else if (t.active === 'add') t.returnToPrevious();
@@ -361,6 +383,12 @@ function Chrome({
                 <>
                   <br />
                   Neat writing tidies each word as you go.
+                </>
+              )}
+              {letters && (
+                <>
+                  <br />
+                  Each word turns into neat letters as you start the next.
                 </>
               )}
             </p>

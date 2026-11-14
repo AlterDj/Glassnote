@@ -4,8 +4,8 @@ import type { Engine, SelectionInfo } from '../../engine/engine';
 import { PAPER_COLORS, PAPER_PATTERNS, PENS, resolveColor } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { Segmented, SizeSlider, SPRING, StrokeSample, Swatches } from '../controls/controls';
-import { AddKindIcon, ImageIcon, LaserIcon, NeatIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
-import { useSettings } from '../state/settings';
+import { AddKindIcon, ImageIcon, LaserIcon, LettersIcon, NeatIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
+import { LETTER_LANGS, useSettings } from '../state/settings';
 import { HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS } from '../palette';
 import {
   ERASER_MAX,
@@ -78,6 +78,35 @@ function NeatToggle() {
   );
 }
 
+/** One tap turns writing-as-letters on or off. */
+function LettersToggle() {
+  const { letters, set } = useSettings();
+  return (
+    <button
+      type="button"
+      className="add-tile add-tile--row"
+      aria-pressed={letters}
+      onClick={() => set({ letters: !letters })}
+    >
+      <LettersIcon />
+      <span>Write as letters</span>
+    </button>
+  );
+}
+
+function LettersLanguage() {
+  const { letters, lettersLang, set } = useSettings();
+  if (!letters) return null;
+  return (
+    <Segmented
+      label="Language for letters"
+      value={lettersLang}
+      options={LETTER_LANGS}
+      onChange={(lettersLang) => set({ lettersLang })}
+    />
+  );
+}
+
 function PenSheet({ engine }: { engine: Engine }) {
   const { pen, laser, sizes, penColor, favourites, setPen, setLaser, setSize, saveFavourite, useFavourite } =
     useTools();
@@ -143,7 +172,9 @@ function PenSheet({ engine }: { engine: Engine }) {
         </button>
         <RulerToggle engine={engine} />
         <NeatToggle />
+        <LettersToggle />
       </div>
+      <LettersLanguage />
       {laser ? (
         <p className="sheet__note">Points without writing: the trail fades and is never saved.</p>
       ) : (

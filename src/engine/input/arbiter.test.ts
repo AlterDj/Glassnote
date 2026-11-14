@@ -192,3 +192,95 @@ describe('Arbiter', () => {
     expect(arb.mode).toBe('idle');
   });
 });
+
+describe('palm rejection setting', () => {
+  const run = (palmContact: number, contact: number) => {
+    let strokes = 0;
+    const arbiter = new Arbiter({
+      strokeStart: () => strokes++,
+      strokeMove: () => undefined,
+      strokeEnd: () => undefined,
+      strokeCancel: () => undefined,
+      gestureStart: () => undefined,
+      gestureChange: () => undefined,
+      gestureEnd: () => undefined,
+      tap: () => undefined,
+    });
+    arbiter.config.palmContact = palmContact;
+    arbiter.down({ id: 1, x: 10, y: 10, t: 0, kind: 'touch', contact });
+    return strokes;
+  };
+
+  it('ignores a wide contact only at or above the chosen size', () => {
+    expect(run(90, 70)).toBe(1);
+    expect(run(90, 95)).toBe(0);
+    // Strict catches the smaller patch that Normal lets through.
+    expect(run(60, 70)).toBe(0);
+    // Off: nothing is ever taken for a palm.
+    expect(run(0, 300)).toBe(1);
+  });
+});
+
+describe('with an active pen', () => {
+  const make = () => {
+    const log: string[] = [];
+    const arbiter = new Arbiter(
+      {
+        strokeStart: (p) => log.push(`start ${p.kind}`),
+        strokeMove: () => undefined,
+        strokeEnd: () => log.push('end'),
+        strokeCancel: (r) => log.push(`cancel ${r}`),
+        gestureStart: () => log.push('pan'),
+        gestureChange: (g) => log.push(`move ${Math.round(g.dx)},${Math.round(g.dy)} x${g.scale.toFixed(2)}`),
+        gestureEnd: () => log.push('pan end'),
+        tap: (n) => log.push(`tap ${n}`),
+      },
+      { penOnly: true },
+    );
+    return { arbiter, log };
+  };
+  const touch = (id: number, x: number, y: number, t: number) =>
+    ({ id, x, y, t, kind: 'touch', contact: 20 }) as const;
+  const pen = (id: number, x: number, y: number, t: number) =>
+    ({ id, x, y, t, kind: 'pen', contact: 0, pressure: 0.5 }) as const;
+
+  it('pans with one finger and never draws with it', () => {
+    const { arbiter, log } = make();
+    arbiter.down(touch(1, 100, 100, 0));
+    arbiter.move({ id: 1, x: 130, y: 100, t: 16 });
+    arbiter.move({ id: 1, x: 160, y: 120, t: 32 });
+    arbiter.up({ id: 1, x: 160, y: 120, t: 48 });
+    expect(log).toEqual(['pan', 'move 30,20 x1.00', 'pan end']);
+  });
+
+  it('draws with the pen while a finger rests on the screen', () => {
+    const { arbiter, log } = make();
+    arbiter.down(touch(1, 300, 300, 0));
+    arbiter.down(pen(2, 50, 50, 400));
+    arbiter.move({ id: 2, x: 90, y: 60, t: 420 });
+    arbiter.up({ id: 2, x: 90, y: 60, t: 440 });
+    expect(log).toEqual(['start pen', 'end']);
+  });
+
+  it('ignores a hand that lands while the pen writes or hovers', () => {
+    const { arbiter, log } = make();
+    arbiter.down(pen(2, 50, 50, 0));
+    arbiter.down(touch(1, 300, 300, 10));
+    arbiter.move({ id: 1, x: 340, y: 300, t: 30 });
+    arbiter.up({ id: 2, x: 60, y: 50, t: 40 });
+    arbiter.up({ id: 1, x: 340, y: 300, t: 50 });
+    arbiter.penHover(100);
+    arbiter.down(touch(3, 300, 300, 200));
+    arbiter.move({ id: 3, x: 360, y: 300, t: 220 });
+    expect(log).toEqual(['start pen', 'end']);
+  });
+
+  it('still undoes with a two-finger tap', () => {
+    const { arbiter, log } = make();
+    arbiter.down(touch(1, 100, 100, 0));
+    arbiter.down(touch(2, 160, 100, 20));
+    arbiter.up({ id: 1, x: 100, y: 100, t: 120 });
+    arbiter.up({ id: 2, x: 160, y: 100, t: 130 });
+    expect(log).toEqual(['tap 2']);
+  });
+});
