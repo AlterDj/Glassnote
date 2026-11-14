@@ -19,6 +19,7 @@ import {
   applyTransform,
   isIdentity,
   isWriting,
+  NEAT,
   polishLine,
   smoothStroke,
   transformMetrics,
@@ -29,8 +30,8 @@ import {
   type NeatLevel,
 } from './ink/neaten';
 import { StrokeBuilder } from './ink/strokeBuilder';
-import { recognizeWord, type LetterLang } from './letters/recognize';
-import { typesetWord, type LetterStyle } from './letters/typeset';
+import { readWord, type LetterLang, type Reading } from './letters/recognize';
+import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import { Renderer, type Cursor } from './render/renderer';
 import { frameFor, handleAt, snapAngle, type Handle } from './select';
@@ -121,9 +122,24 @@ export interface StylusConfig {
 /** Write as letters: each finished word is read and redrawn in a handwriting font. */
 export interface LettersConfig {
   on: boolean;
-  lang: LetterLang;
+  /** The languages each word is read in; with both, the readings are weighed together. */
+  langs: LetterLang[];
+  /** The language to lean towards until a line shows which one it is in. */
+  prefer: LetterLang;
   style: LetterStyle;
+  /** Names and other words to keep exactly as spelled here. */
+  myWords: string[];
 }
+
+/** A line of words already turned into letters, for context and for lining up the next. */
+interface LetterLine {
+  texts: string[];
+  /** The language the last word was read in: the line's language, for close calls. */
+  lang: LetterLang | null;
+  words: { baseline: number; xHeight: number; minX: number; maxX: number }[];
+}
+
+const newLetterLine = (): LetterLine => ({ texts: [], lang: null, words: [] });
 
 /** Momentum after a pan: velocity decays with this time constant (ms). */
 const INERTIA_TAU = 325;
@@ -220,9 +236,16 @@ export class Engine {
     string,
     { from: number[] | null; to: StrokeElement; start: number; ms: number }
   >();
-  private letters: LettersConfig = { on: false, lang: 'en', style: 'print' };
-  /** The words read so far on this line, for context, and where the last one ends. */
-  private letterLine: { texts: string[]; right: number | null } = { texts: [], right: null };
+  private letters: LettersConfig = {
+    on: false,
+    langs: ['en', 'de'],
+    prefer: 'en',
+    style: 'print',
+    myWords: [],
+  };
+  private letterLine: LetterLine = newLetterLine();
+  /** Readings come back in any order; words are placed in the order they were written. */
+  private letterQueue: Promise<void> = Promise.resolve();
   private lettersWarned = false;
 
   // Active pens: the tool to go back to after a button stroke, and the hover preview.
@@ -1173,12 +1196,8 @@ export class Engine {
     const at = this.inkPoint(p.x, p.y);
     builder.add(at.x, at.y, p.t, p.pressure);
     const writing = !this.rulerEdge && isWriting(live.pen, live.points, this.camera.zoom);
-    if (writing && this.letters.on) {
-      this.addLetterStroke(live);
-      return;
-    }
-    if (writing && this.neat !== 'off') {
-      this.addNeatStroke(live);
+    if (writing && (this.letters.on || this.neat !== 'off')) {
+      this.addWritingStroke(live);
       return;
     }
     // A drawing, a ruled line or a highlight ends the line of writing.
@@ -1188,16 +1207,24 @@ export class Engine {
 
   // ── Neat writing ──────────────────────────────────────────────────────────
 
-  /** A writing stroke lifts: it settles into a smooth line, and may finish a word. */
-  private addNeatStroke(live: StrokeElement): void {
-    if (this.neat === 'off') return;
-    this.lastEvent = 'neat stroke';
-    const { from, to } = smoothStroke(live.points, this.neat, this.camera.zoom);
-    const done: StrokeElement = { ...live, points: to };
-    this.commit([this.scene.add(done)]);
-    this.tween([{ from, to: done }], 110);
-    const finished = this.words.add({ id: done.id, points: to, t: performance.now() });
-    if (finished) this.polishWord(finished);
+  /**
+   * A writing stroke lifts while neat writing or letters (or both) are on. With neat
+   * writing it settles into a smooth line; either way it may finish the word before it.
+   */
+  private addWritingStroke(live: StrokeElement): void {
+    let done = live;
+    if (this.neat !== 'off') {
+      this.lastEvent = 'neat stroke';
+      const { from, to } = smoothStroke(live.points, this.neat, this.camera.zoom);
+      done = { ...live, points: to };
+      this.commit([this.scene.add(done)]);
+      this.tween([{ from, to: done }], 110);
+    } else {
+      this.lastEvent = 'letter stroke';
+      this.commit([this.scene.add(done)]);
+    }
+    const finished = this.words.add({ id: done.id, points: done.points, t: performance.now() });
+    if (finished) this.finishWord(finished);
     this.wordTimer = setTimeout(this.onWordPause, WORD_PAUSE_MS);
   }
 
@@ -1205,78 +1232,115 @@ export class Engine {
   private onWordPause = (): void => {
     if (this.busy()) return;
     const finished = this.words.finishPending();
-    if (!finished) return;
-    if (this.letters.on) this.convertWord(finished);
-    else this.polishWord(finished);
+    if (finished) this.finishWord(finished);
   };
+
+  /** A word is finished: read it into letters, or just tidy it. */
+  private finishWord(word: FinishedWord): void {
+    if (this.letters.on) this.convertWord(word);
+    else this.polishWord(word);
+  }
 
   // ── Write as letters ──────────────────────────────────────────────────────
 
-  /** A writing stroke lifts in letters mode: it stays as ink until its word is read. */
-  private addLetterStroke(live: StrokeElement): void {
-    this.lastEvent = 'letter stroke';
-    this.commit([this.scene.add(live)]);
-    const finished = this.words.add({ id: live.id, points: live.points, t: performance.now() });
-    if (finished) this.convertWord(finished);
-    this.wordTimer = setTimeout(this.onWordPause, WORD_PAUSE_MS);
-  }
-
   /**
-   * Sends a finished word to be read. When the reading comes back, and the word is still
-   * exactly as it was, its ink is swapped for the same word in the handwriting font, as
-   * one step that undo can take back.
+   * Sends a finished word to be read, in every chosen language at once. Readings are
+   * placed in writing order. When one comes back and the word is still exactly as it was,
+   * its ink is swapped for the same word in the handwriting font, as one undo step.
    */
   private convertWord(word: FinishedWord): void {
+    this.finishTweens(word.ids);
     const els = word.ids.map((id) => this.scene.byId(id));
     if (els.some((el) => el?.type !== 'stroke')) return;
     const strokes = els as StrokeElement[];
-    if (word.line.length === 0) this.letterLine = { texts: [], right: null };
+    if (word.line.length === 0) this.letterLine = newLetterLine();
     const line = this.letterLine;
-    const { lang, style } = this.letters;
-    void recognizeWord(
+    const { langs, prefer, style, myWords } = this.letters;
+    const reading = readWord(
       strokes.map((el) => el.points),
-      { lang, context: line.texts.join(' '), zoom: this.camera.zoom },
-    ).then((text) => {
-      if (!text) {
-        if (!this.lettersWarned) {
-          this.lettersWarned = true;
-          this.request('letters-offline');
-        }
-        return;
+      {
+        langs,
+        prefer: line.lang ?? prefer,
+        myWords,
+        context: line.texts.join(' '),
+        zoom: this.camera.zoom,
+        accept: (text) => canTypeset(text, style),
+      },
+    );
+    this.letterQueue = this.letterQueue
+      .then(() => reading)
+      .then((r) => this.placeWord(word, strokes, line, r))
+      .catch((err) => console.error('Could not place the letters', err));
+  }
+
+  /**
+   * Draws a read word in place of its ink. With neat writing on, the letters also move
+   * towards the line: its level (or the rule), its letter size and its word spacing.
+   */
+  private placeWord(word: FinishedWord, strokes: StrokeElement[], line: LetterLine, reading: Reading | null): void {
+    // Erased, moved or undone while it was being read: leave things as they are.
+    if (!this.letters.on || strokes.some((el) => this.scene.byId(el.id) !== el)) return;
+    if (!reading) {
+      if (!this.lettersWarned) {
+        this.lettersWarned = true;
+        this.request('letters-offline');
       }
-      // Erased, moved or undone while it was being read: leave things as they are.
-      if (!this.letters.on || strokes.some((el) => this.scene.byId(el.id) !== el)) return;
-      const m = wordMetrics(strokes.map((el) => el.points));
-      const xHeight = m.core * 2;
-      const gap = xHeight * 0.45;
-      const x = line.right !== null && this.letterLine === line ? Math.max(m.minX, line.right + gap) : m.minX;
-      const first = strokes[0];
-      const letters = typesetWord(text, {
-        x,
-        baseline: m.baseline,
-        xHeight,
-        style,
-        pen: first.pen,
-        color: first.color,
-        size: first.size,
-      });
-      if (letters.length === 0) return;
-      const patches: Patch[] = [];
-      for (const el of strokes) {
-        const removed = this.scene.remove(el);
-        if (removed) patches.push(removed);
-      }
-      for (const el of letters) patches.push(this.scene.add(el));
-      this.lastEvent = `letters: ${text}`;
-      this.commit(patches, true);
-      this.reveal(letters, 240);
-      if (this.letterLine === line) {
-        line.texts.push(text);
-        let right = x;
-        for (const el of letters) for (let i = 0; i < el.points.length; i += 3) right = Math.max(right, el.points[i]);
-        line.right = right;
-      }
+      // Unread words still get tidied when neat writing is on.
+      this.polishWord(word);
+      return;
+    }
+
+    const m = wordMetrics(strokes.map((el) => el.points));
+    const k = this.neat === 'off' ? 0 : NEAT.levels[this.neat].k;
+    const placed = line === this.letterLine ? line.words : [];
+    const median = (v: number[]) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
+    let xHeight = m.core * 2;
+    let baseline = m.baseline;
+    let x = m.minX;
+    if (placed.length) {
+      const lineX = median(placed.map((w) => w.xHeight));
+      const lineBase = median(placed.map((w) => w.baseline));
+      const target = this.paper.pattern === 'ruled' && k ? Math.round(lineBase / NEAT.ruleStep) * NEAT.ruleStep : lineBase;
+      xHeight = Math.min(xHeight * 1.18, Math.max(xHeight * 0.85, xHeight + k * (lineX - xHeight)));
+      baseline += k * (target - baseline);
+      const prev = placed[placed.length - 1];
+      const gaps = placed.slice(1).map((w, i) => w.minX - placed[i].maxX);
+      const minGap = xHeight * 0.45;
+      if (gaps.length && k) x += k * (prev.maxX + Math.max(minGap, median(gaps)) - x);
+      x = Math.max(x, prev.maxX + minGap);
+    } else if (this.paper.pattern === 'ruled' && k) {
+      // The first word on a rule sets the line; it goes onto its rule.
+      baseline = Math.round(baseline / NEAT.ruleStep) * NEAT.ruleStep;
+    }
+
+    const first = strokes[0];
+    const letters = typesetWord(reading.text, {
+      x,
+      baseline,
+      xHeight,
+      style: this.letters.style,
+      pen: first.pen,
+      color: first.color,
+      size: first.size,
     });
+    if (letters.length === 0) return;
+    const patches: Patch[] = [];
+    for (const el of strokes) {
+      const removed = this.scene.remove(el);
+      if (removed) patches.push(removed);
+    }
+    for (const el of letters) patches.push(this.scene.add(el));
+    this.lastEvent = `letters (${reading.lang}): ${reading.text}`;
+    this.commit(patches, true);
+    this.reveal(letters, 240);
+
+    const after = wordMetrics(letters.map((el) => el.points));
+    this.words.settle(word.ids, after);
+    if (line === this.letterLine) {
+      line.texts.push(reading.text);
+      line.lang = reading.lang;
+      line.words.push({ baseline, xHeight, minX: after.minX, maxX: after.maxX });
+    }
   }
 
   /** Let new strokes draw themselves in, all together, start to end. */
