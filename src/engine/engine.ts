@@ -29,6 +29,8 @@ import {
   type NeatLevel,
 } from './ink/neaten';
 import { StrokeBuilder } from './ink/strokeBuilder';
+import { recognizeWord, type LetterLang } from './letters/recognize';
+import { typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import { Renderer, type Cursor } from './render/renderer';
 import { frameFor, handleAt, snapAngle, type Handle } from './select';
@@ -42,7 +44,6 @@ import {
   measureTextBox,
   STICKY_SIZE,
 } from './text';
-import { buzz } from '../audio/haptics';
 import { erasePartial, strokeHit } from './tools/eraser';
 import {
   rulerSide,
@@ -58,7 +59,6 @@ import {
   type Box,
   type ImageElement,
   type Paper,
-  type PenKind,
   type SceneElement,
   type ShapeElement,
   type StickyElement,
@@ -103,7 +103,27 @@ export type PersistKind = 'doc' | 'camera' | 'meta';
  * just got selected, or go back to the previous tool because a note or text box has
  * been placed.
  */
-export type EngineRequest = 'use-lasso' | 'placed';
+export type EngineRequest = 'use-lasso' | 'placed' | 'letters-offline' | 'pen-detected';
+
+/** What an active pen's side button does. */
+export type BarrelAction = 'eraser' | 'lasso' | 'undo';
+
+export interface StylusConfig {
+  /** Switch to pen mode when an active pen is used. */
+  auto: boolean;
+  /** A pen has been used here before, so start in pen mode. */
+  penSeen: boolean;
+  barrel: BarrelAction;
+  /** The eraser the button and the eraser end use. */
+  eraser: { mode: 'stroke' | 'precise'; radius: number };
+}
+
+/** Write as letters: each finished word is read and redrawn in a handwriting font. */
+export interface LettersConfig {
+  on: boolean;
+  lang: LetterLang;
+  style: LetterStyle;
+}
 
 /** Momentum after a pan: velocity decays with this time constant (ms). */
 const INERTIA_TAU = 325;
@@ -137,12 +157,12 @@ interface LaserTrail {
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /**
- * What the single drawing touch is doing, for the interface to react to: sound follows
- * the tip's speed, and controls fade when the tip passes under them.
+ * Where the single drawing touch is, for the interface to react to: controls fade
+ * when the tip passes under them.
  */
 export type TouchReport =
-  | { kind: 'start'; x: number; y: number; voice: PenKind | 'eraser' | null; size?: number }
-  | { kind: 'move'; x: number; y: number; speed: number }
+  | { kind: 'start'; x: number; y: number }
+  | { kind: 'move'; x: number; y: number }
   | { kind: 'end' };
 
 interface Transforming {
@@ -195,7 +215,27 @@ export class Engine {
   private neat: NeatLevel = 'off';
   private words = new WordFinder();
   private wordTimer: ReturnType<typeof setTimeout> | undefined;
-  private tweens = new Map<string, { from: number[]; to: StrokeElement; start: number; ms: number }>();
+  /** `from` null: the stroke draws itself in, start to end, instead of moving. */
+  private tweens = new Map<
+    string,
+    { from: number[] | null; to: StrokeElement; start: number; ms: number }
+  >();
+  private letters: LettersConfig = { on: false, lang: 'en', style: 'print' };
+  /** The words read so far on this line, for context, and where the last one ends. */
+  private letterLine: { texts: string[]; right: number | null } = { texts: [], right: null };
+  private lettersWarned = false;
+
+  // Active pens: the tool to go back to after a button stroke, and the hover preview.
+  private stylus: StylusConfig = {
+    auto: true,
+    penSeen: false,
+    barrel: 'eraser',
+    eraser: { mode: 'stroke', radius: 14 },
+  };
+  private heldTool: ToolConfig | null = null;
+  private penButtons = 0;
+  private hover: { x: number; y: number; r: number; color: string } | null = null;
+  private hoverTimer: ReturnType<typeof setTimeout> | undefined;
   private tweenRaf = 0;
   private pressTimer: ReturnType<typeof setTimeout> | undefined;
   /** An eraser drag in progress: everything it has changed so far, and where it last was. */
@@ -295,6 +335,7 @@ export class Engine {
     host.addEventListener('pointermove', this.onPointerMove);
     host.addEventListener('pointerup', this.onPointerUp);
     host.addEventListener('pointercancel', this.onPointerCancel);
+    host.addEventListener('pointerleave', this.onPointerLeave);
     host.addEventListener('wheel', this.onWheel, { passive: false });
     host.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
@@ -327,6 +368,8 @@ export class Engine {
     host.removeEventListener('pointermove', this.onPointerMove);
     host.removeEventListener('pointerup', this.onPointerUp);
     host.removeEventListener('pointercancel', this.onPointerCancel);
+    host.removeEventListener('pointerleave', this.onPointerLeave);
+    clearTimeout(this.hoverTimer);
     host.removeEventListener('wheel', this.onWheel);
     host.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('keydown', this.onKeyDown);
@@ -390,6 +433,22 @@ export class Engine {
 
   private report(r: TouchReport): void {
     for (const fn of this.touchListeners) fn(r);
+  }
+
+  /** How an active pen behaves: pen mode, its side button and its eraser. */
+  setStylus(config: StylusConfig): void {
+    this.stylus = config;
+    this.arbiter.config.penOnly = config.auto && config.penSeen;
+  }
+
+  /** Write as letters: on or off, and which language and handwriting style. */
+  setLetters(config: LettersConfig): void {
+    const was = this.letters;
+    this.letters = config;
+    if (was.on !== config.on) {
+      this.finishTweens();
+      this.closeWords();
+    }
   }
 
   /** Neat writing: how firmly each stroke and word is tidied as it is written. */
@@ -680,6 +739,7 @@ export class Engine {
           frame: this.frame && !this.editing ? { box: this.frame, handles: !locked } : null,
           laser: this.laserLayer(),
           ruler: this.ruler,
+          hover: this.hover,
         },
         this.paper,
         env,
@@ -839,16 +899,9 @@ export class Engine {
     this.downY = p.y;
     this.rulerEdge = 0;
     this.lastTouch = { x: p.x, y: p.y, t: p.t };
-    const onRuler = !!this.ruler && rulerZone(this.ruler, p.x, p.y) === 'body';
     // The word in progress waits for this touch: it may be the next letter.
     clearTimeout(this.wordTimer);
-    this.report({
-      kind: 'start',
-      x: p.x,
-      y: p.y,
-      voice: onRuler ? null : tool.type === 'pen' ? tool.pen : tool.type === 'eraser' ? 'eraser' : null,
-      size: tool.type === 'pen' ? tool.size : undefined,
-    });
+    this.report({ kind: 'start', x: p.x, y: p.y });
 
     if (this.ruler) {
       const zone = rulerZone(this.ruler, p.x, p.y);
@@ -939,11 +992,9 @@ export class Engine {
 
   private strokeMove(p: PointerSample): void {
     const w = screenToWorld(this.camera, p.x, p.y);
-    const dt = p.t - this.lastTouch.t;
-    if (dt > 0) {
-      const speed = Math.hypot(p.x - this.lastTouch.x, p.y - this.lastTouch.y) / dt;
+    if (p.t > this.lastTouch.t) {
       this.lastTouch = { x: p.x, y: p.y, t: p.t };
-      this.report({ kind: 'move', x: p.x, y: p.y, speed });
+      this.report({ kind: 'move', x: p.x, y: p.y });
     }
 
     if (this.rulerDrag && this.ruler) {
@@ -1121,7 +1172,12 @@ export class Engine {
     this.lastEvent = this.rulerEdge ? 'ruled stroke' : 'stroke';
     const at = this.inkPoint(p.x, p.y);
     builder.add(at.x, at.y, p.t, p.pressure);
-    if (this.neat !== 'off' && !this.rulerEdge && isWriting(live.pen, live.points, this.camera.zoom)) {
+    const writing = !this.rulerEdge && isWriting(live.pen, live.points, this.camera.zoom);
+    if (writing && this.letters.on) {
+      this.addLetterStroke(live);
+      return;
+    }
+    if (writing && this.neat !== 'off') {
       this.addNeatStroke(live);
       return;
     }
@@ -1149,8 +1205,89 @@ export class Engine {
   private onWordPause = (): void => {
     if (this.busy()) return;
     const finished = this.words.finishPending();
-    if (finished) this.polishWord(finished);
+    if (!finished) return;
+    if (this.letters.on) this.convertWord(finished);
+    else this.polishWord(finished);
   };
+
+  // ── Write as letters ──────────────────────────────────────────────────────
+
+  /** A writing stroke lifts in letters mode: it stays as ink until its word is read. */
+  private addLetterStroke(live: StrokeElement): void {
+    this.lastEvent = 'letter stroke';
+    this.commit([this.scene.add(live)]);
+    const finished = this.words.add({ id: live.id, points: live.points, t: performance.now() });
+    if (finished) this.convertWord(finished);
+    this.wordTimer = setTimeout(this.onWordPause, WORD_PAUSE_MS);
+  }
+
+  /**
+   * Sends a finished word to be read. When the reading comes back, and the word is still
+   * exactly as it was, its ink is swapped for the same word in the handwriting font, as
+   * one step that undo can take back.
+   */
+  private convertWord(word: FinishedWord): void {
+    const els = word.ids.map((id) => this.scene.byId(id));
+    if (els.some((el) => el?.type !== 'stroke')) return;
+    const strokes = els as StrokeElement[];
+    if (word.line.length === 0) this.letterLine = { texts: [], right: null };
+    const line = this.letterLine;
+    const { lang, style } = this.letters;
+    void recognizeWord(
+      strokes.map((el) => el.points),
+      { lang, context: line.texts.join(' '), zoom: this.camera.zoom },
+    ).then((text) => {
+      if (!text) {
+        if (!this.lettersWarned) {
+          this.lettersWarned = true;
+          this.request('letters-offline');
+        }
+        return;
+      }
+      // Erased, moved or undone while it was being read: leave things as they are.
+      if (!this.letters.on || strokes.some((el) => this.scene.byId(el.id) !== el)) return;
+      const m = wordMetrics(strokes.map((el) => el.points));
+      const xHeight = m.core * 2;
+      const gap = xHeight * 0.45;
+      const x = line.right !== null && this.letterLine === line ? Math.max(m.minX, line.right + gap) : m.minX;
+      const first = strokes[0];
+      const letters = typesetWord(text, {
+        x,
+        baseline: m.baseline,
+        xHeight,
+        style,
+        pen: first.pen,
+        color: first.color,
+        size: first.size,
+      });
+      if (letters.length === 0) return;
+      const patches: Patch[] = [];
+      for (const el of strokes) {
+        const removed = this.scene.remove(el);
+        if (removed) patches.push(removed);
+      }
+      for (const el of letters) patches.push(this.scene.add(el));
+      this.lastEvent = `letters: ${text}`;
+      this.commit(patches, true);
+      this.reveal(letters, 240);
+      if (this.letterLine === line) {
+        line.texts.push(text);
+        let right = x;
+        for (const el of letters) for (let i = 0; i < el.points.length; i += 3) right = Math.max(right, el.points[i]);
+        line.right = right;
+      }
+    });
+  }
+
+  /** Let new strokes draw themselves in, all together, start to end. */
+  private reveal(els: StrokeElement[], ms: number): void {
+    const start = performance.now();
+    for (const el of els) {
+      this.tweens.set(el.id, { from: null, to: el, start, ms });
+      this.scene.replace(el, { ...el, points: el.points.slice(0, 6) });
+    }
+    if (this.tweens.size && !this.tweenRaf) this.tweenRaf = requestAnimationFrame(this.stepTweens);
+  }
 
   /** A finished word eases onto its line, as one step that undo can take back. */
   private polishWord(word: FinishedWord): void {
@@ -1212,7 +1349,10 @@ export class Engine {
       }
       const e = easeOutCubic(k);
       const target = tw.to.points;
-      const points = tw.from.map((v, i) => v + (target[i] - v) * e);
+      const from = tw.from;
+      const points = from
+        ? from.map((v, i) => v + (target[i] - v) * e)
+        : target.slice(0, Math.max(6, Math.round((target.length / 3) * e) * 3));
       this.scene.replace(tw.to, { ...tw.to, points });
     }
     this.sceneDirty = true;
@@ -1313,7 +1453,6 @@ export class Engine {
     } else {
       return;
     }
-    buzz(12);
     this.liveDirty = true;
     this.requestFrame();
   };
@@ -1332,7 +1471,6 @@ export class Engine {
     if (!hit || hit.locked) return;
     this.arbiter.abandonStroke();
     this.lastEvent = 'long press';
-    buzz(10);
     this.select([hit.id]);
     this.request('use-lasso');
   };
@@ -1749,7 +1887,6 @@ export class Engine {
   private gestureEnd(t: number): void {
     if (this.gestureOnRuler && this.ruler) {
       const settled = settleAngle(this.ruler.angle);
-      if (settled !== this.ruler.angle) buzz(8);
       this.ruler = { ...this.ruler, angle: settled };
       this.liveDirty = true;
       this.requestFrame();
@@ -1810,10 +1947,8 @@ export class Engine {
   private tap(fingers: number): void {
     this.lastEvent = `${fingers}-finger tap`;
     if (fingers !== 2 && fingers !== 3) return;
-    const could = fingers === 2 ? this.state.canUndo : this.state.canRedo;
     if (fingers === 2) this.undo();
     else this.redo();
-    if (could) buzz(8);
   }
 
   // ── DOM events ────────────────────────────────────────────────────────────
@@ -1857,6 +1992,8 @@ export class Engine {
       if (e.button !== 0) return;
     }
 
+    if (e.pointerType === 'pen') this.penDown(e);
+
     this.capture(e.pointerId);
     this.downIds.add(e.pointerId);
     const kind = e.pointerType === 'pen' ? 'pen' : e.pointerType === 'mouse' ? 'mouse' : 'touch';
@@ -1880,7 +2017,10 @@ export class Engine {
       this.mousePan.y = y;
       return;
     }
-    if (!this.downIds.has(e.pointerId)) return;
+    if (!this.downIds.has(e.pointerId)) {
+      if (e.pointerType === 'pen') this.penHover(e);
+      return;
+    }
 
     // The screen samples touch faster than frames are delivered; coalesced events
     // carry every intermediate sample, which keeps fast strokes smooth.
@@ -1902,6 +2042,7 @@ export class Engine {
     if (!this.downIds.delete(e.pointerId)) return;
     const { x, y } = this.local(e);
     this.arbiter.up({ id: e.pointerId, x, y, t: e.timeStamp, pressure: realPressure(e) });
+    if (e.pointerType === 'pen') this.penUp();
     this.reportDebug(e, 0);
   };
 
@@ -1913,8 +2054,83 @@ export class Engine {
     if (!this.downIds.delete(e.pointerId)) return;
     this.lastEvent = 'touch taken by system';
     this.arbiter.cancel(e.pointerId, e.timeStamp);
+    if (e.pointerType === 'pen') this.penUp();
     this.reportDebug(e, 0);
   };
+
+  private onPointerLeave = (e: PointerEvent): void => {
+    if (e.pointerType === 'pen') this.clearHover();
+  };
+
+  // ── Active pens ───────────────────────────────────────────────────────────
+
+  /**
+   * A pen touches down. The first one switches the page to pen mode. The eraser end, or
+   * the side button, picks a different tool for just this stroke.
+   */
+  private penDown(e: PointerEvent): void {
+    this.clearHover();
+    this.penButtons = e.buttons;
+    if (this.stylus.auto && !this.arbiter.config.penOnly) {
+      this.arbiter.config.penOnly = true;
+      this.request('pen-detected');
+    }
+    if (this.heldTool || this.arbiter.mode === 'stroke') return;
+    const eraserEnd = (e.buttons & 32) !== 0 || e.button === 5;
+    const barrel = (e.buttons & 2) !== 0;
+    const eraser: ToolConfig = { type: 'eraser', ...this.stylus.eraser };
+    const override: ToolConfig | null = eraserEnd
+      ? eraser
+      : barrel && this.stylus.barrel === 'eraser'
+        ? eraser
+        : barrel && this.stylus.barrel === 'lasso'
+          ? { type: 'lasso' }
+          : null;
+    if (!override) return;
+    this.heldTool = this.tool;
+    this.tool = override;
+    this.lastEvent = eraserEnd ? 'pen eraser end' : `pen button: ${this.stylus.barrel}`;
+  }
+
+  /** The pen lifts: a button stroke hands back the tool that was in hand. */
+  private penUp(): void {
+    const held = this.heldTool;
+    if (!held) return;
+    const wasLasso = this.tool.type === 'lasso';
+    this.heldTool = null;
+    this.tool = held;
+    this.cursor = null;
+    this.liveDirty = true;
+    this.requestFrame();
+    // Something was picked up with the button: switch to the lasso so it can be moved.
+    if (wasLasso && this.selection.length > 0) this.request('use-lasso');
+  }
+
+  /** The pen hovers: show where its ink would land; the side button may undo. */
+  private penHover(e: PointerEvent): void {
+    this.arbiter.penHover(e.timeStamp);
+    const pressed = (e.buttons & 2) !== 0 && (this.penButtons & 2) === 0;
+    this.penButtons = e.buttons;
+    if (pressed && this.stylus.barrel === 'undo') this.undo();
+
+    const tool = this.tool;
+    if (tool.type !== 'pen' || this.editing) return this.clearHover();
+    const { x, y } = this.local(e);
+    const w = screenToWorld(this.camera, x, y);
+    this.hover = { x: w.x, y: w.y, r: tool.size / 2, color: tool.color };
+    this.liveDirty = true;
+    this.requestFrame();
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = setTimeout(() => this.clearHover(), 400);
+  }
+
+  private clearHover(): void {
+    clearTimeout(this.hoverTimer);
+    if (!this.hover) return;
+    this.hover = null;
+    this.liveDirty = true;
+    this.requestFrame();
+  }
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
