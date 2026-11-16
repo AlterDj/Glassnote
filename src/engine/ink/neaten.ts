@@ -17,8 +17,12 @@ export type NeatLevel = 'off' | 'gentle' | 'strong';
 /** Every number that decides how neat writing behaves, in one place for tuning. */
 export const NEAT = {
   levels: {
-    gentle: { sigmaPx: 2, k: 0.55 },
-    strong: { sigmaPx: 3.5, k: 0.9 },
+    /**
+     * `k`: how far a word moves towards the line (0–1). `maxMove`: the most it may move
+     * up or down, in x-heights, so nothing ever jumps. `scale`: the most it may shrink or grow.
+     */
+    gentle: { sigmaPx: 2, k: 0.6, maxMove: 0.35, scale: [0.9, 1.12] as const },
+    strong: { sigmaPx: 3.5, k: 0.95, maxMove: 0.6, scale: [0.85, 1.18] as const },
   },
   /** Points are respaced this far apart along the stroke, in screen px. */
   stepPx: 1.5,
@@ -27,15 +31,19 @@ export const NEAT = {
   cornerPx: 6,
   /** A stroke bigger than this on screen is a drawing, not lettering. */
   maxWritingPx: { w: 600, h: 140, length: 1500 },
-  /** Limits on how much a word may change. */
-  scale: [0.85, 1.18] as const,
   maxSlantDeg: 12,
-  /** Largest move up or down, in core heights (about half an x-height each). */
-  maxShift: 1.2,
-  /** Largest move sideways, in core heights. */
-  maxSlide: 2,
-  /** Words are never pushed closer than this, in core heights. */
-  minGap: 0.6,
+  /** Slant is only corrected when a word leans this much more or less than the line. */
+  slantDeadDeg: 4,
+  /** Largest move sideways, in x-heights. */
+  maxSlide: 0.5,
+  /** Words are never pushed closer than this, in x-heights. */
+  minGap: 0.3,
+  /** Word finding: a word gap is at least this many x-heights… */
+  wordGap: 0.55,
+  /** …and at least this many times the usual gap between strokes inside words. */
+  wordGapVsLetters: 2.5,
+  /** A stroke smaller than this many x-heights is a mark: a dot, an umlaut, a cross. */
+  markSize: 0.4,
   /** Space between rules on ruled paper, in world units (matches the renderer). */
   ruleStep: 32,
 };
@@ -219,12 +227,14 @@ export function isWriting(pen: PenKind, points: number[], zoom: number): boolean
 
 /** What a word looks like, measured from its strokes' points. */
 export interface WordMetrics {
-  /** Middle of the band where most of the ink is (the x-height, roughly). */
+  /** Middle of the lowercase body, between the baseline and the x-height line. */
   cy: number;
   /** Middle of the word from left to right. */
   cx: number;
-  /** Height of that band: the middle half of all ink, about half an x-height. */
+  /** Half the x-height (kept for callers that think in half-heights). */
   core: number;
+  /** Height of a lowercase letter such as x, measured from the letters themselves. */
+  xHeight: number;
   /** Where the letters stand. */
   baseline: number;
   minX: number;
@@ -250,8 +260,51 @@ function median(values: number[]): number {
   );
 }
 
+/**
+ * The points where a stroke turns from going down to going up (`bottoms`, which sit on
+ * the baseline or a descender) and from up to down (`tops`, on the x-height line, an
+ * ascender or a capital). Turns smaller than `noise` are ignored.
+ */
+function turningPoints(pts: number[], noise: number, bottoms: number[], tops: number[]): void {
+  const n = pts.length / 3;
+  if (n < 2) return;
+  let dir = 0;
+  let extreme = pts[1];
+  for (let i = 1; i < n; i++) {
+    const y = pts[i * 3 + 1];
+    if (dir >= 0 && y > extreme) {
+      extreme = y;
+      dir = 1;
+    } else if (dir <= 0 && y < extreme) {
+      extreme = y;
+      dir = -1;
+    } else if (dir === 1 && extreme - y > noise) {
+      bottoms.push(extreme);
+      extreme = y;
+      dir = -1;
+    } else if (dir === -1 && y - extreme > noise) {
+      tops.push(extreme);
+      extreme = y;
+      dir = 1;
+    }
+  }
+  // The stroke's ends count too: a stroke that ends going down ends on a bottom.
+  if (dir === 1) bottoms.push(extreme);
+  else if (dir === -1) tops.push(extreme);
+  const first = pts[1];
+  const second = pts[4] ?? first;
+  if (second < first) bottoms.push(first);
+  else if (second > first) tops.push(first);
+}
+
+/** The typical value of a group, ignoring the few that stray far from it. */
+function settled(values: number[], span: number): number {
+  const m = median(values);
+  const near = values.filter((v) => Math.abs(v - m) <= span);
+  return near.length ? near.reduce((a, b) => a + b, 0) / near.length : m;
+}
+
 export function wordMetrics(strokes: number[][]): WordMetrics {
-  const ys: number[] = [];
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -262,7 +315,6 @@ export function wordMetrics(strokes: number[][]): WordMetrics {
     for (let i = 0; i < pts.length; i += 3) {
       const x = pts[i];
       const y = pts[i + 1];
-      ys.push(y);
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minY = Math.min(minY, y);
@@ -284,16 +336,32 @@ export function wordMetrics(strokes: number[][]): WordMetrics {
       }
     }
   }
-  ys.sort((a, b) => a - b);
-  const q1 = quantile(ys, 0.25);
-  const q3 = quantile(ys, 0.75);
-  const core = Math.max(q3 - q1, (maxY - minY) * 0.15, 0.5);
-  const cy = (q1 + q3) / 2;
+  const height = Math.max(maxY - minY, 0.5);
+
+  // Where the letters turn: most bottoms sit on the baseline, most tops on the x-height
+  // line. Descenders, ascenders and capitals are the few that stray, and are left out.
+  const bottoms: number[] = [];
+  const tops: number[] = [];
+  for (const pts of strokes) turningPoints(pts, height * 0.06, bottoms, tops);
+  let baseline = maxY;
+  let xLine = minY;
+  if (bottoms.length && tops.length) {
+    baseline = settled(bottoms, height * 0.18);
+    // Tops above the baseline only; a top sitting on the baseline is a turn inside a stroke.
+    const above = tops.filter((y) => y < baseline - height * 0.15);
+    if (above.length) xLine = settled(above, height * 0.18);
+  }
+  let xHeight = baseline - xLine;
+  // Never trust a measurement that leaves almost nothing (a dot) or more than all the ink.
+  xHeight = Math.min(Math.max(xHeight, height * 0.3, 0.5), height);
+  if (baseline > maxY || baseline < minY + xHeight * 0.5) baseline = maxY;
+  const cy = baseline - xHeight / 2;
   return {
     cy,
     cx: (minX + maxX) / 2,
-    core,
-    baseline: cy + core,
+    core: xHeight / 2,
+    xHeight,
+    baseline,
     minX,
     maxX,
     minY,
@@ -340,16 +408,18 @@ export function applyTransform(points: number[], t: WordTransform): number[] {
 /** What a word's measurements become after a transform. */
 export function transformMetrics(m: WordMetrics, t: WordTransform): WordMetrics {
   const [, cy] = transformPoint(t, m.cx, m.cy);
+  const [, baseline] = transformPoint(t, m.cx, m.baseline);
   const [minX] = transformPoint(t, m.minX, m.cy);
   const [maxX] = transformPoint(t, m.maxX, m.cy);
   const [, minY] = transformPoint(t, m.cx, m.minY);
   const [, maxY] = transformPoint(t, m.cx, m.maxY);
-  const core = m.core * t.s;
+  const xHeight = m.xHeight * t.s;
   return {
     cy,
     cx: (minX + maxX) / 2,
-    core,
-    baseline: cy + core,
+    core: xHeight / 2,
+    xHeight,
+    baseline,
     minX,
     maxX,
     minY,
@@ -368,43 +438,47 @@ export interface PolishOptions {
 
 /**
  * How to change the newest word of a line (the last in `line`) so it matches the words
- * written before it. The earlier words are taken as they are; with none before it, a word
- * is only settled onto its rule (on ruled paper) and otherwise left alone.
+ * written before it. The line's model is the typical level, letter height, lean and gap
+ * of every word already placed on it. Each word moves part of the way there, and never
+ * by more than a fraction of an x-height, so the line evens out without anything jumping.
+ * The first word on a line is only settled onto its rule (on ruled paper).
  */
 export function polishLine(line: WordMetrics[], opts: PolishOptions): WordTransform {
   if (opts.level === 'off' || line.length === 0) return IDENTITY;
+  const level = NEAT.levels[opts.level];
   const word = line[line.length - 1];
   const before = line.slice(0, -1);
-  const k = NEAT.levels[opts.level].k;
+  const k = level.k;
   const t: WordTransform = { ...IDENTITY, cx: word.cx, cy: word.cy };
 
-  const targetCore = before.length ? median(before.map((w) => w.core)) : word.core;
+  const lineX = before.length ? median(before.map((w) => w.xHeight)) : word.xHeight;
 
-  // Size: towards the line's usual height.
+  // Size: towards the line's letter height.
   if (before.length) {
-    t.s = clamp(1 + k * (targetCore / word.core - 1), NEAT.scale[0], NEAT.scale[1]);
+    t.s = clamp(1 + k * (lineX / word.xHeight - 1), level.scale[0], level.scale[1]);
   }
 
-  // Slant: towards the line's usual lean.
+  // Slant: only a clear difference is corrected, so letters are not bent for nothing.
   if (before.length) {
+    const dead = (NEAT.slantDeadDeg * Math.PI) / 180;
     const maxSlant = (NEAT.maxSlantDeg * Math.PI) / 180;
-    const target = median(before.map((w) => w.slant));
-    const change = clamp(k * (target - word.slant), -maxSlant, maxSlant);
-    t.shear = Math.tan(change);
+    const diff = median(before.map((w) => w.slant)) - word.slant;
+    if (Math.abs(diff) > dead) {
+      const change = clamp(k * (diff - Math.sign(diff) * dead), -maxSlant, maxSlant);
+      t.shear = Math.tan(change);
+    }
   }
 
-  // Level: the baseline moves towards the line's (or the nearest rule).
+  // Level: the baseline moves towards the line's (or its rule's), never too far at once.
   const baselineAfter = word.cy + (word.baseline - word.cy) * t.s;
   const lineBaseline = before.length ? median(before.map((w) => w.baseline)) : word.baseline;
   const targetBaseline = opts.ruled
     ? Math.round(lineBaseline / NEAT.ruleStep) * NEAT.ruleStep
     : lineBaseline;
-  const shiftCap = NEAT.maxShift * targetCore;
-  t.ty = clamp(k * (targetBaseline - baselineAfter), -shiftCap, shiftCap);
-  if (opts.ruled && before.length === 0) {
-    // The first word on a rule sets the line; it goes all the way to its rule.
-    t.ty = clamp(targetBaseline - baselineAfter, -shiftCap, shiftCap);
-  }
+  const shiftCap = level.maxMove * lineX;
+  // The first word on a rule sets the line, so it goes all the way to its rule.
+  const pull = opts.ruled && before.length === 0 ? 1 : k;
+  t.ty = clamp(pull * (targetBaseline - baselineAfter), -shiftCap * (pull === 1 ? 1.5 : 1), shiftCap * (pull === 1 ? 1.5 : 1));
 
   // Spacing: the gap to the previous word moves towards the line's usual gap.
   if (before.length) {
@@ -413,8 +487,8 @@ export function polishLine(line: WordMetrics[], opts: PolishOptions): WordTransf
     const gap = leftAfter - prev.maxX;
     const gaps: number[] = [];
     for (let i = 1; i < before.length; i++) gaps.push(before[i].minX - before[i - 1].maxX);
-    const minGap = NEAT.minGap * targetCore;
-    const slideCap = NEAT.maxSlide * targetCore;
+    const minGap = NEAT.minGap * lineX;
+    const slideCap = NEAT.maxSlide * lineX;
     if (gaps.length) {
       const target = Math.max(minGap, median(gaps));
       t.tx = clamp(k * (target - gap), -slideCap, slideCap);
@@ -463,16 +537,24 @@ interface Word {
 /**
  * Finds words as they are written: strokes close together, one after another, form a
  * word; words side by side on one level form a line. It only reads geometry and time.
+ *
+ * Distances are measured in the line's x-height, so tall capitals and ascenders don't
+ * stretch them. The gap that separates words adapts to the writer: it is some way larger
+ * than the gaps they leave between strokes inside a word. Dots, umlauts and crosses added
+ * a little later still belong to the word they sit on.
  */
 export class WordFinder {
   private word: Word | null = null;
   private line: { ids: string[]; m: WordMetrics }[] = [];
+  /** Gaps seen between strokes inside words on this line. */
+  private letterGaps: number[] = [];
   private lastT = 0;
 
   /** Forget everything: the next stroke starts a new line. */
   reset(): void {
     this.word = null;
     this.line = [];
+    this.letterGaps = [];
   }
 
   /** The word in progress, if any. */
@@ -487,35 +569,45 @@ export class WordFinder {
   add(stroke: WrittenStroke): FinishedWord | null {
     const sm = wordMetrics([stroke.points]);
     const word = this.word;
+    const x = this.xHeight(word?.m);
+    const size = Math.max(sm.maxX - sm.minX, sm.maxY - sm.minY);
+    const mark = x !== null && size < x * NEAT.markSize;
     let finished: FinishedWord | null = null;
 
-    if (word) {
-      const h = Math.max(word.m.core, this.lineCore() ?? 0) * 2;
-      const inBand = sm.maxY > word.m.cy - h * 1.6 && sm.minY < word.m.cy + h * 1.6;
+    if (word && x !== null) {
+      const inBand = this.inBand(sm, word.m, x);
       const gap = sm.minX - word.m.maxX;
       const recent = stroke.t - word.t < 1500;
-      if (inBand && recent && gap < h * 0.7) {
+      const overlaps = sm.minX < word.m.maxX + x * 0.1;
+      const joins =
+        inBand &&
+        (overlaps ||
+          (mark && sm.minX < word.m.maxX + x * 0.5) ||
+          (recent && gap < this.wordGap(x)));
+      if (joins) {
+        if (gap > 0 && !mark) this.letterGaps.push(gap);
         word.ids.push(stroke.id);
         word.strokes.push(stroke.points);
-        word.m = wordMetrics(word.strokes);
+        // A mark is part of the word but says nothing about its letters' size or level.
+        if (!mark) word.m = wordMetrics(word.strokes.filter((_, i) => i === 0 || !this.isMark(word.strokes[i], x)));
+        else word.m = { ...word.m, minX: Math.min(word.m.minX, sm.minX), maxX: Math.max(word.m.maxX, sm.maxX) };
         word.t = stroke.t;
         this.lastT = stroke.t;
         return null;
       }
       finished = this.finish();
-      if (!(inBand && gap > 0 && gap < h * 4)) this.line = [];
-    } else if (this.line.length) {
+      if (!(inBand && gap > 0 && gap < x * 6)) this.resetLine();
+    } else if (this.line.length && x !== null) {
       const last = this.line[this.line.length - 1].m;
-      const h = (this.lineCore() ?? last.core) * 2;
-      const inBand = sm.maxY > last.cy - h * 1.6 && sm.minY < last.cy + h * 1.6;
+      const inBand = this.inBand(sm, last, x);
       const gap = sm.minX - last.maxX;
-      if (inBand && gap < 0 && sm.minX > last.minX) {
-        // A late dot or cross on the last word: part of it, but it is already polished.
+      if (inBand && (mark ? gap < x * 0.5 : gap < 0) && sm.maxX > last.minX) {
+        // A late dot, umlaut or cross on the last word: part of it, already placed.
         this.lastT = stroke.t;
         return null;
       }
-      if (!inBand || gap < 0 || gap > h * 4 || stroke.t - this.lastT > LINE_PAUSE_MS) {
-        this.line = [];
+      if (!inBand || gap < 0 || gap > x * 6 || stroke.t - this.lastT > LINE_PAUSE_MS) {
+        this.resetLine();
       }
     }
 
@@ -544,7 +636,41 @@ export class WordFinder {
     return { ids: word.ids, line };
   }
 
-  private lineCore(): number | null {
-    return this.line.length ? median(this.line.map((w) => w.m.core)) : null;
+  private resetLine(): void {
+    this.line = [];
+    this.letterGaps = [];
+  }
+
+  /** The line's x-height, or the word's own while the line has nothing placed yet. */
+  private xHeight(m: WordMetrics | undefined): number | null {
+    if (this.line.length) return median(this.line.map((w) => w.m.xHeight));
+    return m ? m.xHeight : null;
+  }
+
+  /** How wide a gap must be to separate words, for this writer, on this line. */
+  private wordGap(x: number): number {
+    const letters = this.letterGaps.length >= 2 ? median(this.letterGaps) * NEAT.wordGapVsLetters : 0;
+    return Math.min(x * 1.4, Math.max(x * NEAT.wordGap, letters));
+  }
+
+  /** Whether a stroke sits on the same line as a word: from well above it to just below. */
+  private inBand(s: WordMetrics, w: WordMetrics, x: number): boolean {
+    const top = w.baseline - x * 2.2;
+    const bottom = w.baseline + x * 1.2;
+    return s.maxY > top && s.minY < bottom;
+  }
+
+  private isMark(points: number[], x: number): boolean {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < points.length; i += 3) {
+      minX = Math.min(minX, points[i]);
+      maxX = Math.max(maxX, points[i]);
+      minY = Math.min(minY, points[i + 1]);
+      maxY = Math.max(maxY, points[i + 1]);
+    }
+    return Math.max(maxX - minX, maxY - minY) < x * NEAT.markSize;
   }
 }

@@ -1,5 +1,5 @@
 import { PENS, resolveColor } from '../pens';
-import { canvasMeasure, fitSticky, fontFor, LINE_HEIGHT, STICKY_SIZE } from '../text';
+import { canvasMeasure, fitSticky, fontFor, LINE_HEIGHT, STICKY_SIZE, styleOf, type TextStyle } from '../text';
 import type {
   BoxElement,
   ImageElement,
@@ -136,8 +136,9 @@ function paintLines(
   fontSize: number,
   left: number,
   top: number,
+  style: TextStyle,
 ): void {
-  ctx.font = fontFor(fontSize);
+  ctx.font = fontFor(fontSize, style);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const lineHeight = fontSize * LINE_HEIGHT;
@@ -147,7 +148,7 @@ function paintLines(
 function paintText(ctx: CanvasRenderingContext2D, el: TextElement, env: PaintEnv): void {
   if (env.editingId === el.id) return;
   ctx.fillStyle = resolveColor(el.color, env.paperDark);
-  paintLines(ctx, el.text.split('\n'), el.fontSize, -el.w / 2, -el.h / 2);
+  paintLines(ctx, el.text.split('\n'), el.fontSize, -el.w / 2, -el.h / 2, styleOf(el));
 }
 
 function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: PaintEnv): void {
@@ -165,9 +166,10 @@ function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: Pain
   ctx.shadowOffsetY = 0;
 
   if (env.editingId === el.id || !el.text) return;
-  const fit = fitSticky(el.text, el.w, el.h, canvasMeasure);
+  const style = styleOf(el);
+  const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style);
   ctx.fillStyle = 'rgba(27, 27, 31, 0.9)';
-  paintLines(ctx, fit.lines, fit.fontSize, -el.w / 2 + fit.pad, -el.h / 2 + fit.pad);
+  paintLines(ctx, fit.lines, fit.fontSize, -el.w / 2 + fit.pad, -el.h / 2 + fit.pad, style);
 }
 
 function paintImage(ctx: CanvasRenderingContext2D, el: ImageElement, env: PaintEnv): void {
