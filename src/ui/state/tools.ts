@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { AUTO_INK, PENS } from '../../engine/pens';
+import type { TextFont } from '../../engine/text';
 import type { PenKind, ShapeKind, ToolConfig } from '../../engine/types';
 
 export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add';
@@ -16,9 +17,22 @@ export const ERASER_MIN = 6;
 export const ERASER_MAX = 40;
 
 export const TEXT_SIZES = [
-  { value: '16', label: 'Small' },
-  { value: '22', label: 'Medium' },
-  { value: '32', label: 'Large' },
+  { value: '16', label: 'S' },
+  { value: '22', label: 'M' },
+  { value: '32', label: 'L' },
+  { value: '48', label: 'XL' },
+];
+
+export const TEXT_FONT_OPTIONS: { value: TextFont; label: string }[] = [
+  { value: 'sans', label: 'Sans' },
+  { value: 'mono', label: 'Mono' },
+  { value: 'hand', label: 'Hand' },
+];
+
+export const TEXT_WEIGHTS = [
+  { value: '400', label: 'Regular' },
+  { value: '500', label: 'Medium' },
+  { value: '700', label: 'Bold' },
 ];
 
 const MAX_RECENT = 6;
@@ -53,7 +67,10 @@ interface ToolsState {
   addKind: AddKind;
   shapeSize: number;
   textSize: number;
+  textFont: TextFont;
+  textWeight: number;
   stickyColor: string;
+  stickyFont: TextFont;
 
   setActive(tool: ActiveTool): void;
   returnToPrevious(): void;
@@ -71,6 +88,9 @@ interface ToolsState {
   setAddKind(kind: AddKind): void;
   setShapeSize(size: number): void;
   setTextSize(size: number): void;
+  setTextFont(font: TextFont): void;
+  setTextWeight(weight: number): void;
+  setStickyFont(font: TextFont): void;
   setStickyColor(color: string): void;
 }
 
@@ -95,7 +115,10 @@ export const useTools = create<ToolsState>()(
       addKind: 'sticky',
       shapeSize: 2.5,
       textSize: 22,
+      textFont: 'sans',
+      textWeight: 400,
       stickyColor: '#ffe27a',
+      stickyFont: 'sans',
 
       setActive: (active) =>
         set((s) => ({ active, previous: s.active === 'add' ? s.previous : s.active })),
@@ -134,6 +157,9 @@ export const useTools = create<ToolsState>()(
       setAddKind: (addKind) => set({ addKind }),
       setShapeSize: (shapeSize) => set({ shapeSize }),
       setTextSize: (textSize) => set({ textSize }),
+      setTextFont: (textFont) => set({ textFont }),
+      setTextWeight: (textWeight) => set({ textWeight }),
+      setStickyFont: (stickyFont) => set({ stickyFont }),
       setStickyColor: (stickyColor) => set({ stickyColor }),
     }),
     {
@@ -160,8 +186,10 @@ export function toolConfig(s: ToolsState): ToolConfig {
         size: s.sizes.highlighter,
       };
     case 'add':
-      if (s.addKind === 'sticky') return { type: 'sticky', color: s.stickyColor };
-      if (s.addKind === 'text') return { type: 'text', color: s.penColor, fontSize: s.textSize };
+      if (s.addKind === 'sticky') return { type: 'sticky', color: s.stickyColor, font: s.stickyFont };
+      if (s.addKind === 'text') {
+        return { type: 'text', color: s.penColor, fontSize: s.textSize, font: s.textFont, weight: s.textWeight };
+      }
       return { type: 'shape', kind: s.addKind, color: s.penColor, size: s.shapeSize };
     case 'pen':
       if (s.laser) return { type: 'laser' };

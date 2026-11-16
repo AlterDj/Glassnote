@@ -11,6 +11,7 @@ import {
   type Folder,
   type NoteMeta,
 } from './db';
+import { loadHandwriting, saveHandwriting, type Handwriting } from './handwriting';
 
 /**
  * A backup is one JSON file: notes with their ink, the folders they sit in, and every
@@ -24,6 +25,8 @@ export interface BackupFile {
   folders: Folder[];
   notes: { meta: NoteMeta; elements: SceneElement[] }[];
   assets: Record<string, { type: string; data: string }>;
+  /** The person's own letters for Write as letters; whole-library backups only. */
+  handwriting?: Handwriting;
 }
 
 export const BACKUP_EXTENSION = 'glassnote.json';
@@ -64,6 +67,7 @@ export async function buildBackup(noteIds?: string[]): Promise<BackupFile> {
 
   const used = new Set(notes.map((n) => n.meta.folderId));
   const folders = (await listFolders()).filter((f) => !noteIds || used.has(f.id));
+  const handwriting = noteIds ? null : await loadHandwriting();
   return {
     app: 'glassnote',
     version: 1,
@@ -72,6 +76,7 @@ export async function buildBackup(noteIds?: string[]): Promise<BackupFile> {
     folders,
     notes,
     assets,
+    ...(handwriting ? { handwriting } : {}),
   };
 }
 
@@ -165,6 +170,8 @@ export async function importBackup(file: BackupFile): Promise<ImportResult> {
       result.kept++;
     }
   }
+  // Handwriting comes back only to a device that has none, so it never replaces newer.
+  if (file.handwriting && !(await loadHandwriting())) await saveHandwriting(file.handwriting);
   return result;
 }
 
