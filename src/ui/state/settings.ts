@@ -46,6 +46,7 @@ export function parseMyWords(text: string): string[] {
 export const LETTER_STYLES: { value: LetterStyle; label: string }[] = [
   { value: 'print', label: 'Print' },
   { value: 'script', label: 'Script' },
+  { value: 'mine', label: 'Mine' },
 ];
 
 export const BARREL_ACTIONS: { value: BarrelAction; label: string }[] = [
@@ -73,6 +74,8 @@ interface Settings {
   /** Names and words to keep exactly as spelled, as typed in Settings. */
   myWords: string;
   letterStyle: LetterStyle;
+  /** Letters lean and stretch like the word as it was written. */
+  matchStyle: boolean;
   /** Pen mode turns on by itself when an active pen is used. */
   stylusAuto: boolean;
   /** An active pen has been used on this device. */
@@ -92,6 +95,7 @@ export const useSettings = create<Settings>()(
       lettersLang: 'both',
       myWords: '',
       letterStyle: 'print',
+      matchStyle: true,
       stylusAuto: true,
       penSeen: false,
       barrelAction: 'eraser',

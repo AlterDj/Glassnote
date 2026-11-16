@@ -1,3 +1,5 @@
+import type { TextFont } from './text';
+
 export interface Bounds {
   minX: number;
   minY: number;
@@ -54,6 +56,10 @@ export interface TextElement extends ElementBase, Box {
   text: string;
   color: string;
   fontSize: number;
+  /** Absent on text written before fonts could be chosen: Sans. */
+  font?: TextFont;
+  /** Absent means the original 450. */
+  weight?: number;
 }
 
 /** Sticky note. The text wraps and shrinks to stay inside the note. */
@@ -62,6 +68,8 @@ export interface StickyElement extends ElementBase, Box {
   text: string;
   /** The note's paper colour. */
   color: string;
+  /** Absent on notes written before fonts could be chosen: Sans. */
+  font?: TextFont;
 }
 
 export interface ImageElement extends ElementBase, Box {
@@ -85,8 +93,8 @@ export type ToolConfig =
   | { type: 'eraser'; mode: 'stroke' | 'precise'; radius: number }
   | { type: 'lasso' }
   | { type: 'shape'; kind: ShapeKind; color: string; size: number }
-  | { type: 'text'; color: string; fontSize: number }
-  | { type: 'sticky'; color: string }
+  | { type: 'text'; color: string; fontSize: number; font: TextFont; weight: number }
+  | { type: 'sticky'; color: string; font: TextFont }
   /** Draws a glowing trail that fades away and is never part of the note. */
   | { type: 'laser' };
 

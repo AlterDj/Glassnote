@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { useContext, useSyncExternalStore, type ReactNode } from 'react';
 import type { Engine, SelectionInfo } from '../../engine/engine';
+import type { TextFont } from '../../engine/text';
 import { PAPER_COLORS, PAPER_PATTERNS, PENS, resolveColor } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { Segmented, SizeSlider, SPRING, StrokeSample, Swatches } from '../controls/controls';
@@ -11,7 +12,9 @@ import {
   ERASER_MAX,
   ERASER_MIN,
   SHAPE_KINDS,
+  TEXT_FONT_OPTIONS,
   TEXT_SIZES,
+  TEXT_WEIGHTS,
   useTools,
   WRITING_PENS,
   type AddKind,
@@ -316,16 +319,29 @@ function AddSheet({ onPickImage, onPickPdf }: { onPickImage(): void; onPickPdf()
             value={t.stickyColor}
             onPick={t.setStickyColor}
           />
+          <Segmented
+            label="Note font"
+            value={t.stickyFont}
+            options={TEXT_FONT_OPTIONS}
+            onChange={t.setStickyFont}
+          />
           <p className="sheet__note">Tap the page to stick a note there.</p>
         </>
       )}
       {t.addKind === 'text' && (
         <>
+          <Segmented label="Font" value={t.textFont} options={TEXT_FONT_OPTIONS} onChange={t.setTextFont} />
           <Segmented
             label="Text size"
             value={String(t.textSize)}
             options={TEXT_SIZES}
             onChange={(v) => t.setTextSize(Number(v))}
+          />
+          <Segmented
+            label="Weight"
+            value={String(t.textWeight)}
+            options={TEXT_WEIGHTS}
+            onChange={(v) => t.setTextWeight(Number(v))}
           />
           <p className="sheet__note">Tap the page to start typing there.</p>
         </>
@@ -361,6 +377,30 @@ function ColorSheet({ engine, selection }: { engine: Engine; selection: Selectio
           value=""
           onPick={(c) => engine.recolorSelection(c)}
         />
+        {selection.hasText && (
+          <Segmented
+            label="Font of the selection"
+            value={'' as TextFont}
+            options={TEXT_FONT_OPTIONS}
+            onChange={(font) => engine.setTextStyle({ font })}
+          />
+        )}
+        {selection.hasTextBoxes && (
+          <>
+            <Segmented
+              label="Text size of the selection"
+              value=""
+              options={TEXT_SIZES}
+              onChange={(v) => engine.setTextStyle({ fontSize: Number(v) })}
+            />
+            <Segmented
+              label="Weight of the selection"
+              value=""
+              options={TEXT_WEIGHTS}
+              onChange={(v) => engine.setTextStyle({ weight: Number(v) })}
+            />
+          </>
+        )}
       </Sheet>
     );
   }

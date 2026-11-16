@@ -37,6 +37,7 @@ import {
   DuplicateIcon,
   FolderIcon,
   ImportIcon,
+  LettersIcon,
   MoreIcon,
   PinIcon,
   PlusIcon,
@@ -55,6 +56,8 @@ import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
 import type { BarrelAction } from '../../engine/engine';
 import type { LetterStyle } from '../../engine/letters/typeset';
+import { HandwritingSetup } from '../handwriting/HandwritingSetup';
+import { useHandwriting } from '../state/handwriting';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
 
 /** How long a deleted note can be brought back. */
@@ -67,6 +70,7 @@ type Menu =
   | { kind: 'sort' }
   | { kind: 'more' }
   | { kind: 'settings' }
+  | { kind: 'handwriting' }
   | null;
 
 export function Library({
@@ -433,8 +437,11 @@ export function Library({
         )}
         {menu?.kind === 'settings' && (
           <Sheet key="settings" title="Settings" onClose={() => setMenu(null)}>
-            <SettingsPanel />
+            <SettingsPanel onHandwriting={() => setMenu({ kind: 'handwriting' })} />
           </Sheet>
+        )}
+        {menu?.kind === 'handwriting' && (
+          <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
         {menuNote && (
           <NoteMenu
@@ -535,8 +542,9 @@ function Toggle({
   );
 }
 
-function SettingsPanel() {
+function SettingsPanel({ onHandwriting }: { onHandwriting(): void }) {
   const s = useSettings();
+  const mineReady = useHandwriting((h) => h.ready);
   return (
     <>
       <div className="rows">
@@ -577,10 +585,29 @@ function SettingsPanel() {
           />
           <Segmented<LetterStyle>
             label="Letter style"
-            value={s.letterStyle}
-            options={LETTER_STYLES}
+            value={s.letterStyle === 'mine' && !mineReady ? 'print' : s.letterStyle}
+            options={LETTER_STYLES.filter((o) => o.value !== 'mine' || mineReady)}
             onChange={(letterStyle) => s.set({ letterStyle })}
           />
+          <div className="rows">
+            <Toggle
+              label="Match my writing"
+              note="Letters lean and stretch like each word as you wrote it"
+              value={s.matchStyle}
+              onChange={(matchStyle) => s.set({ matchStyle })}
+            />
+            <Row
+              icon={<LettersIcon />}
+              label={mineReady ? 'Edit my handwriting' : 'Set up my handwriting'}
+              onPress={onHandwriting}
+            />
+          </div>
+          {!mineReady && (
+            <p className="sheet__note">
+              Write each letter once, and Mine draws words with your own letters. It is
+              offered once the lowercase letters are done.
+            </p>
+          )}
           <p className="sheet__label">My words</p>
           <textarea
             className="field my-words"
