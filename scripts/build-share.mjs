@@ -46,7 +46,7 @@ if (/<!--/.test(js) || /<\/style/i.test(css)) {
 }
 
 const html = `<title>Glassnote</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f1f1ed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121315" media="(prefers-color-scheme: dark)">
 <style>

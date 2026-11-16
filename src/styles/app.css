@@ -825,3 +825,51 @@ input:focus-visible,
     font-size: 13px;
   }
 }
+
+/* ── Sideways phones: the tool column runs the full height ──────────────── */
+
+@media (orientation: landscape) and (max-height: 520px) {
+  /* The title and zoom sit beside the tool column, not under it. */
+  :root:not([data-hand='left']) .dock--top-left {
+    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
+  }
+
+  /* Sheets get wider and lay their parts side by side, so they fit without scrolling. */
+  .sheet--tools {
+    width: min(600px, calc(100% - 2 * var(--gap) - var(--bar) - 10px - var(--safe-left) - var(--safe-right)));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 14px;
+  }
+
+  /* The pens fill the left; favourites, notes and switches stack on the right. */
+  .sheet--tools > .pen-grid {
+    grid-row: span 3;
+  }
+
+  /* Sliders and swatches take the full width; other choices pair up side by side. */
+  .sheet--tools > .slider,
+  .sheet--tools > .swatch-row,
+  .sheet--tools > .swatches {
+    grid-column: 1 / -1;
+  }
+
+  .sheet--tools > .shape-row {
+    align-self: stretch;
+    align-content: center;
+  }
+}
+
+/* ── Narrow phones: a little more room for the note's title ──────────────── */
+
+@media (max-width: 400px) and (orientation: portrait) {
+  .dock--top-right .icon-button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .dock.title-pill {
+    max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right) - 214px);
+  }
+}

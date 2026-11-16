@@ -39,8 +39,10 @@ import { recognizeShape } from './shapes/recognize';
 import {
   canvasMeasure,
   fitSticky,
-  FONT_FAMILY,
-  FONT_WEIGHT,
+  drawnSize,
+  styleOf,
+  TEXT_FONTS,
+  type TextFont,
   LINE_HEIGHT,
   measureTextBox,
   STICKY_SIZE,
@@ -74,6 +76,10 @@ export interface SelectionInfo {
   locked: boolean;
   /** Only sticky notes are selected, so recolouring means the note's paper colour. */
   allSticky: boolean;
+  /** Text boxes or notes are selected, so the font can be changed. */
+  hasText: boolean;
+  /** Text boxes (not only notes) are selected, so size and weight can be changed too. */
+  hasTextBoxes: boolean;
 }
 
 export interface EngineState {
@@ -129,6 +135,8 @@ export interface LettersConfig {
   style: LetterStyle;
   /** Names and other words to keep exactly as spelled here. */
   myWords: string[];
+  /** Lean and stretch the letters to look like each word as it was written. */
+  matchStyle: boolean;
 }
 
 /** A line of words already turned into letters, for context and for lining up the next. */
@@ -242,6 +250,7 @@ export class Engine {
     prefer: 'en',
     style: 'print',
     myWords: [],
+    matchStyle: true,
   };
   private letterLine: LetterLine = newLetterLine();
   /** Readings come back in any order; words are placed in the order they were written. */
@@ -256,6 +265,8 @@ export class Engine {
     eraser: { mode: 'stroke', radius: 14 },
   };
   private heldTool: ToolConfig | null = null;
+  /** The view before it moved out of the keyboard's way, and where it moved to. */
+  private keyboardPan: { before: Camera; after: Camera } | null = null;
   private penButtons = 0;
   private hover: { x: number; y: number; r: number; color: string } | null = null;
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
@@ -365,18 +376,29 @@ export class Engine {
     window.addEventListener('keyup', this.onKeyUp);
 
     // Text measured before the typeface arrives is the wrong width; redraw once it is in.
-    void document.fonts?.ready.then(() => {
-      this.sceneDirty = true;
-      this.requestFrame();
-    });
+    // The typed fonts are asked for straight away, so they are ready before anyone types.
+    const fonts = document.fonts;
+    if (fonts) {
+      fonts.addEventListener('loadingdone', this.onFontsLoaded);
+      void Promise.all(
+        Object.values(TEXT_FONTS).map((f) => fonts.load(`400 16px ${f.family}`).catch(() => [])),
+      ).then(this.onFontsLoaded);
+    }
 
     this.resizeObserver = new ResizeObserver(() => this.measure());
     this.resizeObserver.observe(host);
     this.measure();
   }
 
+  private onFontsLoaded = (): void => {
+    this.sceneDirty = true;
+    if (this.editing) this.layoutEditor();
+    this.requestFrame();
+  };
+
   destroy(): void {
     this.commitEditing();
+    document.fonts?.removeEventListener('loadingdone', this.onFontsLoaded);
     clearTimeout(this.holdTimer);
     clearTimeout(this.pressTimer);
     cancelAnimationFrame(this.raf);
@@ -673,6 +695,29 @@ export class Engine {
     });
   }
 
+  /**
+   * Change the font, weight or size of selected text and notes, as one undo step. Text
+   * boxes are re-measured so they still fit their text, with the top-left corner kept.
+   */
+  setTextStyle(patch: { font?: TextFont; weight?: number; fontSize?: number }): void {
+    this.updateSelected((el) => {
+      if (el.type === 'sticky') return patch.font ? { ...el, font: patch.font } : el;
+      if (el.type !== 'text') return el;
+      const next: TextElement = { ...el, ...patch };
+      const box = measureTextBox(next.text, next.fontSize, canvasMeasure, styleOf(next));
+      const [left, top] = boxCorners(el)[0];
+      const cos = Math.cos(el.rotation);
+      const sin = Math.sin(el.rotation);
+      return {
+        ...next,
+        w: box.w,
+        h: box.h,
+        cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
+        cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
+      };
+    });
+  }
+
   private updateSelected(change: (el: SceneElement) => SceneElement): void {
     const patches: Patch[] = [];
     for (const el of this.selected()) {
@@ -870,6 +915,8 @@ export class Engine {
             count: els.length,
             locked: els.some((el) => el.locked),
             allSticky: els.every((el) => el.type === 'sticky'),
+            hasText: els.some((el) => el.type === 'text' || el.type === 'sticky'),
+            hasTextBoxes: els.some((el) => el.type === 'text'),
           }
         : null;
     const s = this.state;
@@ -1294,7 +1341,7 @@ export class Engine {
     const k = this.neat === 'off' ? 0 : NEAT.levels[this.neat].k;
     const placed = line === this.letterLine ? line.words : [];
     const median = (v: number[]) => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)];
-    let xHeight = m.core * 2;
+    let xHeight = m.xHeight;
     let baseline = m.baseline;
     let x = m.minX;
     if (placed.length) {
@@ -1322,6 +1369,10 @@ export class Engine {
       pen: first.pen,
       color: first.color,
       size: first.size,
+      // As wide as it was written (at the size it is now drawn), leaning the same way.
+      match: this.letters.matchStyle
+        ? { slant: m.slant, width: (m.maxX - m.minX) * (xHeight / m.xHeight) }
+        : undefined,
     });
     if (letters.length === 0) return;
     const patches: Patch[] = [];
@@ -1664,9 +1715,10 @@ export class Engine {
         rotation: 0,
         text: '',
         color: tool.color,
+        font: tool.font,
       };
     } else {
-      const box = measureTextBox('', tool.fontSize, canvasMeasure);
+      const box = measureTextBox('', tool.fontSize, canvasMeasure, { font: tool.font, weight: tool.weight });
       el = {
         id: newId(),
         type: 'text',
@@ -1678,6 +1730,8 @@ export class Engine {
         text: '',
         color: tool.color,
         fontSize: tool.fontSize,
+        font: tool.font,
+        weight: tool.weight,
       };
     }
     this.scene.add(el);
@@ -1703,9 +1757,8 @@ export class Engine {
       overflow: 'hidden',
       boxSizing: 'border-box',
       transformOrigin: '0 0',
-      fontFamily: FONT_FAMILY,
-      fontWeight: String(FONT_WEIGHT),
-      lineHeight: String(LINE_HEIGHT),
+      fontFamily: TEXT_FONTS[styleOf(el).font].family,
+      fontWeight: String(styleOf(el).weight),
       userSelect: 'text',
       webkitUserSelect: 'text',
       touchAction: 'manipulation',
@@ -1715,6 +1768,8 @@ export class Engine {
     ta.addEventListener('input', this.onEditorInput);
     ta.addEventListener('blur', this.onEditorBlur);
     this.host.appendChild(ta);
+    window.visualViewport?.addEventListener('resize', this.keepEditorVisible);
+    window.addEventListener('resize', this.keepEditorVisible);
 
     this.editing = { id: el.id, isNew, original: isNew ? null : el, textarea: ta };
     this.layoutEditor();
@@ -1734,7 +1789,7 @@ export class Engine {
     let next: TextElement | StickyElement;
     if (el.type === 'text') {
       // The box grows down and to the right; its top-left corner stays put.
-      const box = measureTextBox(text, el.fontSize, canvasMeasure);
+      const box = measureTextBox(text, el.fontSize, canvasMeasure, styleOf(el));
       const [left, top] = boxCorners(el)[0];
       const cos = Math.cos(el.rotation);
       const sin = Math.sin(el.rotation);
@@ -1751,6 +1806,7 @@ export class Engine {
     }
     this.scene.replace(el, next);
     this.layoutEditor();
+    this.keepEditorVisible();
     this.sceneDirty = true;
     this.requestFrame();
   };
@@ -1769,11 +1825,15 @@ export class Engine {
     const dark = isDarkColor(this.paper.color);
 
     if (el.type === 'sticky') {
-      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure);
+      const style = styleOf(el);
+      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style);
       s.width = `${el.w}px`;
       s.height = `${el.h}px`;
       s.padding = `${fit.pad}px`;
-      s.fontSize = `${fit.fontSize}px`;
+      s.fontSize = `${drawnSize(fit.fontSize, style)}px`;
+      s.lineHeight = `${fit.fontSize * LINE_HEIGHT}px`;
+      s.fontFamily = TEXT_FONTS[style.font].family;
+      s.fontWeight = String(style.weight);
       s.color = 'rgba(27, 27, 31, 0.9)';
       s.caretColor = '#1b1b1f';
     } else {
@@ -1781,7 +1841,11 @@ export class Engine {
       s.width = `${el.w + el.fontSize}px`;
       s.height = `${el.h}px`;
       s.padding = '0';
-      s.fontSize = `${el.fontSize}px`;
+      const style = styleOf(el);
+      s.fontSize = `${drawnSize(el.fontSize, style)}px`;
+      s.lineHeight = `${el.fontSize * LINE_HEIGHT}px`;
+      s.fontFamily = TEXT_FONTS[style.font].family;
+      s.fontWeight = String(style.weight);
       s.color = resolveColor(el.color, dark);
       s.caretColor = s.color;
     }
@@ -1792,10 +1856,41 @@ export class Engine {
   }
 
   /** Finish typing: keep the result as one undoable step, or drop an empty text box. */
+  /**
+   * The on-screen keyboard covers the bottom of the screen: move the page up just enough
+   * that the box being typed in sits above it.
+   */
+  private keepEditorVisible = (): void => {
+    const ed = this.editing;
+    const el = ed && this.scene.byId(ed.id);
+    if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
+    const vv = window.visualViewport;
+    const hostTop = this.host.getBoundingClientRect().top;
+    // The bottom of what can be seen, in the canvas's own pixels.
+    const visible = (vv ? vv.offsetTop + vv.height : window.innerHeight) - hostTop;
+    let bottom = -Infinity;
+    for (const [, y] of boxCorners(el)) bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
+    const margin = 24;
+    const over = bottom + margin - visible;
+    if (over <= 0) return;
+    const before = this.keyboardPan?.before ?? this.camera;
+    const after = { ...this.camera, y: this.camera.y + over / this.camera.zoom };
+    this.setCamera(after);
+    this.keyboardPan = { before, after };
+  };
+
   private commitEditing(): void {
     const ed = this.editing;
     if (!ed) return;
     this.editing = null;
+    window.visualViewport?.removeEventListener('resize', this.keepEditorVisible);
+    window.removeEventListener('resize', this.keepEditorVisible);
+    // The page moved only for the keyboard: put it back, unless the person moved it since.
+    const pan = this.keyboardPan;
+    this.keyboardPan = null;
+    if (pan && this.camera.x === pan.after.x && this.camera.y === pan.after.y && this.camera.zoom === pan.after.zoom) {
+      this.animateTo(pan.before, 260);
+    }
     ed.textarea.removeEventListener('blur', this.onEditorBlur);
     ed.textarea.removeEventListener('input', this.onEditorInput);
     ed.textarea.remove();

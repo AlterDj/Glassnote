@@ -28,6 +28,7 @@ import {
 import { addImage, firstImage } from '../images';
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
+import { useHandwriting } from '../state/handwriting';
 import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
 import { setStatusBar } from '../statusBar';
@@ -248,16 +249,20 @@ function Chrome({
   const lettersLang = useSettings((s) => s.lettersLang);
   const letterStyle = useSettings((s) => s.letterStyle);
   const myWordsText = useSettings((s) => s.myWords);
+  const matchStyle = useSettings((s) => s.matchStyle);
+  const mineReady = useHandwriting((s) => s.ready);
   useEffect(
     () =>
       engine.setLetters({
         on: letters,
         langs: lettersLang === 'both' ? ['en', 'de'] : [lettersLang],
         prefer: lettersLang === 'both' ? browserLang() : lettersLang,
-        style: letterStyle,
+        // Mine needs the lowercase letters written; until then, print stands in.
+        style: letterStyle === 'mine' && !mineReady ? 'print' : letterStyle,
         myWords: parseMyWords(myWordsText),
+        matchStyle,
       }),
-    [engine, letters, lettersLang, letterStyle, myWordsText],
+    [engine, letters, lettersLang, letterStyle, myWordsText, matchStyle, mineReady],
   );
   const stylusAuto = useSettings((s) => s.stylusAuto);
   const penSeen = useSettings((s) => s.penSeen);

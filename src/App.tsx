@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useHandwriting } from './ui/state/handwriting';
 import { useSettings } from './ui/state/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from './store/db';
 import { Editor } from './ui/Editor/Editor';
@@ -101,6 +102,8 @@ export function App() {
   }, [show]);
 
   const { leftHanded } = useSettings();
+  // The person's own letters, for Write as letters, are loaded once at the start.
+  useEffect(() => void useHandwriting.getState().load().catch(() => undefined), []);
   useEffect(() => {
     document.documentElement.dataset.hand = leftHanded ? 'left' : 'right';
   }, [leftHanded]);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { typesetWord } from '../letters/typeset';
 import {
   applyTransform,
   findCorners,
@@ -144,11 +145,14 @@ describe('polishing a line', () => {
 
   it('never changes a word by more than the limits', () => {
     const l = lineOf(word(0, 100, 20), word(60, 300, 80, 4, 0.6));
-    const t = polishLine(l, { level: 'strong', ruled: false });
-    expect(t.s).toBeGreaterThanOrEqual(NEAT.scale[0]);
-    expect(t.s).toBeLessThanOrEqual(NEAT.scale[1]);
-    expect(Math.abs(Math.atan(t.shear))).toBeLessThanOrEqual((NEAT.maxSlantDeg * Math.PI) / 180 + 1e-3);
-    expect(Math.abs(t.ty)).toBeLessThanOrEqual(NEAT.maxShift * l[0].core + 1e-3);
+    for (const level of ['gentle', 'strong'] as const) {
+      const t = polishLine(l, { level, ruled: false });
+      const lim = NEAT.levels[level];
+      expect(t.s).toBeGreaterThanOrEqual(lim.scale[0]);
+      expect(t.s).toBeLessThanOrEqual(lim.scale[1]);
+      expect(Math.abs(Math.atan(t.shear))).toBeLessThanOrEqual((NEAT.maxSlantDeg * Math.PI) / 180 + 1e-3);
+      expect(Math.abs(t.ty)).toBeLessThanOrEqual(lim.maxMove * l[0].xHeight + 1e-3);
+    }
   });
 
   it('straightens a word that leans more than the rest', () => {
@@ -208,3 +212,91 @@ describe('finding words as they are written', () => {
     expect(f.pending).toBe(false);
   });
 });
+
+describe('with real letter shapes', () => {
+  // Real letters, with capitals, ascenders, descenders and dots, from the handwriting fonts.
+  const ink = (text: string, x: number, baseline: number, xHeight: number, style: 'print' | 'script' = 'print') =>
+    typesetWord(text, { x, baseline, xHeight, style, pen: 'fountain', color: 'ink', size: 2 }).map((s) => s.points);
+
+  it('measures the x-height and baseline despite capitals, ascenders and descenders', () => {
+    for (const style of ['print', 'script'] as const) {
+      for (const text of ['Ich', 'heiße', 'Dhruv', 'typography', 'Hallo']) {
+        const m = wordMetrics(ink(text, 0, 200, 16, style));
+        expect(Math.abs(m.baseline - 200), `${style} ${text} baseline`).toBeLessThan(3);
+        expect(m.xHeight / 16, `${style} ${text} x-height`).toBeGreaterThan(0.75);
+        expect(m.xHeight / 16, `${style} ${text} x-height`).toBeLessThan(1.3);
+      }
+    }
+  });
+
+  const feed = (f: WordFinder, words: number[][][]) => {
+    const found: string[][] = [];
+    let id = 0;
+    let t = 0;
+    for (const strokes of words) {
+      for (const points of strokes) {
+        const done = f.add({ id: String(id++), points, t: (t += 120) });
+        if (done) found.push(done.ids);
+      }
+    }
+    const last = f.finishPending();
+    if (last) found.push(last.ids);
+    return found;
+  };
+
+  it('finds the words of a line with capitals and ascenders, even with tight gaps', () => {
+    for (const gap of [1, 0.7]) {
+      const x = 16;
+      const words: number[][][] = [];
+      let left = 20;
+      for (const text of ['Ich', 'heiße', 'Dhruv']) {
+        const strokes = ink(text, left, 200, x);
+        words.push(strokes);
+        left = Math.max(...strokes.flatMap((p) => p.filter((_, i) => i % 3 === 0))) + gap * x;
+      }
+      const found = feed(new WordFinder(), words);
+      expect(found.map((w) => w.length), `gap ${gap}`).toEqual(words.map((w) => w.length));
+    }
+  });
+
+  it('keeps umlaut dots added after a pause with their word', () => {
+    const f = new WordFinder();
+    const strokes = ink('über', 20, 200, 16);
+    // The print ü draws its two dots as their own short strokes: send them last, late.
+    const dots = strokes.filter((p) => Math.max(...p.filter((_, i) => i % 3 === 1)) < 200 - 16 * 1.1);
+    const body = strokes.filter((p) => !dots.includes(p));
+    expect(dots.length).toBe(2);
+    let id = 0;
+    for (const points of body) f.add({ id: String(id++), points, t: 100 * id });
+    expect(f.finishPending()?.ids.length).toBe(body.length);
+    for (const points of dots) expect(f.add({ id: String(id++), points, t: 3000 + id })).toBeNull();
+    expect(f.pending).toBe(false);
+  });
+
+  it('evens out a wobbly line in small steps', () => {
+    for (const level of ['gentle', 'strong'] as const) {
+      const cap = NEAT.levels[level].maxMove;
+      const offsets = [0, 6, -5, 4, -6, 5, -3];
+      const sizes = [16, 19, 13, 18, 14, 17, 15];
+      const line: WordMetrics[] = [];
+      let left = 20;
+      offsets.forEach((dy, i) => {
+        const m = wordMetrics(ink('word', left, 200 + dy, sizes[i]));
+        const t = polishLine([...line, m], { level, ruled: false });
+        expect(Math.abs(t.ty), `${level} move ${i}`).toBeLessThanOrEqual(cap * (line.length ? median(line.map((w) => w.xHeight)) : m.xHeight) + 1e-3);
+        line.push(transformMetrics(m, t));
+        left = line[line.length - 1].maxX + 12;
+      });
+      const bases = line.map((w) => w.baseline);
+      const heights = line.map((w) => w.xHeight);
+      const rawSpread = Math.max(...offsets) - Math.min(...offsets);
+      expect(Math.max(...bases) - Math.min(...bases), `${level} level`).toBeLessThan(rawSpread * (level === 'strong' ? 0.5 : 0.75));
+      expect(Math.max(...heights) / Math.min(...heights), `${level} size`).toBeLessThan(19 / 13);
+    }
+  });
+});
+
+function median(v: number[]): number {
+  const s = v.slice().sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+}

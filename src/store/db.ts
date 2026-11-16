@@ -40,12 +40,14 @@ interface Schema extends DBSchema {
   folders: { key: string; value: Folder };
   /** A small picture of each note for the library, keyed by note id. */
   thumbs: { key: string; value: { id: string; blob: Blob } };
+  /** Small things kept for the person rather than for a note, such as their handwriting. */
+  prefs: { key: string; value: { key: string; value: unknown } };
 }
 
 let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
 
 function db(): Promise<IDBPDatabase<Schema>> {
-  dbPromise ??= openDB<Schema>('glassnote', 2, {
+  dbPromise ??= openDB<Schema>('glassnote', 4, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('notes', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt');
@@ -56,9 +58,25 @@ function db(): Promise<IDBPDatabase<Schema>> {
         d.createObjectStore('folders', { keyPath: 'id' });
         d.createObjectStore('thumbs', { keyPath: 'id' });
       }
+      // Checked by name: an early test build reached version 3 without this store.
+      if (!d.objectStoreNames.contains('prefs')) d.createObjectStore('prefs', { keyPath: 'key' });
+    },
+    // A newer version of the app opened elsewhere needs this connection out of its way.
+    blocking() {
+      void dbPromise?.then((open) => open.close());
+      dbPromise = null;
     },
   });
   return dbPromise;
+}
+
+export async function getPref<T>(key: string): Promise<T | null> {
+  const row = await (await db()).get('prefs', key);
+  return row ? (row.value as T) : null;
+}
+
+export async function setPref(key: string, value: unknown): Promise<void> {
+  await (await db()).put('prefs', { key, value });
 }
 
 /** Notes written before folders and pins existed lack those fields. */

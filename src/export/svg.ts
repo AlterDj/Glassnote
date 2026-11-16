@@ -1,6 +1,15 @@
 import { strokePathData } from '../engine/ink/outline';
 import { PENS, resolveColor } from '../engine/pens';
-import { fitSticky, FONT_FAMILY, FONT_WEIGHT, LINE_HEIGHT, STICKY_SIZE, type Measure } from '../engine/text';
+import {
+  drawnSize,
+  fitSticky,
+  LINE_HEIGHT,
+  STICKY_SIZE,
+  styleOf,
+  TEXT_FONTS,
+  type Measure,
+  type TextStyle,
+} from '../engine/text';
 import {
   isDarkColor,
   type Bounds,
@@ -50,13 +59,21 @@ function shapeData(el: ShapeElement): string {
   }
 }
 
-function textLines(lines: string[], fontSize: number, left: number, top: number, fill: string): string {
+function textLines(
+  lines: string[],
+  fontSize: number,
+  left: number,
+  top: number,
+  fill: string,
+  style: TextStyle,
+): string {
   const lh = fontSize * LINE_HEIGHT;
   const spans = lines
     .map((line, i) => `<tspan x="${n(left)}" y="${n(top + lh * (i + 0.5))}">${esc(line)}</tspan>`)
     .join('');
   return (
-    `<text font-family="${esc(FONT_FAMILY)}" font-weight="${FONT_WEIGHT}" font-size="${n(fontSize)}" ` +
+    `<text font-family="${esc(TEXT_FONTS[style.font].family)}" font-weight="${style.weight}" ` +
+    `font-size="${n(drawnSize(fontSize, style))}" ` +
     `fill="${fill}" dominant-baseline="central" xml:space="preserve">${spans}</text>`
   );
 }
@@ -73,13 +90,14 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
         `stroke-width="${n(el.size)}" stroke-linejoin="round" stroke-linecap="round"/></g>`
       );
     case 'text':
-      return `${open}${textLines(el.text.split('\n'), el.fontSize, x, y, resolveColor(el.color, paperDark))}</g>`;
+      return `${open}${textLines(el.text.split('\n'), el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el))}</g>`;
     case 'sticky': {
       const k = el.w / STICKY_SIZE;
       let inner = `<rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" rx="${n(3 * k)}" fill="${el.color}" filter="url(#note-shadow)"/>`;
       if (el.text) {
-        const fit = fitSticky(el.text, el.w, el.h, src.measure);
-        inner += textLines(fit.lines, fit.fontSize, x + fit.pad, y + fit.pad, 'rgba(27,27,31,0.9)');
+        const style = styleOf(el);
+        const fit = fitSticky(el.text, el.w, el.h, src.measure, style);
+        inner += textLines(fit.lines, fit.fontSize, x + fit.pad, y + fit.pad, 'rgba(27,27,31,0.9)', style);
       }
       return `${open}${inner}</g>`;
     }
