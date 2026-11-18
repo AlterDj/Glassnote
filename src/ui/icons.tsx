@@ -344,6 +344,95 @@ export const LettersIcon = () => (
   </Icon>
 );
 
+/** A small grid: a table. */
+export const TableIcon = () => (
+  <Icon>
+    <rect x="3.5" y="5" width="17" height="14" rx="2" />
+    <path d="M3.5 10h17M3.5 14.5h17M9.5 5v14" />
+  </Icon>
+);
+
+/** A clipboard: paste. */
+export const PasteIcon = () => (
+  <Icon>
+    <path d="M9 4.5h6v2.5H9z" />
+    <path d="M9 5.5H6.5v14h11v-14H15" />
+    <path d="M9.5 12h5M9.5 15.5h3.5" />
+  </Icon>
+);
+
+/** Two stacked pages: copy. */
+export const CopyIcon = () => (
+  <Icon>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+    <path d="M15.5 5.5v-1a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h1" />
+  </Icon>
+);
+
+/** A row of a table with a plus above or below it. */
+export const RowAddIcon = ({ below = false }: { below?: boolean }) => (
+  <Icon>
+    <rect x="4" y={below ? 5 : 12} width="16" height="7" rx="1.5" />
+    <path d={below ? 'M12 15.5v5M9.5 18h5' : 'M12 3.5v5M9.5 6h5'} />
+  </Icon>
+);
+
+/** A column of a table with a plus to its left or right. */
+export const ColAddIcon = ({ right = false }: { right?: boolean }) => (
+  <Icon>
+    <rect x={right ? 5 : 12} y="4" width="7" height="16" rx="1.5" />
+    <path d={right ? 'M15.5 12h5M18 9.5v5' : 'M3.5 12h5M6 9.5v5'} />
+  </Icon>
+);
+
+/** A row or column with a cross: delete it. */
+export const RowDeleteIcon = ({ col = false }: { col?: boolean }) => (
+  <Icon>
+    {col ? <rect x="8.5" y="4" width="7" height="16" rx="1.5" /> : <rect x="4" y="8.5" width="16" height="7" rx="1.5" />}
+    <path d="m10 10 4 4M14 10l-4 4" />
+  </Icon>
+);
+
+/** A table whose top row is filled in: the header row. */
+export const HeaderRowIcon = () => (
+  <Icon>
+    <rect x="3.5" y="5" width="17" height="14" rx="2" />
+    <path d="M3.5 10h17" />
+    <path d="M5 7.5h14" strokeWidth="3" />
+  </Icon>
+);
+
+/** An arrow to the next cell. */
+export const NextCellIcon = ({ down = false }: { down?: boolean }) => (
+  <Icon>
+    <path d={down ? 'M12 5v13M7 13l5 5 5-5' : 'M5 12h13M13 7l5 5-5 5'} />
+  </Icon>
+);
+
+/** An open hand with arrows: fingers move the page. */
+export const HandMoveIcon = () => (
+  <Icon>
+    <path d="M8.5 12.5V6.8a1.3 1.3 0 0 1 2.6 0v4.7M11.1 11V5.6a1.3 1.3 0 0 1 2.6 0V11M13.7 11.2V6.6a1.3 1.3 0 0 1 2.6 0v6.6c0 3.4-2.2 6.3-5.6 6.3-2.3 0-3.7-1-5-3l-1.7-2.8a1.3 1.3 0 0 1 2.2-1.4l1.3 1.6" />
+    <path d="M19.5 4.5v3M18 6h3" />
+  </Icon>
+);
+
+/** A pointing finger drawing a line: fingers draw too. */
+export const HandDrawIcon = () => (
+  <Icon>
+    <path d="M9.5 13V5.8a1.4 1.4 0 0 1 2.8 0V12M12.3 11.6V9.4a1.3 1.3 0 0 1 2.6 0v2.2M14.9 11.8v-1a1.3 1.3 0 0 1 2.6 0v2.8c0 3.2-2.1 5.9-5.3 5.9-2.2 0-3.5-.9-4.8-2.8l-1.6-2.7a1.3 1.3 0 0 1 2.2-1.4l1.2 1.4" />
+    <path d="M3 5.5c1.2-1 2.2-1 3 0" />
+  </Icon>
+);
+
+/** An open book: the tutorial. */
+export const TutorialIcon = () => (
+  <Icon>
+    <path d="M12 6.5c-1.8-1.3-4.3-1.8-7.5-1.5v12.5c3.2-.3 5.7.2 7.5 1.5 1.8-1.3 4.3-1.8 7.5-1.5V5c-3.2-.3-5.7.2-7.5 1.5Z" />
+    <path d="M12 6.5V19" />
+  </Icon>
+);
+
 export const LaserIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />

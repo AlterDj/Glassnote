@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { useEffectsMode } from './ui/effects';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHandwriting } from './ui/state/handwriting';
 import { useSettings } from './ui/state/settings';
@@ -141,7 +142,11 @@ export function App() {
   );
 
   // The page background already matches the paper, so there is nothing to show while loading.
+  // Light effects: no blur, and animations that only fade, for slower devices.
+  const effects = useEffectsMode();
+
   return (
+    <MotionConfig reducedMotion={effects === 'light' ? 'always' : 'user'}>
     <AnimatePresence initial={false}>
       {view.kind === 'library' && (
         <motion.div
@@ -182,5 +187,6 @@ export function App() {
         </motion.div>
       )}
     </AnimatePresence>
+    </MotionConfig>
   );
 }

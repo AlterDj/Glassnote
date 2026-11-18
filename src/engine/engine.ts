@@ -14,7 +14,31 @@ import {
   type GestureDelta,
   type PointerDown,
   type PointerSample,
+  type SwipeDirection,
 } from './input/arbiter';
+import { isScribble, scribbleTargets } from './ink/scribble';
+import { looksLikePen, noteInput, penOnlyFor, type FingerMode } from './input/pen';
+import {
+  deleteCol,
+  deleteRow,
+  insertCol,
+  insertRow,
+  resizeCol,
+  setCellText,
+  toggleHeader,
+  type TableChange,
+} from './table/edit';
+import {
+  borderAt,
+  CELL_PAD,
+  cellAt,
+  cellRect,
+  cellStyle,
+  layoutTable,
+  toLocal,
+  toWorld,
+  type TableLayout,
+} from './table/layout';
 import {
   applyTransform,
   isIdentity,
@@ -40,6 +64,7 @@ import {
   canvasMeasure,
   fitSticky,
   drawnSize,
+  forgetMeasurements,
   styleOf,
   TEXT_FONTS,
   type TextFont,
@@ -66,6 +91,8 @@ import {
   type ShapeElement,
   type StickyElement,
   type StrokeElement,
+  type TableCell,
+  type TableElement,
   type TextElement,
   type ToolConfig,
 } from './types';
@@ -80,6 +107,17 @@ export interface SelectionInfo {
   hasText: boolean;
   /** Text boxes (not only notes) are selected, so size and weight can be changed too. */
   hasTextBoxes: boolean;
+  /** One table is selected: its size, header, and the cell last tapped. */
+  table: { rows: number; cols: number; header: boolean; row: number; col: number } | null;
+}
+
+/** What the table buttons do, to the cell last tapped. */
+export type TableAction = 'row-above' | 'row-below' | 'col-left' | 'col-right' | 'delete-row' | 'delete-col' | 'header';
+
+/** A table to put on the page: its cells and whether the first row is a header. */
+export interface TableData {
+  rows: TableCell[][];
+  header: boolean;
 }
 
 export interface EngineState {
@@ -110,7 +148,21 @@ export type PersistKind = 'doc' | 'camera' | 'meta';
  * just got selected, or go back to the previous tool because a note or text box has
  * been placed.
  */
-export type EngineRequest = 'use-lasso' | 'placed' | 'letters-offline' | 'pen-detected';
+export type EngineRequest = 'use-lasso' | 'placed' | 'letters-offline' | 'pen-detected' | 'focus';
+
+/** Gestures that can be switched off, for devices whose own gestures get in the way. */
+export interface GestureConfig {
+  threeFinger: boolean;
+  scribble: boolean;
+}
+
+/** How a text box from the three-finger swipe up looks. */
+export interface TextDefaults {
+  fontSize: number;
+  font: TextFont;
+  weight: number;
+  color: string;
+}
 
 /** What an active pen's side button does. */
 export type BarrelAction = 'eraser' | 'lasso' | 'undo';
@@ -123,6 +175,8 @@ export interface StylusConfig {
   barrel: BarrelAction;
   /** The eraser the button and the eraser end use. */
   eraser: { mode: 'stroke' | 'precise'; radius: number };
+  /** What fingers do: decided by pen detection, or chosen with the hand button. */
+  fingers: FingerMode;
 }
 
 /** Write as letters: each finished word is read and redrawn in a handwriting font. */
@@ -148,6 +202,11 @@ interface LetterLine {
 }
 
 const newLetterLine = (): LetterLine => ({ texts: [], lang: null, words: [] });
+
+/** While the view moves, the scene is repainted once it rests this long (ms)… */
+const VIEW_SETTLE_MS = 90;
+/** …and at least this often during a long, unbroken move (ms). */
+const VIEW_REPAINT_MS = 250;
 
 /** Momentum after a pan: velocity decays with this time constant (ms). */
 const INERTIA_TAU = 325;
@@ -202,8 +261,12 @@ interface Transforming {
 interface Editing {
   id: string;
   isNew: boolean;
-  original: TextElement | StickyElement | null;
+  original: TextElement | StickyElement | TableElement | null;
   textarea: HTMLTextAreaElement;
+  /** In a table: the cell being typed into. */
+  cell?: [number, number];
+  /** Handwriting in that table as it was, since typing can move it with its rows. */
+  inkBefore?: StrokeElement[];
 }
 
 /**
@@ -263,10 +326,36 @@ export class Engine {
     penSeen: false,
     barrel: 'eraser',
     eraser: { mode: 'stroke', radius: 14 },
+    fingers: 'auto',
   };
   private heldTool: ToolConfig | null = null;
+  /** Pointers that are pens, whatever the browser called them. */
+  private penIds = new Set<number>();
   /** The view before it moved out of the keyboard's way, and where it moved to. */
   private keyboardPan: { before: Camera; after: Camera } | null = null;
+
+  private gestures: GestureConfig = { threeFinger: true, scribble: true };
+  private textDefaults: TextDefaults = { fontSize: 22, font: 'sans', weight: 400, color: AUTO_INK };
+  /** A two-finger tap waits briefly in case a second one makes it a double-tap. */
+  private twoTapTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Where the view was before a double-tap fitted it, and what it fitted to. */
+  private fitReturn: { before: Camera; fitted: Camera } | null = null;
+  private strokeStartT = 0;
+  /** The view the scene canvas was last painted at; it is moved, not repainted, between. */
+  private viewBase: Camera | null = null;
+  private viewMoved = false;
+  private lastPaintT = 0;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The table cell last tapped, for the row and column buttons. */
+  private activeCell: { id: string; row: number; col: number } | null = null;
+  /** A column border being dragged. */
+  private colDrag: {
+    original: TableElement;
+    current: TableElement;
+    border: number;
+    startX: number;
+    inkBefore: StrokeElement[];
+  } | null = null;
   private penButtons = 0;
   private hover: { x: number; y: number; r: number; color: string } | null = null;
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
@@ -363,6 +452,7 @@ export class Engine {
       gestureChange: (g) => this.gestureChange(g),
       gestureEnd: (t) => this.gestureEnd(t),
       tap: (n) => this.tap(n),
+      swipe: (n, dir, cx, cy) => this.swipe(n, dir, cx, cy),
     });
 
     host.addEventListener('pointerdown', this.onPointerDown);
@@ -391,6 +481,7 @@ export class Engine {
   }
 
   private onFontsLoaded = (): void => {
+    forgetMeasurements();
     this.sceneDirty = true;
     if (this.editing) this.layoutEditor();
     this.requestFrame();
@@ -407,6 +498,8 @@ export class Engine {
     cancelAnimationFrame(this.laserRaf);
     cancelAnimationFrame(this.tweenRaf);
     clearTimeout(this.wordTimer);
+    clearTimeout(this.twoTapTimer);
+    clearTimeout(this.settleTimer);
     this.resizeObserver.disconnect();
     const host = this.host;
     host.removeEventListener('pointerdown', this.onPointerDown);
@@ -482,8 +575,30 @@ export class Engine {
 
   /** How an active pen behaves: pen mode, its side button and its eraser. */
   setStylus(config: StylusConfig): void {
-    this.stylus = config;
-    this.arbiter.config.penOnly = config.auto && config.penSeen;
+    // A pen seen here a moment ago counts, even if the settings have not caught up yet.
+    const penSeen = config.penSeen || this.stylus.penSeen;
+    this.stylus = { ...config, penSeen };
+    this.arbiter.config.penOnly = penOnlyFor(config.fingers, config.auto, penSeen);
+  }
+
+  /**
+   * A pen is here: from now on only it draws, unless fingers were chosen to draw. Done
+   * at once, in the same event, so the very next finger already moves the page.
+   */
+  private notePen(): void {
+    if (this.stylus.penSeen) return;
+    this.stylus = { ...this.stylus, penSeen: true };
+    this.arbiter.config.penOnly = penOnlyFor(this.stylus.fingers, this.stylus.auto, true);
+    this.request('pen-detected');
+  }
+
+  setGestures(config: GestureConfig): void {
+    this.gestures = config;
+  }
+
+  /** The look of a text box opened by the three-finger swipe up. */
+  setTextDefaults(defaults: TextDefaults): void {
+    this.textDefaults = defaults;
   }
 
   /** Write as letters: on or off, and which language and handwriting style. */
@@ -640,7 +755,7 @@ export class Engine {
 
   deleteSelection(): void {
     const patches: Patch[] = [];
-    for (const el of this.selected()) {
+    for (const el of this.withTableInk(this.selected())) {
       const p = this.scene.remove(el);
       if (p) patches.push(p);
     }
@@ -653,10 +768,19 @@ export class Engine {
     const move: Similarity = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: offset, dy: offset };
     const patches: Patch[] = [];
     const ids: string[] = [];
-    for (const el of this.selected()) {
-      const copy = { ...transformElement(el, move), id: newId(), locked: undefined };
+    const tables = new Map<string, string>();
+    const els = this.withTableInk(this.selected());
+    for (const el of els) if (el.type === 'table') tables.set(el.id, newId());
+    for (const el of els) {
+      const copy = { ...transformElement(el, move), id: tables.get(el.id) ?? newId(), locked: undefined };
+      // Handwriting in a copied table belongs to the copy.
+      if (copy.type === 'stroke' && copy.anchor) {
+        const table = tables.get(copy.anchor.table);
+        if (table) copy.anchor = { ...copy.anchor, table };
+        else delete copy.anchor;
+      }
       patches.push(this.scene.add(copy));
-      ids.push(copy.id);
+      if (this.selection.includes(el.id)) ids.push(copy.id);
     }
     this.commit(patches);
     this.select(ids);
@@ -760,6 +884,11 @@ export class Engine {
     for (const fn of this.requestListeners) fn(req);
   }
 
+  /** A pen or finger is down, or something is being drawn, moved or typed: not a moment to save. */
+  isBusy(): boolean {
+    return this.busy() || this.arbiter.mode !== 'idle' || this.downIds.size > 0;
+  }
+
   /** True while a touch is in the middle of drawing, erasing or moving something. */
   private busy(): boolean {
     return !!(this.live || this.erasing || this.transforming || this.shapeDraft || this.lasso);
@@ -789,12 +918,28 @@ export class Engine {
     const env = {
       image: (id: string) => this.imageFor(id),
       editingId: this.editing?.id ?? null,
+      editingCell: this.editing?.cell ?? null,
     };
     if (this.sceneDirty) {
       // Pictures drawn in this pass are stamped with it, so they are never the ones let go.
       this.useClock++;
       this.renderer.drawScene(this.camera, this.scene.elements, this.paper, env);
+      this.renderer.setSceneOffset(null, this.camera);
+      this.viewBase = this.camera;
+      this.lastPaintT = performance.now();
       this.sceneDirty = false;
+      this.viewMoved = true;
+    }
+    if (this.viewMoved) {
+      // The painted scene follows the view; the paper shows at the edges until a repaint.
+      if (this.viewBase && this.viewBase !== this.camera) this.renderer.setSceneOffset(this.viewBase, this.camera);
+      const bg = this.renderer.paperBackground(this.camera, this.paper);
+      const hs = this.host.style;
+      hs.backgroundColor = this.paper.color;
+      hs.backgroundImage = bg.image;
+      hs.backgroundSize = bg.size;
+      hs.backgroundPosition = bg.position;
+      this.viewMoved = false;
     }
     if (this.liveDirty) {
       const locked = this.state.selection?.locked ?? false;
@@ -898,14 +1043,28 @@ export class Engine {
     return screenToWorld(this.camera, at.x, at.y);
   }
 
+  /**
+   * Move the view. The painted scene is moved along with a CSS transform, which costs
+   * almost nothing; it is repainted properly once the view rests for a moment, and at
+   * least every so often during a long pan, so the page stays smooth on slow devices.
+   */
   private setCamera(c: Camera): void {
     this.camera = c;
-    this.sceneDirty = true;
+    this.viewMoved = true;
     this.liveDirty = true;
+    clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(this.settleView, VIEW_SETTLE_MS);
+    if (!this.viewBase || performance.now() - this.lastPaintT > VIEW_REPAINT_MS) this.sceneDirty = true;
     this.requestFrame();
     this.syncState();
     if (this.editing) this.layoutEditor();
   }
+
+  private settleView = (): void => {
+    if (!this.viewBase || this.viewBase === this.camera) return;
+    this.sceneDirty = true;
+    this.requestFrame();
+  };
 
   private syncState(): void {
     const els = this.selection.length > 0 ? this.selected() : [];
@@ -917,13 +1076,15 @@ export class Engine {
             allSticky: els.every((el) => el.type === 'sticky'),
             hasText: els.some((el) => el.type === 'text' || el.type === 'sticky'),
             hasTextBoxes: els.some((el) => el.type === 'text'),
+            table: this.tableInfo(els),
           }
         : null;
     const s = this.state;
     const sameSelection =
       s.selection?.count === selection?.count &&
       s.selection?.locked === selection?.locked &&
-      s.selection?.allSticky === selection?.allSticky;
+      s.selection?.allSticky === selection?.allSticky &&
+      JSON.stringify(s.selection?.table ?? null) === JSON.stringify(selection?.table ?? null);
     const canUndo = this.history.canUndo;
     const canRedo = this.history.canRedo;
     const isEmpty = this.scene.elements.length === 0;
@@ -969,6 +1130,7 @@ export class Engine {
     this.downY = p.y;
     this.rulerEdge = 0;
     this.lastTouch = { x: p.x, y: p.y, t: p.t };
+    this.strokeStartT = p.t;
     // The word in progress waits for this touch: it may be the next letter.
     clearTimeout(this.wordTimer);
     this.report({ kind: 'start', x: p.x, y: p.y });
@@ -1000,6 +1162,8 @@ export class Engine {
       case 'lasso': {
         const locked = this.state.selection?.locked ?? false;
         let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y) : null;
+        // Inside a selected table, its column borders are handles of their own.
+        if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
         if (!handle) {
           // Pressing straight on a note, picture, text box or shape picks it up, so it can
           // be dragged in the same movement. Ink is left to the lasso loop, which has to be
@@ -1011,7 +1175,7 @@ export class Engine {
           }
         }
         if (handle && this.frame) {
-          const originals = this.selected();
+          const originals = this.withTableInk(this.selected());
           this.transforming = {
             mode: handle,
             startX: w.x,
@@ -1099,6 +1263,11 @@ export class Engine {
       return;
     }
 
+    if (this.colDrag) {
+      this.dragCol(w.x, w.y);
+      return;
+    }
+
     if (this.lasso) {
       const n = this.lasso.length;
       const step = Math.hypot(w.x - this.lasso[n - 2], w.y - this.lasso[n - 1]) * this.camera.zoom;
@@ -1164,6 +1333,15 @@ export class Engine {
     if (this.erasing) {
       this.strokeMove(p);
       this.finishErase(true);
+      return;
+    }
+
+    if (this.colDrag) {
+      this.dragCol(w.x, w.y);
+      const d = this.colDrag;
+      this.colDrag = null;
+      this.lastEvent = 'column width';
+      if (d.current !== d.original) this.commit(this.tablePatches(d.original, d.current, d.inkBefore));
       return;
     }
 
@@ -1242,6 +1420,8 @@ export class Engine {
     this.lastEvent = this.rulerEdge ? 'ruled stroke' : 'stroke';
     const at = this.inkPoint(p.x, p.y);
     builder.add(at.x, at.y, p.t, p.pressure);
+    // A quick scratch over something erases it, scratch and all, as one undo step.
+    if (this.scribbleOut(live, p.t)) return;
     const writing = !this.rulerEdge && isWriting(live.pen, live.points, this.camera.zoom);
     if (writing && (this.letters.on || this.neat !== 'off')) {
       this.addWritingStroke(live);
@@ -1249,7 +1429,7 @@ export class Engine {
     }
     // A drawing, a ruled line or a highlight ends the line of writing.
     this.closeWords();
-    this.commit([this.scene.add(live)]);
+    this.commit(this.addStroke(this.anchorStroke(live)));
   }
 
   // ── Neat writing ──────────────────────────────────────────────────────────
@@ -1259,16 +1439,16 @@ export class Engine {
    * writing it settles into a smooth line; either way it may finish the word before it.
    */
   private addWritingStroke(live: StrokeElement): void {
-    let done = live;
+    let done = this.anchorStroke(live);
     if (this.neat !== 'off') {
       this.lastEvent = 'neat stroke';
       const { from, to } = smoothStroke(live.points, this.neat, this.camera.zoom);
-      done = { ...live, points: to };
-      this.commit([this.scene.add(done)]);
+      done = { ...done, points: to };
+      this.commit(this.addStroke(done));
       this.tween([{ from, to: done }], 110);
     } else {
       this.lastEvent = 'letter stroke';
-      this.commit([this.scene.add(done)]);
+      this.commit(this.addStroke(done));
     }
     const finished = this.words.add({ id: done.id, points: done.points, t: performance.now() });
     if (finished) this.finishWord(finished);
@@ -1334,6 +1514,11 @@ export class Engine {
       }
       // Unread words still get tidied when neat writing is on.
       this.polishWord(word);
+      return;
+    }
+    // Written in a table cell: the word becomes the cell's text.
+    if (strokes[0].anchor) {
+      this.wordIntoCell(word, strokes, reading.text);
       return;
     }
 
@@ -1511,6 +1696,14 @@ export class Engine {
       return;
     }
 
+    if (this.colDrag) {
+      const d = this.colDrag;
+      this.colDrag = null;
+      this.scene.replace(d.current, d.original);
+      for (const ink of d.inkBefore) this.scene.replace(ink, ink);
+      this.refreshFrame();
+    }
+
     if (this.transforming) {
       const t = this.transforming;
       this.transforming = null;
@@ -1646,9 +1839,15 @@ export class Engine {
     const again = this.lastTap.id === hit.id && t - this.lastTap.t < DOUBLE_TAP_MS;
     this.lastTap = { id: hit.id, t };
     this.lastEvent = 'select';
+    if (hit.type === 'table') {
+      const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
+      if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+    }
     this.select([hit.id]);
     if (again && !hit.locked && (hit.type === 'text' || hit.type === 'sticky')) {
       this.startEditing(hit, false);
+    } else if (again && !hit.locked && hit.type === 'table' && this.activeCell) {
+      this.startEditing(hit, false, [this.activeCell.row, this.activeCell.col]);
     }
   }
 
@@ -1702,6 +1901,14 @@ export class Engine {
       this.startEditing(hit, false);
       return;
     }
+    if (hit && hit.type === 'table' && !hit.locked && tool.type === 'text') {
+      const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
+      if (cell) {
+        this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+        this.startEditing(hit, false, cell);
+        return;
+      }
+    }
 
     let el: TextElement | StickyElement;
     if (tool.type === 'sticky') {
@@ -1738,11 +1945,12 @@ export class Engine {
     this.startEditing(el, true);
   }
 
-  private startEditing(el: TextElement | StickyElement, isNew: boolean): void {
+  private startEditing(el: TextElement | StickyElement | TableElement, isNew: boolean, cell?: [number, number]): void {
     this.commitEditing();
     const ta = document.createElement('textarea');
-    ta.value = el.text;
-    ta.setAttribute('aria-label', el.type === 'sticky' ? 'Sticky note text' : 'Text');
+    const inTable = el.type === 'table' && cell;
+    ta.value = inTable ? (el.rows[cell[0]]?.[cell[1]]?.text ?? '') : el.type === 'table' ? '' : el.text;
+    ta.setAttribute('aria-label', inTable ? 'Table cell' : el.type === 'sticky' ? 'Sticky note text' : 'Text');
     ta.spellcheck = false;
     ta.autocapitalize = 'sentences';
     Object.assign(ta.style, {
@@ -1762,16 +1970,24 @@ export class Engine {
       userSelect: 'text',
       webkitUserSelect: 'text',
       touchAction: 'manipulation',
-      whiteSpace: el.type === 'sticky' ? 'pre-wrap' : 'pre',
+      whiteSpace: el.type === 'text' ? 'pre' : 'pre-wrap',
       overflowWrap: 'anywhere',
     });
     ta.addEventListener('input', this.onEditorInput);
     ta.addEventListener('blur', this.onEditorBlur);
+    if (inTable) ta.addEventListener('keydown', this.onCellKey);
     this.host.appendChild(ta);
     window.visualViewport?.addEventListener('resize', this.keepEditorVisible);
     window.addEventListener('resize', this.keepEditorVisible);
 
-    this.editing = { id: el.id, isNew, original: isNew ? null : el, textarea: ta };
+    this.editing = {
+      id: el.id,
+      isNew,
+      original: isNew ? null : el,
+      textarea: ta,
+      cell: inTable ? cell : undefined,
+      inkBefore: inTable ? this.tableInk(el.id) : undefined,
+    };
     this.layoutEditor();
     this.sceneDirty = true;
     this.liveDirty = true;
@@ -1783,6 +1999,16 @@ export class Engine {
   private onEditorInput = (): void => {
     const ed = this.editing;
     const el = ed && this.scene.byId(ed.id);
+    if (ed && el?.type === 'table' && ed.cell) {
+      // The row grows or shrinks with its text, and handwriting below moves with it.
+      const next = this.fitTable(setCellText(el, ed.cell[0], ed.cell[1], ed.textarea.value).table);
+      this.applyTable(el, next);
+      this.layoutEditor();
+      this.keepEditorVisible();
+      this.sceneDirty = true;
+      this.requestFrame();
+      return;
+    }
     if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
     const text = ed.textarea.value;
 
@@ -1819,6 +2045,29 @@ export class Engine {
   private layoutEditor(): void {
     const ed = this.editing;
     const el = ed && this.scene.byId(ed.id);
+    if (ed && el?.type === 'table' && ed.cell) {
+      const s = ed.textarea.style;
+      const cam = this.camera;
+      const L = layoutTable(el, canvasMeasure);
+      const [r, c] = ed.cell;
+      const rect = cellRect(L, r, c);
+      const style = cellStyle(el, r, c);
+      s.width = `${rect.w}px`;
+      s.height = `${rect.h}px`;
+      s.padding = `${L.pad}px`;
+      s.fontSize = `${drawnSize(el.fontSize, style)}px`;
+      s.lineHeight = `${el.fontSize * LINE_HEIGHT}px`;
+      s.fontFamily = TEXT_FONTS[style.font].family;
+      s.fontWeight = String(style.weight);
+      s.color = resolveColor(el.color, isDarkColor(this.paper.color));
+      s.caretColor = s.color;
+      s.background = isDarkColor(this.paper.color) ? 'rgba(255,255,255,0.06)' : 'rgba(20,22,34,0.04)';
+      const [left, top] = toWorld(el, rect.x, rect.y);
+      const sx = (left - cam.x) * cam.zoom;
+      const sy = (top - cam.y) * cam.zoom;
+      s.transform = `translate(${sx}px, ${sy}px) rotate(${el.rotation}rad) scale(${cam.zoom})`;
+      return;
+    }
     if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
     const s = ed.textarea.style;
     const cam = this.camera;
@@ -1863,13 +2112,13 @@ export class Engine {
   private keepEditorVisible = (): void => {
     const ed = this.editing;
     const el = ed && this.scene.byId(ed.id);
-    if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
+    if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky' && el.type !== 'table')) return;
     const vv = window.visualViewport;
     const hostTop = this.host.getBoundingClientRect().top;
     // The bottom of what can be seen, in the canvas's own pixels.
     const visible = (vv ? vv.offsetTop + vv.height : window.innerHeight) - hostTop;
     let bottom = -Infinity;
-    for (const [, y] of boxCorners(el)) bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
+    for (const [, y] of this.editorCorners(el, ed.cell)) bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
     const margin = 24;
     const over = bottom + margin - visible;
     if (over <= 0) return;
@@ -1893,7 +2142,18 @@ export class Engine {
     }
     ed.textarea.removeEventListener('blur', this.onEditorBlur);
     ed.textarea.removeEventListener('input', this.onEditorInput);
+    ed.textarea.removeEventListener('keydown', this.onCellKey);
     ed.textarea.remove();
+
+    const table = this.scene.byId(ed.id);
+    if (table?.type === 'table' && ed.original?.type === 'table') {
+      // One undo step for the cell, with any handwriting its row moved.
+      if (table !== ed.original) this.commit(this.tablePatches(ed.original, table, ed.inkBefore ?? []), true);
+      this.lastEvent = 'cell';
+      this.refreshFrame();
+      this.afterDocChange();
+      return;
+    }
 
     const el = this.scene.byId(ed.id);
     if (el && (el.type === 'text' || el.type === 'sticky')) {
@@ -1909,7 +2169,7 @@ export class Engine {
           this.scene.replace(el, ed.original);
           const removed = this.scene.remove(ed.original);
           if (removed) this.history.commit([removed]);
-        } else if (el.text !== ed.original.text) {
+        } else if (ed.original.type !== 'table' && el.text !== ed.original.text) {
           this.history.commit([{ op: 'update', before: ed.original, after: el }]);
         }
       }
@@ -1918,6 +2178,379 @@ export class Engine {
     this.refreshFrame();
     this.afterDocChange();
     if (ed.isNew) this.request('placed');
+  }
+
+  // ── Tables ────────────────────────────────────────────────────────────────
+
+  /**
+   * Put a table in the view, sized to its contents and selected, ready for the row and
+   * column buttons. Very wide tables are narrowed to about one and a half screens.
+   */
+  insertTable(data: TableData): TableElement | null {
+    this.commitEditing();
+    if (!data.rows.length) return null;
+    const zoom = this.camera.zoom;
+    const fontSize = Math.round((15 / zoom) * 100) / 100;
+    const cols = Math.max(1, ...data.rows.map((r) => r.length));
+    const rows = data.rows.map((r) => Array.from({ length: cols }, (_, c) => r[c] ?? { text: '' }));
+    const pad = fontSize * CELL_PAD;
+    const style = { font: 'sans' as const, weight: 450 };
+    const widths = Array.from({ length: cols }, (_, c) => {
+      let widest = 0;
+      for (const row of rows.slice(0, 80)) {
+        const cell = row[c];
+        if (!cell?.text || (cell.span && cell.span[1] > 1)) continue;
+        const weight = cell.bold || (data.header && row === rows[0]) ? 650 : 450;
+        for (const line of cell.text.split('\n')) {
+          widest = Math.max(widest, canvasMeasure(line, fontSize, { ...style, weight }));
+        }
+      }
+      return Math.min(320 / zoom, Math.max(60 / zoom, widest + pad * 2 + 2 / zoom));
+    });
+    const viewW = this.width / zoom;
+    const viewH = this.height / zoom;
+    // Fit the screen where it can: wide columns give way (their text wraps), narrow
+    // ones keep their size. Tables too wide even then run off to the right.
+    const target = Math.max(viewW - 48 / zoom, cols * (72 / zoom));
+    let fitted = widths.slice();
+    for (let pass = 0; pass < 8; pass++) {
+      const total = fitted.reduce((a, b) => a + b, 0);
+      if (total <= target) break;
+      const floor = 72 / zoom;
+      const wide = fitted.reduce((n, w) => n + (w > floor ? w - floor : 0), 0);
+      if (wide <= 0) break;
+      const k = Math.max(0, 1 - (total - target) / wide);
+      fitted = fitted.map((w) => (w > floor ? floor + (w - floor) * k : w));
+    }
+    const colWidths = fitted.map((w) => Math.round(w * 100) / 100);
+    const w = colWidths.reduce((a, b) => a + b, 0);
+    const left = this.camera.x + Math.min(viewW * 0.06, 24 / zoom);
+    const top = this.camera.y + viewH * 0.14;
+    const draft: TableElement = {
+      id: newId(),
+      type: 'table',
+      cx: left + w / 2,
+      cy: top,
+      w,
+      h: 0,
+      rotation: 0,
+      rows,
+      colWidths,
+      header: data.header,
+      fontSize,
+      color: AUTO_INK,
+    };
+    const el = this.fitTable(draft);
+    this.lastEvent = `table ${rows.length}×${cols}`;
+    this.commit([this.scene.add(el)]);
+    this.activeCell = { id: el.id, row: 0, col: 0 };
+    this.select([el.id]);
+    this.request('use-lasso');
+    return el;
+  }
+
+  /** The one table selected, for copying or saving it. */
+  selectedTable(): TableElement | null {
+    const els = this.selected();
+    return els.length === 1 && els[0].type === 'table' ? els[0] : null;
+  }
+
+  /** Add or remove a row or column next to the cell last tapped, or switch the header. */
+  tableAction(action: TableAction): void {
+    this.commitEditing();
+    const t = this.selectedTable();
+    if (!t || t.locked) return;
+    const { row, col } = this.cellOf(t);
+    let change: TableChange;
+    let next = { row, col };
+    switch (action) {
+      case 'row-above':
+        change = insertRow(t, row);
+        break;
+      case 'row-below':
+        change = insertRow(t, row + 1);
+        next = { row: row + 1, col };
+        break;
+      case 'col-left':
+        change = insertCol(t, col);
+        break;
+      case 'col-right':
+        change = insertCol(t, col + 1);
+        next = { row, col: col + 1 };
+        break;
+      case 'delete-row':
+        change = deleteRow(t, row);
+        next = { row: Math.max(0, Math.min(row, change.table.rows.length - 1)), col };
+        break;
+      case 'delete-col':
+        change = deleteCol(t, col);
+        next = { row, col: Math.max(0, Math.min(col, change.table.colWidths.length - 1)) };
+        break;
+      case 'header':
+        change = toggleHeader(t);
+        break;
+    }
+    const after = this.fitTable(change.table);
+    const patches: Patch[] = [this.scene.replace(t, after)!, ...this.moveTableInk(t, after, change)];
+    this.lastEvent = `table: ${action}`;
+    this.activeCell = { id: t.id, ...next };
+    this.commit(patches);
+    this.refreshFrame();
+  }
+
+  /**
+   * Type in the next cell: down a row (dr = 1) or across (dc = ±1, wrapping to the next
+   * row). Tab past the last cell adds a row. With nothing being typed, starts on the cell
+   * last tapped.
+   */
+  nextCell(dr: number, dc: number): void {
+    const ed = this.editing;
+    const t = (ed && this.scene.byId(ed.id)) ?? this.selectedTable();
+    if (!t || t.type !== 'table' || t.locked) return;
+    if (!ed?.cell) {
+      const { row, col } = this.cellOf(t);
+      this.startEditing(t, false, [row, col]);
+      return;
+    }
+    let [r, c] = ed.cell;
+    this.commitEditing();
+    let table = this.scene.byId(t.id) as TableElement;
+    const cols = table.colWidths.length;
+    if (dc) {
+      c += dc;
+      if (c >= cols) {
+        c = 0;
+        r++;
+      } else if (c < 0) {
+        c = cols - 1;
+        r = Math.max(0, r - 1);
+      }
+    } else {
+      r += dr;
+    }
+    if (r >= table.rows.length) {
+      if (!dc) return;
+      // Tab past the end: a new row to carry on in.
+      const grown = this.fitTable(insertRow(table, table.rows.length).table);
+      this.commit([this.scene.replace(table, grown)!]);
+      table = grown;
+    }
+    this.activeCell = { id: table.id, row: r, col: c };
+    this.startEditing(table, false, [r, c]);
+  }
+
+  private onCellKey = (e: KeyboardEvent): void => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      this.nextCell(1, 0);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      this.nextCell(0, e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      this.editing?.textarea.blur();
+    }
+  };
+
+  /** The cell last tapped in this table, kept inside it. */
+  private cellOf(t: TableElement): { row: number; col: number } {
+    const a = this.activeCell?.id === t.id ? this.activeCell : { row: 0, col: 0 };
+    return {
+      row: Math.max(0, Math.min(a.row, t.rows.length - 1)),
+      col: Math.max(0, Math.min(a.col, t.colWidths.length - 1)),
+    };
+  }
+
+  private tableInfo(els: SceneElement[]): SelectionInfo['table'] {
+    if (els.length !== 1 || els[0].type !== 'table') return null;
+    const t = els[0];
+    const { row, col } = this.cellOf(t);
+    return { rows: t.rows.length, cols: t.colWidths.length, header: t.header, row, col };
+  }
+
+  /** A table resized to its contents, its top-left corner where it was. */
+  private fitTable(t: TableElement): TableElement {
+    const L = layoutTable(t, canvasMeasure);
+    const [left, top] = toWorld(t, 0, 0);
+    const w = L.width;
+    const h = L.height;
+    const cos = Math.cos(t.rotation);
+    const sin = Math.sin(t.rotation);
+    return { ...t, w, h, cx: left + (w / 2) * cos - (h / 2) * sin, cy: top + (w / 2) * sin + (h / 2) * cos };
+  }
+
+  /** Handwriting written in a table. */
+  private tableInk(id: string): StrokeElement[] {
+    return this.scene.elements.filter((el): el is StrokeElement => el.type === 'stroke' && el.anchor?.table === id);
+  }
+
+  /** These elements, plus the handwriting in any table among them. */
+  private withTableInk(els: SceneElement[]): SceneElement[] {
+    const ids = new Set(els.map((el) => el.id));
+    const out = els.slice();
+    for (const el of els) {
+      if (el.type !== 'table') continue;
+      for (const ink of this.tableInk(el.id)) if (!ids.has(ink.id)) out.push(ink);
+    }
+    return out;
+  }
+
+  /** The table changed (live, no undo step): its handwriting follows its cells. */
+  private applyTable(before: TableElement, after: TableElement): void {
+    this.scene.replace(before, after);
+    this.moveTableInk(before, after);
+  }
+
+  /**
+   * Move a table's handwriting to where its cells now are. `change` says where old rows
+   * and columns went; ink in a deleted one is deleted. Returns the patches for undo.
+   */
+  private moveTableInk(before: TableElement, after: TableElement, change?: TableChange): Patch[] {
+    const L0 = layoutTable(before, canvasMeasure);
+    const L1 = layoutTable(after, canvasMeasure);
+    const patches: Patch[] = [];
+    for (const ink of this.tableInk(before.id)) {
+      const a = ink.anchor!;
+      const r = change ? change.row(a.row) : a.row;
+      const c = change ? change.col(a.col) : a.col;
+      if (r === null || c === null || r >= after.rows.length || c >= after.colWidths.length) {
+        const removed = this.scene.remove(ink);
+        if (removed) patches.push(removed);
+        continue;
+      }
+      const o0 = cellRect(L0, Math.min(a.row, before.rows.length - 1), Math.min(a.col, before.colWidths.length - 1));
+      const o1 = cellRect(L1, r, c);
+      const [x0, y0] = toWorld(before, o0.x, o0.y);
+      const [x1, y1] = toWorld(after, o1.x, o1.y);
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && r === a.row && c === a.col) continue;
+      const points = ink.points.slice();
+      for (let i = 0; i < points.length; i += 3) {
+        points[i] = Math.round((points[i] + dx) * 100) / 100;
+        points[i + 1] = Math.round((points[i + 1] + dy) * 100) / 100;
+      }
+      const moved: StrokeElement = { ...ink, points, anchor: { table: after.id, row: r, col: c } };
+      const p = this.scene.replace(ink, moved);
+      if (p) patches.push(p);
+    }
+    return patches;
+  }
+
+  /** Undo patches for a table edit done live: the table, and the handwriting it moved. */
+  private tablePatches(original: TableElement, current: TableElement, inkBefore: StrokeElement[]): Patch[] {
+    const patches: Patch[] = [{ op: 'update', before: original, after: current }];
+    for (const ink of inkBefore) {
+      const now = this.scene.byId(ink.id);
+      if (now && now !== ink) patches.push({ op: 'update', before: ink, after: now });
+    }
+    return patches;
+  }
+
+  /** How tall each row's handwriting needs the row to be. */
+  private inkRows(t: TableElement): number[] {
+    const L = layoutTable({ ...t, inkRows: undefined }, canvasMeasure);
+    const rows = new Array<number>(t.rows.length).fill(0);
+    for (const ink of this.tableInk(t.id)) {
+      const r = ink.anchor!.row;
+      if (r >= rows.length) continue;
+      let bottom = -Infinity;
+      for (let i = 0; i < ink.points.length; i += 3) {
+        bottom = Math.max(bottom, toLocal(t, ink.points[i], ink.points[i + 1])[1]);
+      }
+      rows[r] = Math.max(rows[r], bottom - L.rowY[r] + L.pad + ink.size / 2);
+    }
+    return rows;
+  }
+
+  /** If a finished stroke was written inside a table cell, it belongs to that cell. */
+  private anchorStroke(stroke: StrokeElement): StrokeElement {
+    if (PENS[stroke.pen].tints) return stroke;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < stroke.points.length; i += 3) {
+      minX = Math.min(minX, stroke.points[i]);
+      maxX = Math.max(maxX, stroke.points[i]);
+      minY = Math.min(minY, stroke.points[i + 1]);
+      maxY = Math.max(maxY, stroke.points[i + 1]);
+    }
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    for (let i = this.scene.elements.length - 1; i >= 0; i--) {
+      const el = this.scene.elements[i];
+      if (el.type !== 'table' || el.locked) continue;
+      const cell = cellAt(el, layoutTable(el, canvasMeasure), cx, cy);
+      if (cell) return { ...stroke, anchor: { table: el.id, row: cell[0], col: cell[1] } };
+    }
+    return stroke;
+  }
+
+  /** Add a stroke; one written in a table grows its row to fit. Patches for one undo step. */
+  private addStroke(stroke: StrokeElement): Patch[] {
+    const patches = [this.scene.add(stroke)];
+    const t = stroke.anchor && this.scene.byId(stroke.anchor.table);
+    if (t?.type !== 'table') return patches;
+    const after = this.fitTable({ ...t, inkRows: this.inkRows(t) });
+    patches.push(this.scene.replace(t, after)!, ...this.moveTableInk(t, after));
+    return patches;
+  }
+
+  /** A word written in a cell with Write as letters on becomes the cell's text. */
+  private wordIntoCell(word: FinishedWord, strokes: StrokeElement[], text: string): void {
+    const t = this.scene.byId(strokes[0].anchor!.table);
+    if (t?.type !== 'table') return;
+    const { row, col } = strokes[0].anchor!;
+    const patches: Patch[] = [];
+    for (const el of strokes) {
+      const removed = this.scene.remove(el);
+      if (removed) patches.push(removed);
+    }
+    const old = t.rows[row]?.[col]?.text ?? '';
+    const typed = setCellText(t, row, col, old ? `${old} ${text}` : text).table;
+    const after = this.fitTable({ ...typed, inkRows: this.inkRows(typed) });
+    patches.push(this.scene.replace(t, after)!, ...this.moveTableInk(t, after));
+    this.lastEvent = `letters into cell: ${text}`;
+    this.commit(patches, true);
+    this.words.settle(word.ids, wordMetrics(strokes.map((s) => s.points)));
+  }
+
+  /** The corners of what is being typed in: a cell, or the whole box. */
+  private editorCorners(el: TextElement | StickyElement | TableElement, cell?: [number, number]): [number, number][] {
+    if (el.type !== 'table' || !cell) return boxCorners(el);
+    const rect = cellRect(layoutTable(el, canvasMeasure), cell[0], cell[1]);
+    return [
+      toWorld(el, rect.x, rect.y),
+      toWorld(el, rect.x + rect.w, rect.y),
+      toWorld(el, rect.x + rect.w, rect.y + rect.h),
+      toWorld(el, rect.x, rect.y + rect.h),
+    ];
+  }
+
+  /** Pressing on a selected table's column border starts dragging it. */
+  private startColDrag(x: number, y: number): boolean {
+    const t = this.selectedTable();
+    if (!t || t.locked) return false;
+    const L: TableLayout = layoutTable(t, canvasMeasure);
+    const border = borderAt(t, L, x, y, 10 / this.camera.zoom);
+    if (!border) return false;
+    this.colDrag = { original: t, current: t, border, startX: toLocal(t, x, y)[0], inkBefore: this.tableInk(t.id) };
+    this.lastEvent = 'column border';
+    return true;
+  }
+
+  private dragCol(x: number, y: number): void {
+    const d = this.colDrag;
+    if (!d) return;
+    const lx = toLocal(d.original, x, y)[0];
+    const width = d.original.colWidths[d.border - 1] + (lx - d.startX);
+    const next = this.fitTable(resizeCol(d.original, d.border, width).table);
+    this.applyTable(d.current, next);
+    d.current = next;
+    this.refreshFrame();
+    this.sceneDirty = true;
+    this.requestFrame();
   }
 
   // ── Eraser ────────────────────────────────────────────────────────────────
@@ -2105,9 +2738,96 @@ export class Engine {
 
   private tap(fingers: number): void {
     this.lastEvent = `${fingers}-finger tap`;
-    if (fingers !== 2 && fingers !== 3) return;
-    if (fingers === 2) this.undo();
-    else this.redo();
+    if (fingers === 3) return this.redo();
+    if (fingers !== 2) return;
+    // Two taps in quick succession fit the page; a single one undoes, a moment later.
+    if (this.twoTapTimer) {
+      clearTimeout(this.twoTapTimer);
+      this.twoTapTimer = undefined;
+      this.lastEvent = 'two-finger double-tap';
+      this.toggleFit();
+      return;
+    }
+    this.twoTapTimer = setTimeout(() => {
+      this.twoTapTimer = undefined;
+      this.undo();
+    }, 250);
+  }
+
+  /** Fit everything on screen; the second time, go back to where the view was. */
+  private toggleFit(): void {
+    const fr = this.fitReturn;
+    const c = this.camera;
+    const near = (a: Camera, b: Camera) =>
+      Math.abs(a.x - b.x) * a.zoom < 2 && Math.abs(a.y - b.y) * a.zoom < 2 && Math.abs(a.zoom / b.zoom - 1) < 0.01;
+    if (fr && near(c, fr.fitted)) {
+      this.fitReturn = null;
+      this.animateTo(fr.before);
+      return;
+    }
+    const b = unionBounds(this.scene.elements);
+    const fitted = b ? fitBounds(b, this.width, this.height) : { x: 0, y: 0, zoom: 1 };
+    this.fitReturn = { before: { ...c }, fitted };
+    this.animateTo(fitted);
+  }
+
+  /** Three-finger swipes: up types, left and right undo and redo, down hides the controls. */
+  private swipe(fingers: number, dir: SwipeDirection, cx: number, cy: number): void {
+    if (!this.gestures.threeFinger || fingers < 3) return;
+    this.lastEvent = `${fingers}-finger swipe ${dir}`;
+    if (dir === 'left') this.undo();
+    else if (dir === 'right') this.redo();
+    else if (dir === 'down') this.request('focus');
+    else this.quickText(cx, cy);
+  }
+
+  /**
+   * A text box where the fingers were, open for typing. This runs inside the fingers'
+   * lift, so the browser lets the keyboard come up.
+   */
+  private quickText(sx: number, sy: number): void {
+    this.commitEditing();
+    if (this.selection.length) this.select([]);
+    const w = screenToWorld(this.camera, sx, sy);
+    const d = this.textDefaults;
+    const color = this.tool.type === 'pen' ? this.tool.color : d.color;
+    const style = { font: d.font, weight: d.weight };
+    const box = measureTextBox('', d.fontSize, canvasMeasure, style);
+    const el: TextElement = {
+      id: newId(),
+      type: 'text',
+      cx: w.x + box.w / 2,
+      cy: w.y,
+      w: box.w,
+      h: box.h,
+      rotation: 0,
+      text: '',
+      color,
+      fontSize: d.fontSize,
+      font: d.font,
+      weight: d.weight,
+    };
+    this.scene.add(el);
+    this.startEditing(el, true);
+  }
+
+  /** If this stroke is a scratch-out over something, erase that and the scratch. */
+  private scribbleOut(live: StrokeElement, t: number): boolean {
+    if (!this.gestures.scribble || this.rulerEdge || this.tool.type !== 'pen') return false;
+    if (PENS[live.pen].tints) return false;
+    if (!isScribble(live.points, this.camera.zoom, t - this.strokeStartT)) return false;
+    const targets = scribbleTargets(live.points, this.scene.elements, live.size + 3 / this.camera.zoom);
+    if (targets.length === 0) return false;
+    this.finishTweens();
+    const patches: Patch[] = [];
+    for (const el of targets) {
+      const removed = this.scene.remove(el);
+      if (removed) patches.push(removed);
+    }
+    this.lastEvent = `scribbled out ${targets.length}`;
+    this.closeWords();
+    this.commit(patches);
+    return true;
   }
 
   // ── DOM events ────────────────────────────────────────────────────────────
@@ -2151,11 +2871,16 @@ export class Engine {
       if (e.button !== 0) return;
     }
 
-    if (e.pointerType === 'pen') this.penDown(e);
+    noteInput(e);
+    const pen = looksLikePen(e);
+    if (pen) {
+      this.penIds.add(e.pointerId);
+      this.penDown(e);
+    }
 
     this.capture(e.pointerId);
     this.downIds.add(e.pointerId);
-    const kind = e.pointerType === 'pen' ? 'pen' : e.pointerType === 'mouse' ? 'mouse' : 'touch';
+    const kind = pen ? 'pen' : e.pointerType === 'mouse' ? 'mouse' : 'touch';
     this.arbiter.down({
       id: e.pointerId,
       x,
@@ -2177,7 +2902,7 @@ export class Engine {
       return;
     }
     if (!this.downIds.has(e.pointerId)) {
-      if (e.pointerType === 'pen') this.penHover(e);
+      if (looksLikePen(e) && e.buttons === 0) this.penHover(e);
       return;
     }
 
@@ -2201,7 +2926,7 @@ export class Engine {
     if (!this.downIds.delete(e.pointerId)) return;
     const { x, y } = this.local(e);
     this.arbiter.up({ id: e.pointerId, x, y, t: e.timeStamp, pressure: realPressure(e) });
-    if (e.pointerType === 'pen') this.penUp();
+    if (this.penIds.delete(e.pointerId)) this.penUp();
     this.reportDebug(e, 0);
   };
 
@@ -2213,7 +2938,7 @@ export class Engine {
     if (!this.downIds.delete(e.pointerId)) return;
     this.lastEvent = 'touch taken by system';
     this.arbiter.cancel(e.pointerId, e.timeStamp);
-    if (e.pointerType === 'pen') this.penUp();
+    if (this.penIds.delete(e.pointerId)) this.penUp();
     this.reportDebug(e, 0);
   };
 
@@ -2230,10 +2955,7 @@ export class Engine {
   private penDown(e: PointerEvent): void {
     this.clearHover();
     this.penButtons = e.buttons;
-    if (this.stylus.auto && !this.arbiter.config.penOnly) {
-      this.arbiter.config.penOnly = true;
-      this.request('pen-detected');
-    }
+    this.notePen();
     if (this.heldTool || this.arbiter.mode === 'stroke') return;
     const eraserEnd = (e.buttons & 32) !== 0 || e.button === 5;
     const barrel = (e.buttons & 2) !== 0;
@@ -2267,6 +2989,8 @@ export class Engine {
 
   /** The pen hovers: show where its ink would land; the side button may undo. */
   private penHover(e: PointerEvent): void {
+    // Surface pens hover before they touch: that is enough to know a pen is here.
+    this.notePen();
     this.arbiter.penHover(e.timeStamp);
     const pressed = (e.buttons & 2) !== 0 && (this.penButtons & 2) === 0;
     this.penButtons = e.buttons;
@@ -2371,5 +3095,5 @@ export class Engine {
 
 /** Only active pens report meaningful pressure; touch reports a constant or noise. */
 function realPressure(e: PointerEvent): number | undefined {
-  return e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : undefined;
+  return looksLikePen(e) && e.pressure > 0 && !(e.pointerType !== 'pen' && e.pressure === 0.5) ? e.pressure : undefined;
 }

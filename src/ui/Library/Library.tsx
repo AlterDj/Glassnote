@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   createFolder,
   createNote,
@@ -48,15 +48,18 @@ import {
   ShareIcon,
   SortIcon,
   TrashIcon,
+  TutorialIcon,
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
-import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS, type LetterLangSetting } from '../state/settings';
+import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS, type LetterLangSetting, EFFECTS, type EffectsSetting } from '../state/settings';
 import { Segmented } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
 import type { BarrelAction } from '../../engine/engine';
 import type { LetterStyle } from '../../engine/letters/typeset';
 import { HandwritingSetup } from '../handwriting/HandwritingSetup';
+import { Tutorial } from '../tutorial/Tutorial';
+import { lastInput } from '../../engine/input/pen';
 import { useHandwriting } from '../state/handwriting';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
 
@@ -71,6 +74,7 @@ type Menu =
   | { kind: 'more' }
   | { kind: 'settings' }
   | { kind: 'handwriting' }
+  | { kind: 'tutorial' }
   | null;
 
 export function Library({
@@ -80,6 +84,7 @@ export function Library({
   onOpen(id: string, from?: DOMRect): void;
 }) {
   const dark = useSystemDark();
+  const tutorialSeen = useSettings((s) => s.tutorialSeen);
   useEffect(() => setStatusBar(dark ? DESK_DARK : DESK_LIGHT), [dark]);
   const prefs = useLibraryPrefs();
   const [notes, setNotes] = useState<NoteMeta[] | null>(null);
@@ -295,6 +300,24 @@ export function Library({
           )}
         </label>
 
+        {!tutorialSeen && (
+          <div className="tour-card" role="note">
+            <TutorialIcon />
+            <p>New here? A one-minute tour of what Glassnote can do.</p>
+            <button type="button" className="solid-button" onClick={() => setMenu({ kind: 'tutorial' })}>
+              Show me
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Not now"
+              onClick={() => useSettings.getState().set({ tutorialSeen: true })}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+        )}
+
         <nav className="chips" aria-label="Folders">
           <Chip label="All notes" selected={folderId === null} onPress={() => prefs.setFolder(null)} />
           {folders.map((f) => (
@@ -406,6 +429,7 @@ export function Library({
         {menu?.kind === 'more' && (
           <Sheet key="more" title="Library" onClose={() => setMenu(null)}>
             <div className="rows">
+              <Row icon={<TutorialIcon />} label="Tutorial: what you can do" onPress={() => setMenu({ kind: 'tutorial' })} />
               <Row icon={<SaveIcon />} label="Back up all notes" onPress={() => void backUp()} />
               <Row
                 icon={<ImportIcon />}
@@ -437,8 +461,20 @@ export function Library({
         )}
         {menu?.kind === 'settings' && (
           <Sheet key="settings" title="Settings" onClose={() => setMenu(null)}>
-            <SettingsPanel onHandwriting={() => setMenu({ kind: 'handwriting' })} />
+            <SettingsPanel
+              onHandwriting={() => setMenu({ kind: 'handwriting' })}
+              onTutorial={() => setMenu({ kind: 'tutorial' })}
+            />
           </Sheet>
+        )}
+        {menu?.kind === 'tutorial' && (
+          <Tutorial
+            key="tutorial"
+            onClose={() => {
+              useSettings.getState().set({ tutorialSeen: true });
+              setMenu(null);
+            }}
+          />
         )}
         {menu?.kind === 'handwriting' && (
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
@@ -542,7 +578,16 @@ function Toggle({
   );
 }
 
-function SettingsPanel({ onHandwriting }: { onHandwriting(): void }) {
+/** What touched the screen last, so a pen that is not recognised can be spotted. */
+function InputCheck() {
+  const last = useSyncExternalStore(lastInput.subscribe, lastInput.get);
+  if (!last) return <>Last input: none yet. Touch the screen with a finger or the pen to check it.</>;
+  const what = last.pen ? 'pen' : last.type === 'touch' ? 'finger' : last.type;
+  const detail = last.pen ? ` (reported as ${last.type}, pressure ${last.pressure}, tilt ${last.tilt}°)` : ` (reported as ${last.type})`;
+  return <>Last input: {what}{detail}.</>;
+}
+
+function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; onTutorial(): void }) {
   const s = useSettings();
   const mineReady = useHandwriting((h) => h.ready);
   return (
@@ -630,6 +675,57 @@ function SettingsPanel({ onHandwriting }: { onHandwriting(): void }) {
         the note) is sent to Google's handwriting service. Needs a connection; offline, your
         writing simply stays as ink.
       </p>
+      <p className="sheet__label">Gestures</p>
+      <div className="rows">
+        <Toggle
+          label="Three-finger gestures"
+          note="Swipe up to type, left and right to undo and redo, down to hide the controls"
+          value={s.threeFinger}
+          onChange={(threeFinger) => s.set({ threeFinger })}
+        />
+        <Toggle
+          label="Scribble to erase"
+          note="Scratch quickly over writing to rub it out"
+          value={s.scribble}
+          onChange={(scribble) => s.set({ scribble })}
+        />
+      </div>
+      <div className="rows">
+        <Row icon={<TutorialIcon />} label="See the tutorial" onPress={onTutorial} />
+      </div>
+      <dl className="gesture-list">
+        <dt>One finger or pen</dt>
+        <dd>Write · hold still on something to pick it up · pause at the end of a shape to tidy it</dd>
+        <dt>Two fingers</dt>
+        <dd>Move and zoom · tap to undo · double-tap to fit the page, again to go back</dd>
+        <dt>Three fingers</dt>
+        <dd>Tap to redo · swipe up for a text box · swipe left / right to undo / redo · swipe down to hide the controls</dd>
+        <dt>Scribble</dt>
+        <dd>A quick scratch over writing erases it</dd>
+      </dl>
+      <p className="sheet__note">
+        Some phones use three-finger swipes themselves (OnePlus takes a screenshot on a swipe
+        down; iPad undoes). Turn that off in the device's settings, or switch these off here.
+      </p>
+      <p className="sheet__label">Visual effects</p>
+      <Segmented<EffectsSetting>
+        label="Visual effects"
+        value={s.effects}
+        options={EFFECTS}
+        onChange={(effects) => s.set({ effects })}
+      />
+      <p className="sheet__note">
+        Light drops the frosted glass and keeps animations short, for smoother menus on
+        slower tablets. Auto chooses for you.
+      </p>
+      <div className="rows">
+        <Toggle
+          label="Show touch readout"
+          note="What the screen reports for each touch: for tuning pens and palm rejection"
+          value={s.showReadout}
+          onChange={(showReadout) => s.set({ showReadout })}
+        />
+      </div>
       <p className="sheet__label">Active stylus</p>
       <div className="rows">
         <Toggle
@@ -643,6 +739,18 @@ function SettingsPanel({ onHandwriting }: { onHandwriting(): void }) {
           onChange={(stylusAuto) => s.set({ stylusAuto })}
         />
       </div>
+      <p className="sheet__note">
+        <InputCheck />
+      </p>
+      {s.penSeen && (
+        <div className="rows">
+          <Row
+            icon={<CloseIcon />}
+            label="Forget my pen"
+            onPress={() => s.set({ penSeen: false, fingers: 'auto', penNoticeSeen: false })}
+          />
+        </div>
+      )}
       {s.penSeen && (
         <>
           <p className="sheet__label">Pen side button</p>
