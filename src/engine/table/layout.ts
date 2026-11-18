@@ -8,7 +8,7 @@
  * before rotation.
  */
 
-import { LINE_HEIGHT, styleOf, wrapText, type Measure, type TextStyle } from '../text';
+import { LINE_HEIGHT, measureGeneration, styleOf, wrapText, type Measure, type TextStyle } from '../text';
 import type { TableCell, TableElement } from '../types';
 
 /** Space inside each cell, in font sizes. */
@@ -59,8 +59,20 @@ function coveredCells(rows: TableCell[][]): boolean[][] {
   return covered;
 }
 
+/** Layouts already worked out, per table object and measuring function (tables never change in place). */
+const cache = new WeakMap<TableElement, { measure: Measure; generation: number; layout: TableLayout }>();
+
 /** Lay out a table: wrapped text in every cell, and each row as tall as it needs to be. */
 export function layoutTable(el: TableElement, measure: Measure): TableLayout {
+  const hit = cache.get(el);
+  const generation = measureGeneration();
+  if (hit && hit.measure === measure && hit.generation === generation) return hit.layout;
+  const layout = computeLayout(el, measure);
+  cache.set(el, { measure, generation, layout });
+  return layout;
+}
+
+function computeLayout(el: TableElement, measure: Measure): TableLayout {
   const pad = el.fontSize * CELL_PAD;
   const lineH = el.fontSize * LINE_HEIGHT;
   const nRows = el.rows.length;

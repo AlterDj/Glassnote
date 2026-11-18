@@ -11,6 +11,8 @@ import {
   DuplicateIcon,
   EraserIcon,
   FrontIcon,
+  HandDrawIcon,
+  HandMoveIcon,
   HeaderRowIcon,
   HighlighterIcon,
   LaserIcon,
@@ -27,7 +29,39 @@ import {
 } from '../icons';
 import type { SheetId } from '../sheets/Sheets';
 import { useTools, type ActiveTool } from '../state/tools';
+import { useSettings } from '../state/settings';
+import { penOnlyFor } from '../../engine/input/pen';
 import { SurfaceDark } from '../surface';
+
+/** A touch screen that also has a fine pointer (a pen or a trackpad), such as a Surface. */
+const touchAndPen =
+  typeof navigator !== 'undefined' &&
+  navigator.maxTouchPoints > 0 &&
+  typeof matchMedia === 'function' &&
+  matchMedia('(any-pointer: fine)').matches;
+
+/**
+ * With a pen around: whether fingers move the page (pen mode) or draw too. Shown once a
+ * pen has been seen, or on any touch screen that also has a pen or trackpad.
+ */
+function HandButton() {
+  const { fingers, stylusAuto, penSeen, set } = useSettings();
+  if (!penSeen && !touchAndPen) return null;
+  const pan = penOnlyFor(fingers, stylusAuto, penSeen);
+  return (
+    <motion.button
+      type="button"
+      className="tool"
+      aria-label={pan ? 'Fingers move the page. Tap so fingers draw too' : 'Fingers draw. Tap so only the pen draws'}
+      aria-pressed={pan}
+      whileTap={{ scale: 0.9 }}
+      transition={SPRING}
+      onClick={() => set({ fingers: pan ? 'draw' : 'pan' })}
+    >
+      <span className="tool__icon">{pan ? <HandMoveIcon /> : <HandDrawIcon />}</span>
+    </motion.button>
+  );
+}
 
 function ToolButton({
   label,
@@ -153,6 +187,8 @@ export function Toolbar({
       >
         <AddKindIcon kind={t.addKind} />
       </ToolButton>
+
+      <HandButton />
 
       <span className="toolbar__rule" />
 

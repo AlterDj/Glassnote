@@ -84,3 +84,18 @@
   --raised: #6a6c75;
   --raised-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
 }
+
+/*
+ * Light effects: blurring the page under every bar and sheet is costly on slower
+ * devices. The glass becomes a nearly solid tint instead, which looks much the same.
+ */
+:root[data-effects='light'] {
+  --glass-blur: none;
+  --glass-tint: rgb(250 250 248 / 0.94);
+  --glass-tint-dense: rgb(250 250 248 / 0.98);
+}
+
+:root[data-effects='light'] .surface-dark {
+  --glass-tint: rgb(40 41 46 / 0.94);
+  --glass-tint-dense: rgb(40 41 46 / 0.98);
+}

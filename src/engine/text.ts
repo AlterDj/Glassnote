@@ -48,11 +48,32 @@ export type Measure = (text: string, fontSize: number, style?: TextStyle) => num
 let measureCtx: CanvasRenderingContext2D | null = null;
 
 /** Measure with the real font, via an off-screen canvas. */
+const measured = new Map<string, number>();
+
 export const canvasMeasure: Measure = (text, fontSize, style) => {
+  const font = fontFor(fontSize, style);
+  const key = `${font}\u0000${text}`;
+  const known = measured.get(key);
+  if (known !== undefined) return known;
   measureCtx ??= document.createElement('canvas').getContext('2d')!;
-  measureCtx.font = fontFor(fontSize, style);
-  return measureCtx.measureText(text).width;
+  measureCtx.font = font;
+  const width = measureCtx.measureText(text).width;
+  // Plenty for a note's worth of text; old entries are simply dropped.
+  if (measured.size > 20000) measured.clear();
+  measured.set(key, width);
+  return width;
 };
+
+let generation = 0;
+
+/** Bumped whenever measured widths are forgotten, so layouts built on them are redone. */
+export const measureGeneration = () => generation;
+
+/** Forget measured widths: a font has finished loading, so they may have changed. */
+export function forgetMeasurements(): void {
+  measured.clear();
+  generation++;
+}
 
 /** Break text into lines no wider than `maxWidth`, splitting words only when one cannot fit. */
 export function wrapText(

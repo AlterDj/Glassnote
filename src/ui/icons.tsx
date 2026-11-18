@@ -409,6 +409,30 @@ export const NextCellIcon = ({ down = false }: { down?: boolean }) => (
   </Icon>
 );
 
+/** An open hand with arrows: fingers move the page. */
+export const HandMoveIcon = () => (
+  <Icon>
+    <path d="M8.5 12.5V6.8a1.3 1.3 0 0 1 2.6 0v4.7M11.1 11V5.6a1.3 1.3 0 0 1 2.6 0V11M13.7 11.2V6.6a1.3 1.3 0 0 1 2.6 0v6.6c0 3.4-2.2 6.3-5.6 6.3-2.3 0-3.7-1-5-3l-1.7-2.8a1.3 1.3 0 0 1 2.2-1.4l1.3 1.6" />
+    <path d="M19.5 4.5v3M18 6h3" />
+  </Icon>
+);
+
+/** A pointing finger drawing a line: fingers draw too. */
+export const HandDrawIcon = () => (
+  <Icon>
+    <path d="M9.5 13V5.8a1.4 1.4 0 0 1 2.8 0V12M12.3 11.6V9.4a1.3 1.3 0 0 1 2.6 0v2.2M14.9 11.8v-1a1.3 1.3 0 0 1 2.6 0v2.8c0 3.2-2.1 5.9-5.3 5.9-2.2 0-3.5-.9-4.8-2.8l-1.6-2.7a1.3 1.3 0 0 1 2.2-1.4l1.2 1.4" />
+    <path d="M3 5.5c1.2-1 2.2-1 3 0" />
+  </Icon>
+);
+
+/** An open book: the tutorial. */
+export const TutorialIcon = () => (
+  <Icon>
+    <path d="M12 6.5c-1.8-1.3-4.3-1.8-7.5-1.5v12.5c3.2-.3 5.7.2 7.5 1.5 1.8-1.3 4.3-1.8 7.5-1.5V5c-3.2-.3-5.7.2-7.5 1.5Z" />
+    <path d="M12 6.5V19" />
+  </Icon>
+);
+
 export const LaserIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />

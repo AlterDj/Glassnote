@@ -42,11 +42,8 @@ import { SurfaceDark } from '../surface';
 import { writeThumb } from '../thumbs';
 import { SelectionBar, TableBar, Toolbar } from '../Toolbar/Toolbar';
 
-// The touch readout: always on in test builds, otherwise opt-in with ?debug or #debug.
-const showDebug =
-  import.meta.env.VITE_DEBUG_HUD === '1' ||
-  new URLSearchParams(location.search).has('debug') ||
-  location.hash === '#debug';
+// The touch readout: a switch in Settings, or ?debug / #debug in the address.
+const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
 
 export function Editor({
   note,
@@ -69,13 +66,16 @@ export function Editor({
 
   useEffect(() => {
     const eng = new Engine(hostRef.current!);
+    // For measuring and debugging in development only; never in a build.
+    if (import.meta.env.DEV) (window as unknown as { __engine?: Engine }).__engine = eng;
     eng.setAssetLoader(getAsset);
     eng.load(note.elements, note.meta.camera, note.meta.paper);
     setPaper(note.meta.paper);
 
     setTitle(note.meta.title);
 
-    const autosave = createAutosave(note.meta, () => eng.snapshot());
+    // Saved once writing pauses, never while the pen or a finger is down.
+    const autosave = createAutosave(note.meta, () => eng.snapshot(), 1200, () => eng.isBusy());
     autosaveRef.current = autosave;
     // The library picture only needs redrawing if the drawing or the paper changed.
     let thumbStale = false;
@@ -363,6 +363,7 @@ function Chrome({
     [engine, letters, lettersLang, letterStyle, myWordsText, matchStyle, mineReady],
   );
   const threeFinger = useSettings((s) => s.threeFinger);
+  const showReadout = useSettings((s) => s.showReadout);
   const scribble = useSettings((s) => s.scribble);
   useEffect(() => engine.setGestures({ threeFinger, scribble }), [engine, threeFinger, scribble]);
   useEffect(
@@ -379,6 +380,14 @@ function Chrome({
   const stylusAuto = useSettings((s) => s.stylusAuto);
   const penSeen = useSettings((s) => s.penSeen);
   const barrelAction = useSettings((s) => s.barrelAction);
+  const fingers = useSettings((s) => s.fingers);
+  const fingersShown = useRef(fingers);
+  useEffect(() => {
+    if (fingersShown.current === fingers) return;
+    fingersShown.current = fingers;
+    if (fingers === 'pan') say('Fingers move the page; only the pen draws', 2500);
+    else if (fingers === 'draw') say('Fingers draw too', 2500);
+  }, [fingers]); // eslint-disable-line react-hooks/exhaustive-deps
   const eraserMode = tools.eraserMode;
   const eraserRadius = tools.eraserRadius;
   useEffect(
@@ -388,8 +397,9 @@ function Chrome({
         penSeen,
         barrel: barrelAction,
         eraser: { mode: eraserMode, radius: eraserRadius },
+        fingers,
       }),
-    [engine, stylusAuto, penSeen, barrelAction, eraserMode, eraserRadius],
+    [engine, stylusAuto, penSeen, barrelAction, eraserMode, eraserRadius, fingers],
   );
 
   // While the tip is down: any control it passes under
@@ -434,7 +444,11 @@ function Chrome({
     () =>
       engine.onRequest((req) => {
         if (req === 'pen-detected') {
-          useSettings.getState().set({ penSeen: true });
+          const st = useSettings.getState();
+          st.set({ penSeen: true, penNoticeSeen: true });
+          if (!st.penNoticeSeen && st.fingers === 'auto') {
+            say('Pen mode: fingers move the page. Tap the hand to change.', 5000);
+          }
           return;
         }
         if (req === 'focus') {
@@ -780,7 +794,7 @@ function Chrome({
         </div>
       )}
 
-      {showDebug && <DebugHud engine={engine} lower={!!onBack} />}
+      {(debugInAddress || showReadout) && <DebugHud engine={engine} lower={!!onBack} />}
     </div>
   );
 }
@@ -852,9 +866,20 @@ function TitlePill({
 function DebugHud({ engine, lower }: { engine: Engine; lower: boolean }) {
   const [info, setInfo] = useState<DebugInfo | null>(null);
 
+  // Every touch sample reports; the readout shows the latest five times a second.
   useEffect(() => {
-    engine.onDebug(setInfo);
-    return () => engine.onDebug(null);
+    let latest: DebugInfo | null = null;
+    engine.onDebug((d) => {
+      latest = d;
+    });
+    const timer = setInterval(() => {
+      if (latest) setInfo(latest);
+      latest = null;
+    }, 200);
+    return () => {
+      engine.onDebug(null);
+      clearInterval(timer);
+    };
   }, [engine]);
 
   const text = info

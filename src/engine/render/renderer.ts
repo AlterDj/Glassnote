@@ -95,7 +95,10 @@ export class Renderer {
     const view = visibleBounds(cam, this.width, this.height);
     const full: PaintEnv = { ...env, paperDark };
     for (const el of elements) {
-      if (!intersects(boundsOf(el), view)) continue;
+      const b = boundsOf(el);
+      if (!intersects(b, view)) continue;
+      // Far zoomed out, ink smaller than a pixel would only cost time.
+      if (el.type === 'stroke' && (b.maxX - b.minX) * cam.zoom < 0.75 && (b.maxY - b.minY) * cam.zoom < 0.75) continue;
       if (el.type === 'stroke') paintStroke(ctx, el, this.pathFor(el), paperDark);
       else paintBox(ctx, el, full);
     }
@@ -339,6 +342,57 @@ export class Renderer {
   }
 
   /** Thin the markings out as the view zooms away so they never turn into a grey haze. */
+  /**
+   * Move the painted scene to where the view now is, without repainting it: the scene
+   * was painted at `base`; null puts it back as painted. Used while the page is moving.
+   */
+  setSceneOffset(base: Camera | null, cam: Camera): void {
+    const style = this.sceneCanvas.style;
+    if (!base) {
+      if (style.transform) style.transform = '';
+      return;
+    }
+    const s = cam.zoom / base.zoom;
+    const tx = (base.x - cam.x) * cam.zoom;
+    const ty = (base.y - cam.y) * cam.zoom;
+    style.transformOrigin = '0 0';
+    style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${s})`;
+  }
+
+  /**
+   * The paper as a CSS background for the canvas's container: what shows at the edges
+   * while a moved scene has not been repainted yet. It matches what drawScene paints.
+   */
+  paperBackground(cam: Camera, paper: Paper): { image: string; size: string; position: string } {
+    const dark = isDarkColor(paper.color);
+    const tint = dark ? '255, 255, 255' : '50, 55, 70';
+    const mod = (v: number, m: number) => ((v % m) + m) % m;
+    if (paper.pattern === 'blank') return { image: 'none', size: 'auto', position: '0 0' };
+    if (paper.pattern === 'dots') {
+      const step = this.screenStep(DOT_STEP, cam.zoom, 14) * cam.zoom;
+      const r = Math.max(0.7, Math.min(1.5, 1.1 * cam.zoom));
+      const ox = mod(-cam.x * cam.zoom, step) - step / 2;
+      const oy = mod(-cam.y * cam.zoom, step) - step / 2;
+      return {
+        image: `radial-gradient(circle, rgba(${tint}, ${dark ? 0.22 : 0.2}) ${r}px, transparent ${r + 0.6}px)`,
+        size: `${step}px ${step}px`,
+        position: `${ox}px ${oy}px`,
+      };
+    }
+    const step = this.screenStep(paper.pattern === 'grid' ? GRID_STEP : RULE_STEP, cam.zoom, 10) * cam.zoom;
+    const line = `rgba(${tint}, ${dark ? 0.13 : 0.11})`;
+    const oy = mod(-cam.y * cam.zoom, step);
+    if (paper.pattern === 'ruled') {
+      return { image: `linear-gradient(to bottom, ${line} 1px, transparent 1px)`, size: `100% ${step}px`, position: `0 ${oy}px` };
+    }
+    const ox = mod(-cam.x * cam.zoom, step);
+    return {
+      image: `linear-gradient(to bottom, ${line} 1px, transparent 1px), linear-gradient(to right, ${line} 1px, transparent 1px)`,
+      size: `${step}px ${step}px`,
+      position: `${ox}px ${oy}px`,
+    };
+  }
+
   private screenStep(base: number, zoom: number, minPx: number): number {
     let step = base;
     while (step * zoom < minPx) step *= 2;

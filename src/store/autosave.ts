@@ -8,7 +8,11 @@ type Snapshot = () => { elements: SceneElement[]; camera: Camera; paper: Paper }
  * Debounced saving for one open note. Ink changes rewrite the note's elements;
  * camera and paper changes rewrite just the small metadata record.
  */
-export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500) {
+/**
+ * Saves the note a moment after it changes. `busy` says the pen or a finger is down: then
+ * the save waits, so writing is never interrupted by one.
+ */
+export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500, busy: () => boolean = () => false) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let docDirty = false;
   let metaDirty = false;
@@ -36,19 +40,30 @@ export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500
     }
   }
 
+  /** When the delay is up: wait while a touch is down, then save when the browser is idle. */
+  function later(): void {
+    if (busy()) {
+      timer = setTimeout(later, 300);
+      return;
+    }
+    const idle = (globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) idle(() => void write(), { timeout: 1000 });
+    else void write();
+  }
+
   return {
     schedule(kind: 'doc' | 'camera' | 'meta'): void {
       if (kind === 'doc') docDirty = true;
       else metaDirty = true;
       clearTimeout(timer);
-      timer = setTimeout(() => void write(), delayMs);
+      timer = setTimeout(later, delayMs);
     },
     /** Change details the editor owns besides the drawing, such as the title. */
     update(patch: Partial<Pick<NoteMeta, 'title'>>): void {
       current = { ...current, ...patch };
       metaDirty = true;
       clearTimeout(timer);
-      timer = setTimeout(() => void write(), delayMs);
+      timer = setTimeout(later, delayMs);
     },
     /** The note's details as last known here. */
     meta: (): NoteMeta => current,
