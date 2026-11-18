@@ -32,6 +32,7 @@ import {
   UndoIcon,
 } from '../icons';
 import { addImage, firstImage } from '../images';
+import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
 import { useHandwriting } from '../state/handwriting';
@@ -223,7 +224,13 @@ function Chrome({
     statusTimer.current = setTimeout(() => setStatus(''), 3500);
   };
 
-  const placeTableRef = useRef<((table: ImportedTable | null) => void) | null>(null);
+  const pasteDataRef = useRef<((data: Pasted, at?: { x: number; y: number }) => void) | null>(null);
+  /** Where on the page the Paste menu is showing; null when it is not. */
+  const [pasteAt, setPasteAt] = useState<{ x: number; y: number } | null>(null);
+  const pasteAtRef = useRef(pasteAt);
+  pasteAtRef.current = pasteAt;
+  /** The clipboard could not be read: a box to paste into with the phone's own menu. */
+  const [pasteBox, setPasteBox] = useState(false);
   const say = (text: string, ms = 3500) => {
     clearTimeout(statusTimer.current);
     setStatus(text);
@@ -231,15 +238,58 @@ function Chrome({
   };
 
   /** A table brought in: on the page, selected, and a word about what came across. */
-  const placeTable = (table: ImportedTable | null) => {
+  const placeTable = (table: ImportedTable | null, at?: { x: number; y: number }) => {
     if (!table) return say('No table found there');
-    const el = engine.insertTable(table);
+    const el = engine.insertTable(table, at);
     if (!el) return say('That table was empty');
     const size = `${el.rows.length} × ${el.colWidths.length}`;
     say(table.truncated ? `Table added (${size}); the rest was too large to bring in` : `Table added: ${size}`);
   };
 
-  placeTableRef.current = placeTable;
+  const closePaste = () => {
+    setPasteAt(null);
+    setPasteBox(false);
+    engine.dismissPasteMenu();
+  };
+
+  /** Whatever was copied, on the page: a picture, a table, or else the text in a text box. */
+  const pasteData = (data: Pasted, at?: { x: number; y: number }) => {
+    closePaste();
+    if (data.image) {
+      void addImage(engine, data.image, at).then(
+        () => say('Picture added', 2000),
+        (err) => {
+          console.error('Could not add the picture', err);
+          say('That picture could not be added');
+        },
+      );
+      return;
+    }
+    const table = parseClipboardTable(data.html, data.text);
+    if (table) return placeTable(table, at);
+    const text = data.text ?? (data.html ? htmlText(data.html) : '');
+    if (text.trim() && engine.insertText(text, at)) return say('Text added', 2000);
+    say('Nothing to paste. Copy some text, a table or a picture first.');
+  };
+
+  pasteDataRef.current = pasteData;
+
+  /** Phones have no paste key on a canvas: read the clipboard when asked, or offer a box. */
+  const pasteFromClipboard = async (at?: { x: number; y: number }) => {
+    try {
+      const data = await readClipboard();
+      if (isEmpty(data)) {
+        closePaste();
+        return say('Nothing to paste. Copy some text, a table or a picture first.');
+      }
+      pasteData(data, at);
+    } catch (err) {
+      // Not allowed to read it: the phone's own Paste works in a box.
+      console.info('Clipboard not readable here; offering a paste box', err);
+      setPasteAt(at ?? pasteAtRef.current);
+      setPasteBox(true);
+    }
+  };
 
   const addTableFile = async (file: File) => {
     try {
@@ -247,26 +297,6 @@ function Chrome({
     } catch (err) {
       console.error('Could not read the table', err);
       say(err instanceof Error ? err.message : 'That table could not be read');
-    }
-  };
-
-  /** Phones have no paste key on a canvas: read the clipboard when asked. */
-  const pasteTable = async () => {
-    try {
-      let html: string | undefined;
-      let text: string | undefined;
-      if (navigator.clipboard?.read) {
-        for (const item of await navigator.clipboard.read()) {
-          if (!html && item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
-          if (!text && item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
-        }
-      } else {
-        text = await navigator.clipboard.readText();
-      }
-      placeTable(parseClipboardTable(html, text));
-    } catch (err) {
-      console.error('Could not read the clipboard', err);
-      say('The clipboard could not be read; try pasting with the keyboard');
     }
   };
 
@@ -456,6 +486,12 @@ function Chrome({
           setSheet(null);
           return;
         }
+        if (req === 'paste-menu') {
+          const at = engine.pastePoint();
+          setPasteBox(false);
+          setPasteAt(at ? { ...at } : null);
+          return;
+        }
         if (req === 'letters-offline') {
           clearTimeout(statusTimer.current);
           setStatus("Couldn't reach the handwriting reader; your writing stays as ink");
@@ -472,7 +508,15 @@ function Chrome({
 
   // Touching the canvas, or pressing Escape, puts any open sheet away.
   useEffect(() => {
-    const close = () => setSheet(null);
+    const close = () => {
+      setSheet(null);
+      // The Paste menu goes too.
+      if (pasteAtRef.current) {
+        setPasteAt(null);
+        setPasteBox(false);
+        engine.dismissPasteMenu();
+      }
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
@@ -490,23 +534,17 @@ function Chrome({
     };
   }, [engine]);
 
-  // Pictures can also be pasted straight in.
+  // Pictures, tables and text can also be pasted straight in with the keyboard.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      // Typing somewhere: the paste is for that.
+      // Typing somewhere: the paste is for that. (The paste box handles its own.)
       const target = document.activeElement;
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return;
-      const file = firstImage(e.clipboardData?.files);
-      if (file) {
-        e.preventDefault();
-        void addImage(engine, file).catch((err) => console.error('Could not add the picture', err));
-        return;
-      }
-      const table = parseClipboardTable(e.clipboardData?.getData('text/html'), e.clipboardData?.getData('text/plain'));
-      if (table) {
-        e.preventDefault();
-        placeTableRef.current?.(table);
-      }
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+      const data = fromPasteEvent(e.clipboardData);
+      if (isEmpty(data)) return;
+      e.preventDefault();
+      pasteDataRef.current?.(data, pasteAtRef.current ?? undefined);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -679,11 +717,11 @@ function Chrome({
                 className="row"
                 onClick={() => {
                   setSheet(null);
-                  void pasteTable();
+                  void pasteFromClipboard();
                 }}
               >
                 <PasteIcon />
-                <span className="row__label">Paste a table</span>
+                <span className="row__label">Paste text, a table or a picture</span>
               </button>
               <button type="button" className="row" onClick={() => pick(noteRef)}>
                 <NoteFileIcon />
@@ -692,7 +730,8 @@ function Chrome({
             </div>
             <p className="sheet__note">
               Pictures, PDF pages and tables land on this page. Copy a table in Notion, Sheets or
-              Docs and paste it here. A note or backup file is added to your library.
+              Docs and paste it here, or press and hold on the page to paste. A note or backup
+              file is added to your library.
             </p>
           </motion.div>
         ) : toolSheet ? (
@@ -781,6 +820,32 @@ function Chrome({
           if (file) void addNoteFile(file);
         }}
       />
+
+      <AnimatePresence>
+        {pasteAt && !pasteBox && (
+          <motion.button
+            key="paste"
+            type="button"
+            className="paste-pill glass"
+            style={pillPlace(engine, pasteAt)}
+            initial={{ opacity: 0, scale: 0.9, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.1 } }}
+            transition={SPRING}
+            onClick={() => void pasteFromClipboard(pasteAt)}
+          >
+            <PasteIcon />
+            Paste
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {pasteBox && (
+        <PasteBox
+          onPaste={(data) => pasteData(data, pasteAtRef.current ?? undefined)}
+          onClose={closePaste}
+        />
+      )}
 
       {status && (
         <div className="dock glass notice notice--status" role="status">
@@ -897,6 +962,69 @@ function DebugHud({ engine, lower }: { engine: Engine; lower: boolean }) {
   return (
     <div className={lower ? 'dock glass debug-hud debug-hud--second' : 'dock glass debug-hud'}>
       {text}
+    </div>
+  );
+}
+
+/** The Paste button sits just above where the page was held, kept on screen. */
+function pillPlace(engine: Engine, at: { x: number; y: number }): React.CSSProperties {
+  const r = engine.host.getBoundingClientRect();
+  const x = Math.max(8, Math.min(r.left + at.x - 52, window.innerWidth - 112));
+  const y = r.top + at.y - 68;
+  return { left: x, top: y < 8 ? r.top + at.y + 28 : y };
+}
+
+/**
+ * When the page may not read the clipboard itself, the phone's own Paste still works in a
+ * box: press and hold in it, choose Paste, and what lands is put on the page.
+ */
+function PasteBox({ onPaste, onClose }: { onPaste(data: Pasted): void; onClose(): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
+  // Some keyboards paste by typing it in (their clipboard strip) rather than a paste event.
+  const onInput = (e: React.FormEvent<HTMLDivElement>) => {
+    const native = e.nativeEvent as InputEvent;
+    const el = e.currentTarget;
+    const typedOne = native.inputType === 'insertText' && (native.data?.length ?? 0) <= 1;
+    if (typedOne) return;
+    const html = el.innerHTML;
+    const text = el.innerText;
+    if (!text.trim() && !el.querySelector('img')) return;
+    const img = el.querySelector('img');
+    if (img?.src.startsWith('data:')) {
+      void fetch(img.src)
+        .then((r) => r.blob())
+        .then((image) => onPaste({ image }));
+      return;
+    }
+    onPaste({ image: null, html, text });
+  };
+  return (
+    <div className="paste-box glass" role="dialog" aria-label="Paste">
+      <p className="paste-box__hint">Press and hold in the box, then choose Paste.</p>
+      <div
+        ref={box}
+        className="paste-box__field"
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-label="Paste here"
+        aria-multiline="true"
+        onPaste={(e) => {
+          e.preventDefault();
+          const data = fromPasteEvent(e.clipboardData);
+          if (isEmpty(data)) return;
+          onPaste(data);
+        }}
+        onInput={onInput}
+      />
+      <div className="paste-box__foot">
+        <button type="button" className="soft-button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

@@ -303,7 +303,7 @@ export function Library({
         {!tutorialSeen && (
           <div className="tour-card" role="note">
             <TutorialIcon />
-            <p>New here? A one-minute tour of what Glassnote can do.</p>
+            <p>New here? Take the one-minute tour.</p>
             <button type="button" className="solid-button" onClick={() => setMenu({ kind: 'tutorial' })}>
               Show me
             </button>
