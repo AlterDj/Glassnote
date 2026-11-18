@@ -19,6 +19,7 @@ import {
   type ShapeElement,
 } from '../engine/types';
 import { tableColors } from '../engine/render/paint';
+import { tableFillColor } from '../engine/table/fill';
 import { cellRect, cellStyle, layoutTable } from '../engine/table/layout';
 
 export interface SvgSource {
@@ -115,6 +116,8 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
       const ink = resolveColor(el.color, paperDark);
       const line = Math.max(0.6, el.fontSize * 0.05);
       let inner = '';
+      const fill = tableFillColor(el.fill, paperDark);
+      if (fill) inner += `<rect x="${n(x)}" y="${n(y)}" width="${n(L.width)}" height="${n(L.height)}" fill="${fill}"/>`;
       if (el.header && L.rowY.length > 1) {
         inner += `<rect x="${n(x)}" y="${n(y)}" width="${n(L.width)}" height="${n(L.rowY[1])}" fill="${colors.header}"/>`;
       }
@@ -131,6 +134,7 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
         }),
       );
       inner += `<path d="${grid}" fill="none" stroke="${colors.grid}" stroke-width="${n(line)}"/>`;
+      inner += `<rect x="${n(x)}" y="${n(y)}" width="${n(L.width)}" height="${n(L.height)}" fill="none" stroke="${colors.edge}" stroke-width="${n(line)}"/>`;
       return `${open}${inner}</g>`;
     }
   }

@@ -9,6 +9,7 @@ import type {
   TableElement,
   TextElement,
 } from '../types';
+import { tableFillColor } from '../table/fill';
 import { cellRect, cellStyle, layoutTable } from '../table/layout';
 
 const GRAIN_TILE = 128;
@@ -95,8 +96,8 @@ export interface PaintEnv {
 /** Colours for a table on light or dark paper. */
 export function tableColors(paperDark: boolean) {
   return paperDark
-    ? { grid: 'rgba(255, 255, 255, 0.22)', header: 'rgba(255, 255, 255, 0.07)', link: '#8db4ff' }
-    : { grid: 'rgba(20, 22, 34, 0.2)', header: 'rgba(20, 22, 34, 0.05)', link: '#2557d6' };
+    ? { grid: 'rgba(255, 255, 255, 0.2)', edge: 'rgba(255, 255, 255, 0.3)', header: 'rgba(255, 255, 255, 0.07)', link: '#8db4ff' }
+    : { grid: 'rgba(20, 22, 34, 0.18)', edge: 'rgba(20, 22, 34, 0.3)', header: 'rgba(20, 22, 34, 0.05)', link: '#2557d6' };
 }
 
 function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintEnv): void {
@@ -107,6 +108,12 @@ function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintE
   const y0 = -el.h / 2;
   const line = Math.max(0.6, el.fontSize * 0.05);
   const lineH = el.fontSize * LINE_HEIGHT;
+
+  const fill = tableFillColor(el.fill, env.paperDark);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x0, y0, L.width, L.height);
+  }
 
   if (el.header && L.rowY.length > 1) {
     ctx.fillStyle = colors.header;
@@ -129,6 +136,9 @@ function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintE
   ctx.lineWidth = line;
   ctx.strokeStyle = colors.grid;
   ctx.stroke();
+  // A firmer outer edge, so the card stands off the paper.
+  ctx.strokeStyle = colors.edge;
+  ctx.strokeRect(x0, y0, L.width, L.height);
 
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';

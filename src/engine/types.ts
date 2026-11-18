@@ -101,6 +101,8 @@ export interface TableElement extends ElementBase, Box {
   fontSize: number;
   font?: TextFont;
   color: string;
+  /** The table's background (see table/fill.ts); unset is the plain card. */
+  fill?: string;
   /** How tall handwriting written in each row needs it to be; kept up to date by the engine. */
   inkRows?: number[];
 }

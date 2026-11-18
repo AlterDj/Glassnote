@@ -443,6 +443,19 @@ input:focus-visible,
   cursor: pointer;
 }
 
+/* Table backgrounds are squares, so they read as fills rather than inks. */
+.swatch--fill {
+  border-radius: 9px;
+}
+
+.swatch--fill.swatch--fill::after {
+  border-radius: 12px;
+}
+
+.swatch--none {
+  background: linear-gradient(135deg, transparent 46%, #d3332b 46% 54%, transparent 54%);
+}
+
 /* Selection is a ring around the swatch, so the colour itself is never covered. */
 .swatch::after {
   content: '';
@@ -947,4 +960,69 @@ input:focus-visible,
     translate: none;
     max-width: calc(100% - 2 * var(--gap) - var(--bar) - 10px - var(--safe-left) - var(--safe-right));
   }
+}
+
+/* ── Paste ──────────────────────────────────────────────────────────────── */
+
+.paste-pill {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paste-pill svg {
+  width: 20px;
+  height: 20px;
+}
+
+.paste-box {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: calc(var(--safe-top) + 72px);
+  width: min(360px, calc(100vw - 32px));
+  translate: -50% 0;
+  padding: 14px;
+  border-radius: 20px;
+}
+
+.paste-box__hint {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.paste-box__field {
+  min-height: 72px;
+  max-height: 160px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--well);
+  outline: 2px dashed var(--rule);
+  outline-offset: -2px;
+  font-size: 15px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.paste-box__field:focus {
+  outline-color: var(--solid);
+}
+
+.paste-box__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
 }
