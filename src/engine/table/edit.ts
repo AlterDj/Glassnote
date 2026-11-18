@@ -146,3 +146,10 @@ export function toHTML(t: TableElement): string {
     .join('');
   return `<table>${body}</table>`;
 }
+
+/** A new table's cells: all empty, with a header row. */
+export function emptyTable(rows: number, cols: number): { rows: TableCell[][]; header: boolean } {
+  const r = Math.max(1, Math.min(20, Math.round(rows)));
+  const c = Math.max(1, Math.min(12, Math.round(cols)));
+  return { rows: Array.from({ length: r }, () => Array.from({ length: c }, () => ({ text: '' }))), header: true };
+}

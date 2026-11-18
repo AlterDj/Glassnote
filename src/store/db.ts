@@ -1,3 +1,4 @@
+import { defaultSetup, type PageSetup } from '../engine/pageSetup';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { AUTO_INK, defaultPaper } from '../engine/pens';
 import { newId, type Paper, type SceneElement } from '../engine/types';
@@ -94,14 +95,20 @@ export async function listNotes(): Promise<NoteMeta[]> {
 }
 
 /** A new, empty note that has not been written to storage. */
-export function blankNote(title = DEFAULT_TITLE, folderId: string | null = null): LoadedNote {
+export function blankNote(
+  title = DEFAULT_TITLE,
+  folderId: string | null = null,
+  pages?: Partial<PageSetup>,
+): LoadedNote {
   const now = Date.now();
+  const base = defaultPaper();
   const meta: NoteMeta = {
     id: newId(),
     title,
     createdAt: now,
     updatedAt: now,
-    paper: defaultPaper(),
+    // Class mode starts on ruled school paper.
+    paper: pages ? { ...base, pattern: 'ruled', pages: { ...defaultSetup(), ...pages } } : base,
     camera: { x: 0, y: 0, zoom: 1 },
     folderId,
     pinned: false,
@@ -112,8 +119,9 @@ export function blankNote(title = DEFAULT_TITLE, folderId: string | null = null)
 export async function createNote(
   title = DEFAULT_TITLE,
   folderId: string | null = null,
+  pages?: Partial<PageSetup>,
 ): Promise<LoadedNote> {
-  const note = blankNote(title, folderId);
+  const note = blankNote(title, folderId, pages);
   await saveNote(note.meta, []);
   return note;
 }

@@ -1,4 +1,5 @@
-import { boundsOf, intersects } from '../geometry';
+import { boundsOf, intersects, unionBounds } from '../geometry';
+import { activePages, deskColor, pageCount } from '../pageSetup';
 import { strokePathData } from '../ink/outline';
 import { PENS, resolveColor } from '../pens';
 import { frameOnScreen } from '../select';
@@ -6,6 +7,7 @@ import { RULER_HALF, rulerDegrees, type Ruler } from '../tools/ruler';
 import { isDarkColor, type Box, type Paper, type SceneElement, type StrokeElement } from '../types';
 import { visibleBounds, type Camera } from '../viewport';
 import { paintBox, paintStroke, type PaintEnv } from './paint';
+import { drawPages, mixHex } from './pagesPaint';
 
 const DOT_STEP = 24;
 const GRID_STEP = 24;
@@ -83,8 +85,32 @@ export class Renderer {
     const paperDark = !inkOnly && isDarkColor(paper.color);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const setup = inkOnly ? null : activePages(paper);
+    const view = visibleBounds(cam, this.width, this.height);
     if (inkOnly) {
       ctx.clearRect(0, 0, this.width, this.height);
+    } else if (setup) {
+      // The desk shows round the pages; while switching, the canvas fades into them.
+      const amount = Math.max(0, Math.min(1, env.pagesAmount ?? 1));
+      ctx.fillStyle = amount >= 1 ? deskColor(paperDark) : mixHex(paper.color, deskColor(paperDark), amount);
+      ctx.fillRect(0, 0, this.width, this.height);
+      if (amount < 1) {
+        ctx.globalAlpha = 1 - amount;
+        this.drawPattern(ctx, cam, paper, paperDark);
+        ctx.globalAlpha = 1;
+      }
+      this.applyCamera(ctx, cam);
+      drawPages(ctx, {
+        zoom: cam.zoom,
+        scale: cam.zoom * dpr,
+        view,
+        paper,
+        setup,
+        count: env.pageCount ?? pageCount(setup, unionBounds(elements)),
+        amount,
+        dark: paperDark,
+        ghost: env.pageGhost ?? false,
+      });
     } else {
       ctx.fillStyle = paper.color;
       ctx.fillRect(0, 0, this.width, this.height);
@@ -92,7 +118,6 @@ export class Renderer {
     }
 
     this.applyCamera(ctx, cam);
-    const view = visibleBounds(cam, this.width, this.height);
     const full: PaintEnv = { ...env, paperDark };
     for (const el of elements) {
       const b = boundsOf(el);
@@ -367,7 +392,8 @@ export class Renderer {
     const dark = isDarkColor(paper.color);
     const tint = dark ? '255, 255, 255' : '50, 55, 70';
     const mod = (v: number, m: number) => ((v % m) + m) % m;
-    if (paper.pattern === 'blank') return { image: 'none', size: 'auto', position: '0 0' };
+    // On pages, the edges show plain desk until the next repaint.
+    if (paper.pattern === 'blank' || activePages(paper)) return { image: 'none', size: 'auto', position: '0 0' };
     if (paper.pattern === 'dots') {
       const step = this.screenStep(DOT_STEP, cam.zoom, 14) * cam.zoom;
       const r = Math.max(0.7, Math.min(1.5, 1.1 * cam.zoom));

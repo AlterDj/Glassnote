@@ -5,7 +5,7 @@ import type { TextFont } from '../../engine/text';
 import { PAPER_COLORS, PAPER_PATTERNS, PENS, resolveColor } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { Segmented, SizeSlider, SPRING, StrokeSample, Swatches } from '../controls/controls';
-import { AddKindIcon, ImageIcon, LaserIcon, LettersIcon, NeatIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
+import { AddKindIcon, ImageIcon, PagesIcon, LaserIcon, LettersIcon, NeatIcon, PdfIcon, PlusIcon, RulerIcon } from '../icons';
 import { LETTER_LANGS, useSettings } from '../state/settings';
 import { HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS } from '../palette';
 import {
@@ -20,7 +20,8 @@ import {
   type AddKind,
 } from '../state/tools';
 import { SurfaceDark } from '../surface';
-import { TABLE_FILLS } from '../../engine/table/fill';
+import { activePages, type LineSpacing, type Orientation, type PageSetup, type PageSize, type PageTemplate } from '../../engine/pageSetup';
+import { ORIENTATION_OPTIONS, PAGE_SIZE_OPTIONS, SPACING_OPTIONS, TEMPLATE_OPTIONS } from '../pages/options';
 
 export type SheetId = 'pen' | 'highlighter' | 'eraser' | 'add' | 'color' | 'paper';
 
@@ -260,6 +261,7 @@ function EraserSheet() {
 const ADD_LABELS: Record<AddKind, string> = {
   sticky: 'Sticky note',
   text: 'Text',
+  table: 'Table',
   rect: 'Rectangle',
   ellipse: 'Ellipse',
   triangle: 'Triangle',
@@ -267,15 +269,46 @@ const ADD_LABELS: Record<AddKind, string> = {
   arrow: 'Arrow',
 };
 
+const PICK_MAX = 8;
+
+/** Choose a new table's size by tapping a cell of a small grid: rows down, columns across. */
+function TableSizePicker({ rows, cols, onPick }: { rows: number; cols: number; onPick(rows: number, cols: number): void }) {
+  return (
+    <div className="table-pick">
+      <div className="table-pick__grid" role="grid" aria-label="Table size">
+        {Array.from({ length: PICK_MAX }, (_, r) => (
+          <div key={r} role="row" className="table-pick__row">
+            {Array.from({ length: PICK_MAX }, (_, c) => (
+              <button
+                key={c}
+                type="button"
+                role="gridcell"
+                className="table-pick__cell"
+                data-on={r < rows && c < cols}
+                aria-label={`${r + 1} rows by ${c + 1} columns`}
+                aria-selected={r + 1 === rows && c + 1 === cols}
+                onClick={() => onPick(r + 1, c + 1)}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      <span className="table-pick__size" aria-live="polite">
+        {rows} × {cols}
+      </span>
+    </div>
+  );
+}
+
 /** Everything that is placed rather than drawn: notes, text, pictures and shapes. */
 function AddSheet({ onPickImage, onPickPdf }: { onPickImage(): void; onPickPdf(): void }) {
   const t = useTools();
-  const isShape = t.addKind !== 'sticky' && t.addKind !== 'text';
+  const isShape = t.addKind !== 'sticky' && t.addKind !== 'text' && t.addKind !== 'table';
 
   return (
     <Sheet anchor="tools" label="Add to the page">
       <div className="add-grid add-grid--pairs">
-        {(['sticky', 'text'] as const).map((kind) => (
+        {(['sticky', 'text', 'table'] as const).map((kind) => (
           <button
             key={kind}
             type="button"
@@ -347,6 +380,12 @@ function AddSheet({ onPickImage, onPickPdf }: { onPickImage(): void; onPickPdf()
           <p className="sheet__note">Tap the page to start typing there.</p>
         </>
       )}
+      {t.addKind === 'table' && (
+        <>
+          <TableSizePicker rows={t.tableRows ?? 3} cols={t.tableCols ?? 3} onPick={t.setTableSize} />
+          <p className="sheet__note">Tap the page to put a table there and type in it.</p>
+        </>
+      )}
       {isShape && (
         <>
           <SizeSlider
@@ -378,24 +417,6 @@ function ColorSheet({ engine, selection }: { engine: Engine; selection: Selectio
           value=""
           onPick={(c) => engine.recolorSelection(c)}
         />
-        {selection.table && <p className="sheet__note">Table background</p>}
-        {selection.table && (
-          <div className="swatches" role="radiogroup" aria-label="Table background">
-            {TABLE_FILLS.map((f) => (
-              <button
-                key={f.fill}
-                type="button"
-                role="radio"
-                className={`swatch swatch--fill${f.fill === 'none' ? ' swatch--none' : ''}`}
-                aria-checked={selection.table?.fill === f.fill}
-                aria-label={`${f.label} background`}
-                title={`${f.label} background`}
-                style={f.fill === 'none' ? undefined : { background: dark ? f.dark : f.light }}
-                onClick={() => engine.setTableFill(f.fill)}
-              />
-            ))}
-          </div>
-        )}
         {selection.hasText && (
           <Segmented
             label="Font of the selection"
@@ -482,9 +503,30 @@ function ColorSheet({ engine, selection }: { engine: Engine; selection: Selectio
   );
 }
 
-function PaperSheet({ paper, onChange }: { paper: Paper; onChange(paper: Paper): void }) {
+function PaperSheet({
+  paper,
+  onChange,
+  engine,
+  onPages,
+}: {
+  paper: Paper;
+  onChange(paper: Paper): void;
+  engine: Engine;
+  onPages(): void;
+}) {
+  const setup = activePages(paper);
+  const set = (patch: Partial<PageSetup>) => setup && onChange({ ...paper, pages: { ...setup, ...patch } });
   return (
-    <Sheet anchor="top" label="Paper">
+    <Sheet anchor="top" label="Paper and pages">
+      <Segmented<'canvas' | 'pages'>
+        label="Layout"
+        value={setup ? 'pages' : 'canvas'}
+        options={[
+          { value: 'canvas', label: 'Endless canvas' },
+          { value: 'pages', label: 'Pages' },
+        ]}
+        onChange={(v) => onChange(engine.paperWithPages(v === 'pages'))}
+      />
       <div className="paper-grid" role="radiogroup" aria-label="Paper colour">
         {PAPER_COLORS.map((p) => (
           <button
@@ -519,7 +561,54 @@ function PaperSheet({ paper, onChange }: { paper: Paper; onChange(paper: Paper):
           </button>
         ))}
       </div>
+      {setup && (
+        <>
+          <p className="sheet__label">Page</p>
+          <Segmented<PageSize> label="Page size" value={setup.size} options={PAGE_SIZE_OPTIONS} onChange={(size) => set({ size })} />
+          <Segmented<Orientation>
+            label="Orientation"
+            value={setup.orientation}
+            options={ORIENTATION_OPTIONS}
+            onChange={(orientation) => set({ orientation })}
+          />
+          {paper.pattern === 'ruled' && (
+            <Segmented<LineSpacing>
+              label="Line spacing"
+              value={setup.spacing}
+              options={SPACING_OPTIONS}
+              onChange={(spacing) => set({ spacing })}
+            />
+          )}
+          <Segmented<PageTemplate>
+            label="Layout of each page"
+            value={setup.template}
+            options={TEMPLATE_OPTIONS}
+            onChange={(template) => set({ template })}
+          />
+          <div className="rows rows--sheet">
+            {setup.template === 'plain' && (
+              <SheetSwitch label="Margin line" value={setup.margin} onChange={(margin) => set({ margin })} />
+            )}
+            <SheetSwitch label="Topic and date" value={setup.header} onChange={(header) => set({ header })} />
+            <SheetSwitch label="Page numbers" value={setup.numbers} onChange={(numbers) => set({ numbers })} />
+            <SheetSwitch label="Add pages as I write" value={setup.auto} onChange={(auto) => set({ auto })} />
+          </div>
+          <button type="button" className="soft-button" onClick={onPages}>
+            <PagesIcon />
+            All pages
+          </button>
+        </>
+      )}
     </Sheet>
+  );
+}
+
+function SheetSwitch({ label, value, onChange }: { label: string; value: boolean; onChange(value: boolean): void }) {
+  return (
+    <button type="button" role="switch" className="row row--switch row--compact" aria-checked={value} onClick={() => onChange(!value)}>
+      <span className="row__label">{label}</span>
+      <span className="switch" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -531,6 +620,7 @@ export function SheetFor({
   onPaper,
   onPickImage,
   onPickPdf,
+  onPages,
 }: {
   sheet: SheetId;
   engine: Engine;
@@ -539,6 +629,7 @@ export function SheetFor({
   onPaper(paper: Paper): void;
   onPickImage(): void;
   onPickPdf(): void;
+  onPages(): void;
 }) {
   switch (sheet) {
     case 'pen':
@@ -552,6 +643,6 @@ export function SheetFor({
     case 'color':
       return <ColorSheet engine={engine} selection={selection} />;
     case 'paper':
-      return <PaperSheet paper={paper} onChange={onPaper} />;
+      return <PaperSheet paper={paper} onChange={onPaper} engine={engine} onPages={onPages} />;
   }
 }

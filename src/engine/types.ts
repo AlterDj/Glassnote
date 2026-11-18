@@ -1,3 +1,4 @@
+import type { PageSetup } from './pageSetup';
 import type { TextFont } from './text';
 
 export interface Bounds {
@@ -114,7 +115,10 @@ export type PaperPattern = 'blank' | 'dots' | 'ruled' | 'grid';
 
 export interface Paper {
   color: string;
+  /** On pages, the pattern is laid out on each page rather than across the canvas. */
   pattern: PaperPattern;
+  /** Class mode: the note is a column of pages. Kept, switched off, when back on the canvas. */
+  pages?: PageSetup;
 }
 
 export type ToolConfig =
@@ -125,6 +129,8 @@ export type ToolConfig =
   | { type: 'shape'; kind: ShapeKind; color: string; size: number }
   | { type: 'text'; color: string; fontSize: number; font: TextFont; weight: number }
   | { type: 'sticky'; color: string; font: TextFont }
+  /** Places a new table of this size where the page is tapped. */
+  | { type: 'table'; rows: number; cols: number }
   /** Draws a glowing trail that fades away and is never part of the note. */
   | { type: 'laser' };
 

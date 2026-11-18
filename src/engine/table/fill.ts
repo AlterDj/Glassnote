@@ -7,7 +7,7 @@
 export type TableFill = 'card' | 'none' | 'grey' | 'yellow' | 'blue' | 'green' | 'pink';
 
 export const TABLE_FILLS: { fill: TableFill; label: string; light: string; dark: string }[] = [
-  { fill: 'card', label: 'Card', light: '#ffffff', dark: '#2a2c31' },
+  { fill: 'card', label: 'Card', light: '#f2f4f8', dark: '#2c2f36' },
   { fill: 'grey', label: 'Grey', light: '#eef0f3', dark: '#33363d' },
   { fill: 'yellow', label: 'Yellow', light: '#fff4c7', dark: '#3b3622' },
   { fill: 'blue', label: 'Blue', light: '#e2edff', dark: '#1f2b40' },

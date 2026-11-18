@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Paper, SceneElement } from '../../engine/types';
 import { exportNote, fileName, FORMATS, type ExportFormat } from '../../export';
 import { canShareFiles, saveFile, shareFile, type Handed } from '../../export/save';
@@ -28,6 +28,7 @@ export function ExportPanel({
   title,
   load,
   selected,
+  pagesSetup,
   noteFile,
 }: {
   title: string;
@@ -35,6 +36,8 @@ export function ExportPanel({
   load(): Promise<ExportContent | null> | ExportContent | null;
   /** The selected elements, when there is a selection to export on its own. */
   selected?: () => SceneElement[];
+  /** On a pages note: how many pages and of what size. */
+  pagesSetup?: () => { count: number; size: string } | null;
   /** The note as a file that can be imported again; absent when it cannot be made. */
   noteFile?: () => Promise<Blob>;
 }) {
@@ -43,6 +46,12 @@ export function ExportPanel({
   const [paper, setPaper] = useState<'paper' | 'ink'>('paper');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  // A pages note: how many pages, and their size, for the PDF note.
+  const pagesNote = useMemo(() => {
+    const setup = pagesSetup?.();
+    if (!setup) return null;
+    return `${setup.count} ${setup.count === 1 ? 'page' : 'pages'}, ${setup.size}`;
+  }, [pagesSetup]);
 
   const report = (how: Handed) =>
     setStatus(how === 'saved' ? 'Saved.' : how === 'shared' ? 'Shared.' : '');
@@ -67,6 +76,7 @@ export function ExportPanel({
           withPaper: paper === 'paper',
           image: pictures.image,
           assetBlob: getAsset,
+          wholeNote: !(scope === 'selection' && selected),
         });
       } finally {
         pictures.close();
@@ -122,7 +132,11 @@ export function ExportPanel({
         onChange={setPaper}
       />
       <p className="sheet__note">
-        {format === 'pdf' && paper === 'ink' ? 'One page, on plain white.' : ABOUT[format]}
+        {pagesNote && format === 'pdf'
+          ? `${pagesNote}, one PDF page each at true size${paper === 'ink' ? ', on plain white' : ''}.`
+          : format === 'pdf' && paper === 'ink'
+            ? 'One page, on plain white.'
+            : ABOUT[format]}
       </p>
 
       <div className="export__actions">

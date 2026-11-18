@@ -1,3 +1,5 @@
+import { PAGE_SIZE_OPTIONS } from '../pages/options';
+import type { PageSize } from '../../engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
@@ -149,7 +151,8 @@ export function Library({
   );
 
   const newNote = async (from: DOMRect) => {
-    const note = await createNote(DEFAULT_TITLE, folderId);
+    const s = useSettings.getState();
+    const note = await createNote(DEFAULT_TITLE, folderId, s.newNotes === 'pages' ? { size: s.newPageSize } : undefined);
     onOpen(note.meta.id, from);
   };
 
@@ -592,6 +595,28 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
   const mineReady = useHandwriting((h) => h.ready);
   return (
     <>
+      <p className="sheet__label">New notes</p>
+      <Segmented<'canvas' | 'pages'>
+        label="New notes start as"
+        value={s.newNotes}
+        options={[
+          { value: 'canvas', label: 'Endless canvas' },
+          { value: 'pages', label: 'Pages' },
+        ]}
+        onChange={(newNotes) => s.set({ newNotes })}
+      />
+      {s.newNotes === 'pages' && (
+        <Segmented<PageSize>
+          label="Page size for new notes"
+          value={s.newPageSize}
+          options={PAGE_SIZE_OPTIONS}
+          onChange={(newPageSize) => s.set({ newPageSize })}
+        />
+      )}
+      <p className="sheet__note">
+        Pages suit lessons and study: A4 or A3 sheets with school paper, page numbers and a
+        PDF that prints true to size. Any note can switch in its Paper menu.
+      </p>
       <div className="rows">
         <Toggle
           label="Left-handed layout"

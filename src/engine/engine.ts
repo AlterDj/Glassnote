@@ -20,6 +20,7 @@ import { isScribble, scribbleTargets } from './ink/scribble';
 import { looksLikePen, noteInput, penOnlyFor, type FingerMode } from './input/pen';
 import {
   deleteCol,
+  emptyTable,
   deleteRow,
   insertCol,
   insertRow,
@@ -85,6 +86,7 @@ import {
 import {
   isDarkColor,
   newId,
+  type Bounds,
   type Box,
   type ImageElement,
   type Paper,
@@ -97,7 +99,8 @@ import {
   type TextElement,
   type ToolConfig,
 } from './types';
-import { fitBounds, lerpCamera, panBy, screenToWorld, zoomAt, type Camera } from './viewport';
+import { activePages, backdropColor, defaultSetup, ghostRect, pageCount, pageIndexAt, pageRect, pageSize, pagesBounds, setupAround, type PageSetup } from './pageSetup';
+import { fitBounds, lerpCamera, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
 
 export interface SelectionInfo {
   count: number;
@@ -109,7 +112,7 @@ export interface SelectionInfo {
   /** Text boxes (not only notes) are selected, so size and weight can be changed too. */
   hasTextBoxes: boolean;
   /** One table is selected: its size, header, and the cell last tapped. */
-  table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string } | null;
+  table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string; typing: boolean } | null;
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -129,6 +132,8 @@ export interface EngineState {
   selection: SelectionInfo | null;
   /** Whether the ruler is lying on the screen. */
   ruler: boolean;
+  /** Class mode: the page in view (from 0) and how many pages there are. */
+  page: { index: number; count: number } | null;
 }
 
 export interface DebugInfo {
@@ -149,7 +154,17 @@ export type PersistKind = 'doc' | 'camera' | 'meta';
  * just got selected, or go back to the previous tool because a note or text box has
  * been placed.
  */
-export type EngineRequest = 'use-lasso' | 'placed' | 'letters-offline' | 'pen-detected' | 'focus' | 'paste-menu';
+export type EngineRequest =
+  | 'use-lasso'
+  | 'placed'
+  | 'letters-offline'
+  | 'pen-detected'
+  | 'focus'
+  | 'paste-menu'
+  /** The engine changed the paper itself (a page was added): read it with `currentPaper()`. */
+  | 'paper'
+  /** Some writing is wider than a page, now that the note is in pages. */
+  | 'pages-overflow';
 
 /** Gestures that can be switched off, for devices whose own gestures get in the way. */
 export interface GestureConfig {
@@ -277,6 +292,14 @@ interface Editing {
 export class Engine {
   private tool: ToolConfig = { type: 'pen', pen: 'fountain', color: AUTO_INK, size: 3 };
   private paper: Paper = DEFAULT_PAPER;
+  /** Class mode: how far the pages have appeared, while switching (1 when settled). */
+  private pagesAmount = 1;
+  private pagesRaf = 0;
+  /** Pages fading away as the note goes back to the canvas. */
+  private fadingPages: PageSetup | null = null;
+  private fitPageOnOpen = false;
+  /** The number of pages, worked out again when the writing changes. */
+  private pageCountCache: number | null = null;
 
   private sceneCanvas: HTMLCanvasElement;
   private liveCanvas: HTMLCanvasElement;
@@ -427,6 +450,7 @@ export class Engine {
     zoom: 1,
     isEmpty: true,
     selection: null,
+    page: null,
     ruler: false,
   };
   private listeners = new Set<() => void>();
@@ -467,6 +491,13 @@ export class Engine {
         this.strokeMove(p);
       },
       strokeEnd: (p) => {
+        // A quick tap with the pen on the "Add page" place adds a page instead of a dot.
+        if (this.tappedGhost(p)) {
+          this.strokeCancel('system');
+          this.releaseFinger();
+          this.addPage();
+          return;
+        }
         if (this.pasteArmed) {
           // Held still and lifted: that was a request for the menu, not a dot.
           this.pasteArmed = false;
@@ -570,6 +601,11 @@ export class Engine {
     this.frame = null;
     if (camera) this.camera = { ...camera };
     if (paper) this.paper = paper;
+    this.pageCountCache = null;
+    // A new note in pages opens on page 1, fitted across the screen.
+    const untouched = !camera || (camera.x === 0 && camera.y === 0 && camera.zoom === 1);
+    this.fitPageOnOpen = !!this.pages() && elements.length === 0 && untouched;
+    this.applyPageFit();
     this.sceneDirty = true;
     this.liveDirty = true;
     this.requestFrame();
@@ -707,6 +743,22 @@ export class Engine {
     if (pages.length === 0) return;
     this.commitEditing();
     const existing = unionBounds(this.scene.elements);
+    const setup = this.pages();
+    if (setup) {
+      // On pages, each page of the document is laid on a page of its own, fitted to it.
+      const start = existing ? this.pageTotal(setup) : 0;
+      const placed: ImageElement[] = layoutPages(pages, 0, 0).map((el, k) => {
+        const r = pageRect(setup, start + k);
+        const k2 = Math.min((r.maxX - r.minX) / el.w, (r.maxY - r.minY) / el.h);
+        return { ...el, w: el.w * k2, h: el.h * k2, cx: (r.minX + r.maxX) / 2, cy: (r.minY + r.maxY) / 2 };
+      });
+      this.lastEvent = 'pages';
+      this.select([]);
+      this.setMinPages(start + pages.length);
+      this.commit(placed.map((el) => this.scene.add(el)));
+      this.goToPage(start);
+      return;
+    }
     const viewW = this.width / this.camera.zoom;
     const cx = existing ? (existing.minX + existing.maxX) / 2 : this.camera.x + viewW / 2;
     const top = existing ? existing.maxY + PAGE_GAP * 2 : this.camera.y + 24 / this.camera.zoom;
@@ -726,7 +778,13 @@ export class Engine {
   }
 
   setPaper(paper: Paper): void {
+    const was = this.pages();
     this.paper = paper;
+    this.pageCountCache = null;
+    const now = this.pages();
+    if (!was && now) this.pagesIn(now);
+    else if (was && !now) this.pagesOut(was);
+    this.syncState();
     this.sceneDirty = true;
     this.liveDirty = true;
     this.requestFrame();
@@ -758,6 +816,12 @@ export class Engine {
 
   /** Bring all content into view, or return to the origin if the note is empty. */
   fitContent(): void {
+    // On pages, fit the width of the page in view.
+    const setup = this.pages();
+    if (setup) {
+      this.animateTo(this.pageCamera(setup, this.pageInView()?.index ?? 0));
+      return;
+    }
     const b = unionBounds(this.scene.elements);
     const target = b ? fitBounds(b, this.width, this.height) : { x: 0, y: 0, zoom: 1 };
     this.animateTo(target);
@@ -862,6 +926,11 @@ export class Engine {
     });
   }
 
+  /** Finish typing in a text box, note or table cell. */
+  stopEditing(): void {
+    this.commitEditing();
+  }
+
   /** Fill the selected tables with a background (a key from table/fill.ts), as one undo step. */
   setTableFill(fill: string): void {
     this.updateSelected((el) => (el.type === 'table' ? { ...el, fill } : el));
@@ -949,6 +1018,7 @@ export class Engine {
     this.width = this.host.clientWidth;
     this.height = this.host.clientHeight;
     this.syncOrigin();
+    this.applyPageFit();
     this.renderer.resize(this.width, this.height, Math.min(window.devicePixelRatio || 1, 3));
     this.sceneDirty = true;
     this.liveDirty = true;
@@ -963,15 +1033,19 @@ export class Engine {
   private frameNow = (): void => {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    const drawnPaper = this.drawnPaper();
     const env = {
       image: (id: string) => this.imageFor(id),
       editingId: this.editing?.id ?? null,
       editingCell: this.editing?.cell ?? null,
+      pagesAmount: this.pagesAmount,
+      pageCount: activePages(drawnPaper) ? this.pageTotal(activePages(drawnPaper)!) : undefined,
+      pageGhost: !!this.pages(),
     };
     if (this.sceneDirty) {
       // Pictures drawn in this pass are stamped with it, so they are never the ones let go.
       this.useClock++;
-      this.renderer.drawScene(this.camera, this.scene.elements, this.paper, env);
+      this.renderer.drawScene(this.camera, this.scene.elements, drawnPaper, env);
       this.renderer.setSceneOffset(null, this.camera);
       this.viewBase = this.camera;
       this.lastPaintT = performance.now();
@@ -981,9 +1055,9 @@ export class Engine {
     if (this.viewMoved) {
       // The painted scene follows the view; the paper shows at the edges until a repaint.
       if (this.viewBase && this.viewBase !== this.camera) this.renderer.setSceneOffset(this.viewBase, this.camera);
-      const bg = this.renderer.paperBackground(this.camera, this.paper);
+      const bg = this.renderer.paperBackground(this.camera, drawnPaper);
       const hs = this.host.style;
-      hs.backgroundColor = this.paper.color;
+      hs.backgroundColor = backdropColor(drawnPaper, isDarkColor(drawnPaper.color));
       hs.backgroundImage = bg.image;
       hs.backgroundSize = bg.size;
       hs.backgroundPosition = bg.position;
@@ -1136,7 +1210,10 @@ export class Engine {
     const canUndo = this.history.canUndo;
     const canRedo = this.history.canRedo;
     const isEmpty = this.scene.elements.length === 0;
+    const page = this.pageInView();
     if (
+      s.page?.index === page?.index &&
+      s.page?.count === page?.count &&
       s.canUndo === canUndo &&
       s.canRedo === canRedo &&
       s.zoom === this.camera.zoom &&
@@ -1153,6 +1230,7 @@ export class Engine {
       isEmpty,
       selection,
       ruler: !!this.ruler,
+      page,
     };
     for (const fn of this.listeners) fn();
   }
@@ -1162,6 +1240,8 @@ export class Engine {
   }
 
   private afterDocChange(): void {
+    this.pageCountCache = null;
+    this.growPages();
     this.sceneDirty = true;
     this.liveDirty = true;
     this.requestFrame();
@@ -1249,6 +1329,7 @@ export class Engine {
 
       case 'text':
       case 'sticky':
+      case 'table':
         // Placed on lift, so a pinch that starts here places nothing.
         return;
 
@@ -1446,7 +1527,7 @@ export class Engine {
       return;
     }
 
-    if (this.tool.type === 'text' || this.tool.type === 'sticky') {
+    if (this.tool.type === 'text' || this.tool.type === 'sticky' || this.tool.type === 'table') {
       if (Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_LENGTH) this.placeOrEdit(w.x, w.y);
       return;
     }
@@ -1841,6 +1922,305 @@ export class Engine {
     this.request('use-lasso');
   };
 
+  // ── Class mode: pages ─────────────────────────────────────────────────────
+
+  /** The paper as it stands, for the interface to keep in step after the engine changed it. */
+  currentPaper(): Paper {
+    return this.paper;
+  }
+
+  /**
+   * The paper with pages switched on or off. Pages used before come back where they
+   * were; the first time, they are laid out around what is already written.
+   */
+  paperWithPages(on: boolean, base?: Partial<PageSetup>): Paper {
+    const kept = this.paper.pages;
+    if (!on) return kept ? { ...this.paper, pages: { ...kept, off: true } } : this.paper;
+    if (kept) return { ...this.paper, pages: { ...kept, ...base, off: false } };
+    const setup = setupAround({ ...defaultSetup(), ...base }, unionBounds(this.scene.elements), this.camera);
+    return { ...this.paper, pages: setup };
+  }
+
+  /** The pages in use, or null on the endless canvas. */
+  private pages(): PageSetup | null {
+    return activePages(this.paper);
+  }
+
+  /** What is drawn: the paper, with pages that are fading away kept until they have. */
+  private drawnPaper(): Paper {
+    if (this.fadingPages && !this.pages()) return { ...this.paper, pages: this.fadingPages };
+    return this.paper;
+  }
+
+  private pageTotal(setup: PageSetup): number {
+    if (this.pageCountCache === null || setup !== this.paper.pages) {
+      const n = pageCount(setup, unionBounds(this.scene.elements));
+      if (setup !== this.paper.pages) return n;
+      this.pageCountCache = n;
+    }
+    return this.pageCountCache;
+  }
+
+  /** The page in the middle of the view, and how many there are. */
+  private pageInView(): { index: number; count: number } | null {
+    const setup = this.pages();
+    if (!setup || !this.width) return null;
+    const count = this.pageTotal(setup);
+    const mid = this.camera.y + this.height / 2 / this.camera.zoom;
+    return { index: Math.min(count - 1, pageIndexAt(setup, mid)), count };
+  }
+
+  /** The view that fits page `i`'s width, its top just below the top bar. */
+  private pageCamera(setup: PageSetup, i: number): Camera {
+    const { w } = pageSize(setup);
+    const zoom = Math.max(0.2, Math.min(1.6, (this.width - 16) / w));
+    const r = pageRect(setup, i);
+    return { x: r.minX + w / 2 - this.width / 2 / zoom, y: r.minY - 76 / zoom, zoom };
+  }
+
+  private applyPageFit(): void {
+    const setup = this.pages();
+    if (!this.fitPageOnOpen || !setup || !this.width) return;
+    this.fitPageOnOpen = false;
+    this.camera = this.pageCamera(setup, 0);
+  }
+
+  /** Go to a page, keeping the zoom when it already fits the page. */
+  goToPage(i: number): void {
+    const setup = this.pages();
+    if (!setup) return;
+    this.animateTo(this.pageCamera(setup, Math.max(0, Math.min(i, this.pageTotal(setup) - 1))), 380);
+  }
+
+  private pagesIn(setup: PageSetup): void {
+    this.fadingPages = null;
+    const content = unionBounds(this.scene.elements);
+    if (content && content.maxX - content.minX > pageSize(setup).w + 1) this.request('pages-overflow');
+    const view = this.camera.y + this.height / 2 / this.camera.zoom;
+    const i = Math.min(this.pageTotal(setup) - 1, pageIndexAt(setup, view));
+    this.animateTo(this.pageCamera(setup, i), 480);
+    this.tweenPages(0, 1);
+  }
+
+  private pagesOut(setup: PageSetup): void {
+    this.fadingPages = setup;
+    this.tweenPages(this.pagesAmount, 0, () => {
+      this.fadingPages = null;
+      this.pagesAmount = 1;
+      this.sceneDirty = true;
+      this.viewMoved = true;
+      this.requestFrame();
+    });
+  }
+
+  /** The canvas turning into pages, or back: the desk, sheets and printing fade together. */
+  private tweenPages(from: number, to: number, done?: () => void): void {
+    cancelAnimationFrame(this.pagesRaf);
+    const start = performance.now();
+    const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 460;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      this.pagesAmount = from + (to - from) * e;
+      this.sceneDirty = true;
+      this.viewMoved = true;
+      this.requestFrame();
+      if (t < 1) this.pagesRaf = requestAnimationFrame(step);
+      else {
+        this.pagesRaf = 0;
+        done?.();
+      }
+    };
+    this.pagesRaf = requestAnimationFrame(step);
+  }
+
+  /** After a pan: ease back if the pages have been left behind. */
+  private settleOnPages(): void {
+    const setup = this.pages();
+    if (!setup || this.pagesRaf) return;
+    const count = this.pageTotal(setup);
+    const all = pagesBounds(setup, count);
+    const zoom = this.camera.zoom;
+    const viewW = this.width / zoom;
+    const viewH = this.height / zoom;
+    const slack = 48 / zoom;
+    let { x, y } = this.camera;
+    const colW = all.maxX - all.minX;
+    if (colW <= viewW) {
+      // The page fits across: keep all of it in view.
+      x = Math.min(Math.max(x, all.maxX + slack - viewW), all.minX - slack);
+      if (all.minX - slack < x) x = all.minX - Math.min(slack, (viewW - colW) / 2);
+      if (all.maxX + slack > x + viewW) x = all.maxX + Math.min(slack, (viewW - colW) / 2) - viewW;
+    } else {
+      x = Math.max(all.minX - slack, Math.min(x, all.maxX + slack - viewW));
+    }
+    const ghost = ghostRect(setup, count);
+    const bottom = ghost.maxY + slack;
+    y = Math.max(all.minY - viewH * 0.4, Math.min(y, bottom - viewH * 0.6));
+    if (Math.abs(x - this.camera.x) * zoom > 1 || Math.abs(y - this.camera.y) * zoom > 1) {
+      this.animateTo({ x, y, zoom }, 260);
+    }
+  }
+
+  /** With pages adding themselves: writing that reaches into the last page adds another. */
+  private growPages(): void {
+    const setup = this.pages();
+    if (!setup?.auto) return;
+    const content = unionBounds(this.scene.elements);
+    if (!content) return;
+    const count = this.pageTotal(setup);
+    const last = pageRect(setup, count - 1);
+    if (content.maxY > last.minY + (last.maxY - last.minY) * 0.75) this.setMinPages(count + 1);
+  }
+
+  private setMinPages(n: number): void {
+    const setup = this.paper.pages;
+    if (!setup || setup.minPages === n) return;
+    this.paper = { ...this.paper, pages: { ...setup, minPages: Math.max(1, n) } };
+    this.pageCountCache = null;
+    this.sceneDirty = true;
+    this.requestFrame();
+    this.persist('meta');
+    this.request('paper');
+    this.syncState();
+  }
+
+  /** A page more at the end, and the view goes to it. */
+  addPage(): void {
+    const setup = this.pages();
+    if (!setup) return;
+    const count = this.pageTotal(setup);
+    this.lastEvent = 'add page';
+    this.setMinPages(count + 1);
+    const next = this.pages();
+    if (next) this.animateTo(this.pageCamera(next, count), 420);
+  }
+
+  private ghostAt(x: number, y: number): boolean {
+    const setup = this.pages();
+    if (!setup) return false;
+    const g = ghostRect(setup, this.pageTotal(setup));
+    return x >= g.minX && x <= g.maxX && y >= g.minY && y <= g.maxY;
+  }
+
+  private tappedGhost(p: PointerSample): boolean {
+    if (!this.pages() || this.tool.type === 'lasso') return false;
+    if (Math.hypot(p.x - this.downX, p.y - this.downY) > TAP_LENGTH || p.t - this.strokeStartT > 350) return false;
+    const a = screenToWorld(this.camera, this.downX, this.downY);
+    return this.ghostAt(a.x, a.y);
+  }
+
+  /** Everything on page `i`: what has its centre there (handwriting in a table goes with it). */
+  private onPage(setup: PageSetup, i: number): SceneElement[] {
+    const tables = new Set<string>();
+    const out: SceneElement[] = [];
+    for (const el of this.scene.elements) {
+      if (el.type === 'stroke' && el.anchor) continue;
+      const b = boundsOf(el);
+      if (pageIndexAt(setup, (b.minY + b.maxY) / 2) !== i) continue;
+      out.push(el);
+      if (el.type === 'table') tables.add(el.id);
+    }
+    for (const el of this.scene.elements) {
+      if (el.type === 'stroke' && el.anchor && tables.has(el.anchor.table)) out.push(el);
+    }
+    return out;
+  }
+
+  private shift(els: SceneElement[], dy: number, patches: Patch[]): void {
+    const move: Similarity = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: 0, dy };
+    for (const el of els) {
+      const p = this.scene.replace(el, transformElement(el, move));
+      if (p) patches.push(p);
+    }
+  }
+
+  /** Swap two pages' writing, as one step to undo. */
+  movePage(from: number, to: number): void {
+    const setup = this.pages();
+    if (!setup || from === to) return;
+    const count = this.pageTotal(setup);
+    if (from < 0 || to < 0 || from >= count || to >= count) return;
+    this.commitEditing();
+    this.select([]);
+    const pitch = pageSize(setup).h + PAGE_GAP;
+    const a = this.onPage(setup, from);
+    const b = this.onPage(setup, to);
+    const patches: Patch[] = [];
+    this.shift(a, (to - from) * pitch, patches);
+    this.shift(b, (from - to) * pitch, patches);
+    this.lastEvent = `page ${from + 1} ↔ ${to + 1}`;
+    this.commit(patches);
+  }
+
+  /** A copy of a page's writing on a new page straight after it. */
+  duplicatePage(i: number): void {
+    const setup = this.pages();
+    if (!setup) return;
+    const count = this.pageTotal(setup);
+    this.commitEditing();
+    this.select([]);
+    const pitch = pageSize(setup).h + PAGE_GAP;
+    const patches: Patch[] = [];
+    // Make room: everything below moves down a page.
+    for (let j = count - 1; j > i; j--) this.shift(this.onPage(setup, j), pitch, patches);
+    const tables = new Map<string, string>();
+    const source = this.onPage(setup, i);
+    for (const el of source) if (el.type === 'table') tables.set(el.id, newId());
+    const move: Similarity = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: 0, dy: pitch };
+    for (const el of source) {
+      const copy = { ...transformElement(el, move), id: tables.get(el.id) ?? newId() };
+      if (copy.type === 'stroke' && copy.anchor) {
+        const t = tables.get(copy.anchor.table);
+        if (t) copy.anchor = { ...copy.anchor, table: t };
+      }
+      patches.push(this.scene.add(copy));
+    }
+    this.setMinPages(count + 1);
+    this.commit(patches);
+  }
+
+  /** Remove a page and what is on it; the pages after it move up. */
+  deletePage(i: number): void {
+    const setup = this.pages();
+    if (!setup) return;
+    const count = this.pageTotal(setup);
+    if (count <= 1 || i < 0 || i >= count) return;
+    this.commitEditing();
+    this.select([]);
+    const pitch = pageSize(setup).h + PAGE_GAP;
+    const patches: Patch[] = [];
+    for (const el of this.onPage(setup, i)) {
+      const p = this.scene.remove(el);
+      if (p) patches.push(p);
+    }
+    for (let j = i + 1; j < count; j++) this.shift(this.onPage(setup, j), -pitch, patches);
+    this.paper = { ...this.paper, pages: { ...setup, minPages: Math.max(1, Math.min(setup.minPages, count - 1)) } };
+    this.pageCountCache = null;
+    this.persist('meta');
+    this.request('paper');
+    if (patches.length) this.commit(patches);
+    else this.afterDocChange();
+  }
+
+  /** The rectangle of each page, in world units, for the page strip and exports. */
+  pageRects(): Bounds[] {
+    const setup = this.pages();
+    if (!setup) return [];
+    return Array.from({ length: this.pageTotal(setup) }, (_, i) => pageRect(setup, i));
+  }
+
+  /** What is drawn on one page, for its thumbnail. */
+  pageElements(i: number): SceneElement[] {
+    const setup = this.pages();
+    if (!setup) return [];
+    const r = pageRect(setup, i);
+    return this.scene.elements.filter((el) => {
+      const b = boundsOf(el);
+      return b.maxX > r.minX && b.minX < r.maxX && b.maxY > r.minY && b.minY < r.maxY;
+    });
+  }
+
   // ── Fingers in pen mode, and pasting ──────────────────────────────────────
 
   /** A finger lands in pen mode: does it take hold of the selection? */
@@ -2007,6 +2387,7 @@ export class Engine {
   // ── Selection ─────────────────────────────────────────────────────────────
 
   private tapSelect(x: number, y: number, t: number): void {
+    if (this.ghostAt(x, y)) return this.addPage();
     const hit = this.topmostAt(x, y);
     if (!hit) {
       this.lastEvent = 'deselect';
@@ -2071,6 +2452,22 @@ export class Engine {
   /** With the text or note tool: tap one to edit it, tap empty paper to add a new one. */
   private placeOrEdit(x: number, y: number): void {
     const tool = this.tool;
+    if (tool.type === 'table') {
+      // A table tapped is typed in; empty paper gets a new one, typed into at once.
+      const hit = this.topmostAt(x, y);
+      if (hit && hit.type === 'table' && !hit.locked) {
+        const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
+        this.activeCell = cell ? { id: hit.id, row: cell[0], col: cell[1] } : this.activeCell;
+        this.select([hit.id]);
+        this.request('use-lasso');
+        this.startEditing(hit, false, cell ?? [0, 0]);
+        return;
+      }
+      const at = worldToScreen(this.camera, x, y);
+      const t = this.insertTable(emptyTable(tool.rows, tool.cols), at);
+      if (t) this.startEditing(t, false, [0, 0]);
+      return;
+    }
     if (tool.type !== 'text' && tool.type !== 'sticky') return;
 
     const hit = this.topmostAt(x, y);
@@ -2165,6 +2562,7 @@ export class Engine {
       cell: inTable ? cell : undefined,
       inkBefore: inTable ? this.tableInk(el.id) : undefined,
     };
+    this.syncState();
     this.layoutEditor();
     this.sceneDirty = true;
     this.liveDirty = true;
@@ -2309,6 +2707,7 @@ export class Engine {
     const ed = this.editing;
     if (!ed) return;
     this.editing = null;
+    queueMicrotask(() => this.syncState());
     window.visualViewport?.removeEventListener('resize', this.keepEditorVisible);
     window.removeEventListener('resize', this.keepEditorVisible);
     // The page moved only for the keyboard: put it back, unless the person moved it since.
@@ -2382,6 +2781,8 @@ export class Engine {
           widest = Math.max(widest, canvasMeasure(line, fontSize, { ...style, weight }));
         }
       }
+      // An empty column (a new table) gets room to write in.
+      if (widest === 0) return 110 / zoom;
       return Math.min(320 / zoom, Math.max(60 / zoom, widest + pad * 2 + 2 / zoom));
     });
     const viewW = this.width / zoom;
@@ -2417,6 +2818,7 @@ export class Engine {
       header: data.header,
       fontSize,
       color: AUTO_INK,
+      fill: 'card',
     };
     const el = this.fitTable(draft);
     this.lastEvent = `table ${rows.length}×${cols}`;
@@ -2543,7 +2945,8 @@ export class Engine {
     if (els.length !== 1 || els[0].type !== 'table') return null;
     const t = els[0];
     const { row, col } = this.cellOf(t);
-    return { rows: t.rows.length, cols: t.colWidths.length, header: t.header, row, col, fill: t.fill ?? 'card' };
+    const typing = this.editing?.id === t.id && !!this.editing.cell;
+    return { rows: t.rows.length, cols: t.colWidths.length, header: t.header, row, col, fill: t.fill ?? 'card', typing };
   }
 
   /** A table resized to its contents, its top-left corner where it was. */
@@ -2864,7 +3267,10 @@ export class Engine {
     }
     const recent = t - this.lastGestureT < 80;
     if (recent && Math.hypot(this.vx, this.vy) > INERTIA_MIN_SPEED) this.startInertia();
-    else this.persist('camera');
+    else {
+      this.persist('camera');
+      this.settleOnPages();
+    }
   }
 
   private startInertia(): void {
@@ -2879,6 +3285,7 @@ export class Engine {
       if (Math.hypot(this.vx, this.vy) < 0.01) {
         this.inertiaRaf = 0;
         this.persist('camera');
+        this.settleOnPages();
         return;
       }
       this.inertiaRaf = requestAnimationFrame(step);
@@ -3293,3 +3700,4 @@ export class Engine {
 function realPressure(e: PointerEvent): number | undefined {
   return looksLikePen(e) && e.pressure > 0 && !(e.pointerType !== 'pen' && e.pressure === 0.5) ? e.pressure : undefined;
 }
+

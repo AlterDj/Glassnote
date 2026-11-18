@@ -927,25 +927,118 @@ input:focus-visible,
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 84px);
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 10px);
   translate: -50% 0;
   display: flex;
   gap: 2px;
   max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right));
   padding: 4px;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
   border-radius: 22px;
-}
-
-.table-bar::-webkit-scrollbar {
-  display: none;
 }
 
 .table-bar .action {
   flex: none;
   min-width: 52px;
+}
+
+/* A table's menu: rows, columns, style or more, just above its bar. */
+.table-pop {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(272px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 18px;
+}
+
+.table-pop__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.table-pop__item svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.table-pop__item span:first-of-type {
+  flex: 1;
+}
+
+.table-pop__item:active {
+  background: var(--press);
+}
+
+.table-pop__item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.table-pop__item--danger {
+  color: #d3332b;
+}
+
+.table-pop__check {
+  position: relative;
+  width: 36px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--well-strong);
+  transition: background 160ms var(--ease-out);
+}
+
+.table-pop__check::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0.55;
+  transition: translate 200ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+
+.table-pop__check[data-on='true'] {
+  background: var(--solid);
+}
+
+.table-pop__check[data-on='true']::after {
+  translate: 14px 0;
+  background: var(--on-solid);
+  opacity: 1;
+}
+
+.table-pop__label {
+  padding: 8px 12px 2px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.table-pop__swatches {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 12px 10px;
 }
 
 .action--on {
@@ -958,7 +1051,11 @@ input:focus-visible,
     right: auto;
     bottom: calc(var(--safe-bottom) + var(--gap));
     translate: none;
-    max-width: calc(100% - 2 * var(--gap) - var(--bar) - 10px - var(--safe-left) - var(--safe-right));
+  }
+
+  .table-pop {
+    left: 0;
+    translate: none;
   }
 }
 
@@ -1025,4 +1122,197 @@ input:focus-visible,
   display: flex;
   justify-content: flex-end;
   margin-top: 10px;
+}
+
+/* ── New table size ─────────────────────────────────────────────────────── */
+
+.table-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.table-pick__grid {
+  display: grid;
+  gap: 3px;
+}
+
+.table-pick__row {
+  display: flex;
+  gap: 3px;
+}
+
+.table-pick__cell {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--well-strong);
+  cursor: pointer;
+  transition: background 120ms var(--ease-out);
+}
+
+.table-pick__cell[data-on='true'] {
+  background: var(--solid);
+  opacity: 0.75;
+}
+
+.table-pick__size {
+  min-width: 52px;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-dark .table-pop__item--danger {
+  color: #ff7a6e;
+}
+
+/* ── Class mode: pages ──────────────────────────────────────────────────── */
+
+.page-pill {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
+  translate: -50% 0;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.rows--sheet {
+  margin: 0;
+}
+
+.row--compact {
+  min-height: 46px;
+  padding-block: 6px;
+}
+
+.page-strip {
+  gap: 10px;
+}
+
+.page-strip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.page-strip__head .sheet__label {
+  margin: 0;
+}
+
+.page-strip__head .soft-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.page-strip__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-strip__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-strip__thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--rule), 0 2px 8px rgb(0 0 0 / 0.12);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.page-strip__item[data-current='true'] .page-strip__thumb {
+  box-shadow: 0 0 0 2px var(--solid), 0 2px 8px rgb(0 0 0 / 0.12);
+}
+
+.page-strip__picture {
+  width: 100%;
+}
+
+.page-strip__canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.page-strip__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-strip__more {
+  width: 32px;
+  height: 32px;
+}
+
+.page-strip__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--well);
+}
+
+.page-strip__which {
+  flex: 1;
+  padding-left: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.page-strip__actions .action {
+  min-width: 50px;
+}
+
+.page-strip__actions .action:disabled {
+  opacity: 0.35;
+}
+
+.action--danger {
+  color: #d3332b;
+}
+
+.surface-dark .action--danger {
+  color: #ff7a6e;
+}
+
+.page-strip__arrow {
+  height: 22px;
+  font-size: 18px;
+  line-height: 22px;
+}
+
+.sheet .soft-button svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
 }

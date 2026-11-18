@@ -21,7 +21,7 @@ import {
   saveNote,
 } from '../store/db';
 import { fileName } from './index';
-import { buildPdf } from './pdf';
+import { buildPdf, buildPdfPages } from './pdf';
 import { exportBounds, exportScale, EXPORT_MARGIN } from './raster';
 import { buildSvg } from './svg';
 
@@ -87,6 +87,19 @@ describe('PDF', () => {
   it('shrinks a page that would be larger than PDF allows', () => {
     const text = new TextDecoder('latin1').decode(buildPdf(new Uint8Array([1]), 10, 10, 40_000, 20_000));
     expect(text).toContain('/MediaBox [0 0 14400 7200]');
+  });
+});
+
+describe('a PDF of pages', () => {
+  it('has one true-size page per note page', () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    const page = { jpeg, pixelWidth: 100, pixelHeight: 141, width: 793.7, height: 1122.5 };
+    const text = new TextDecoder('latin1').decode(buildPdfPages([page, page, page]));
+    expect(text).toContain('/Count 3');
+    expect(text.match(/\/MediaBox \[0 0 595.28 841.88\]/g)).toHaveLength(3);
+    const start = Number(/startxref\n(\d+)/.exec(text)![1]);
+    expect(text.slice(start, start + 4)).toBe('xref');
+    expect(text).toContain('/Size 12');
   });
 });
 
