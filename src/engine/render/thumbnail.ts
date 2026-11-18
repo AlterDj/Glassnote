@@ -1,4 +1,6 @@
 import { unionBounds } from '../geometry';
+import { activePages, pageRect } from '../pageSetup';
+import type { Bounds } from '../types';
 import type { Paper, SceneElement } from '../types';
 import { fitBounds, type Camera } from '../viewport';
 import { Renderer } from './renderer';
@@ -32,6 +34,8 @@ export function renderThumbnail(
   width = THUMB_WIDTH,
   height = THUMB_HEIGHT,
 ): HTMLCanvasElement {
+  const setup = activePages(paper);
+  if (setup) return renderPageThumb(elements, paper, pageRect(setup, 0), image, width, height);
   const canvas = document.createElement('canvas');
   const renderer = new Renderer(canvas, document.createElement('canvas'));
   renderer.resize(width, height, 1);
@@ -39,5 +43,23 @@ export function renderThumbnail(
     image,
     editingId: null,
   });
+  return canvas;
+}
+
+/** One page of a class-mode note, filling the picture across. */
+export function renderPageThumb(
+  elements: readonly SceneElement[],
+  paper: Paper,
+  page: Bounds,
+  image: (assetId: string) => CanvasImageSource | null,
+  width: number,
+  height: number,
+  dpr = Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1),
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  const renderer = new Renderer(canvas, document.createElement('canvas'));
+  renderer.resize(width, height, dpr);
+  const zoom = width / (page.maxX - page.minX);
+  renderer.drawScene({ x: page.minX, y: page.minY, zoom }, elements, paper, { image, editingId: null });
   return canvas;
 }

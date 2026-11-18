@@ -1,3 +1,4 @@
+import type { PageSize } from '../../engine/pageSetup';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { BarrelAction } from '../../engine/engine';
@@ -104,6 +105,9 @@ interface Settings {
   showReadout: boolean;
   /** The tutorial was opened or its invitation put away. */
   tutorialSeen: boolean;
+  /** New notes start as an endless canvas or as pages (class mode), and at what size. */
+  newNotes: 'canvas' | 'pages';
+  newPageSize: PageSize;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -129,6 +133,8 @@ export const useSettings = create<Settings>()(
       effects: 'auto',
       showReadout: false,
       tutorialSeen: false,
+      newNotes: 'canvas',
+      newPageSize: 'A4',
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),
