@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
+import { activePages, backdropColor } from '../../engine/pageSetup';
 import { createAutosave } from '../../store/autosave';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '../../store/db';
 import { backupBlob, describeImport, importNoteFile } from '../../store/backup';
@@ -35,6 +36,7 @@ import { addImage, firstImage } from '../images';
 import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
+import { PageStrip } from '../pages/PageStrip';
 import { useHandwriting } from '../state/handwriting';
 import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
@@ -149,13 +151,14 @@ export function Editor({
   );
 
   const dark = isDarkColor(paper.color);
-  useEffect(() => setStatusBar(paper.color), [paper.color]);
+  const backdrop = backdropColor(paper, dark);
+  useEffect(() => setStatusBar(backdrop), [backdrop]);
 
   return (
     <SurfaceDark.Provider value={dark}>
       <div
         className={dark ? 'editor surface-dark' : 'editor'}
-        style={{ background: paper.color }}
+        style={{ background: backdrop }}
       >
         <div ref={hostRef} className="canvas-host" />
         {engine && (
@@ -196,8 +199,8 @@ function Chrome({
 }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
   const tools = useTools();
-  const [sheet, setSheet] = useState<SheetId | 'export' | 'import' | null>(null);
-  const toolSheet = sheet === 'export' || sheet === 'import' ? null : sheet;
+  const [sheet, setSheet] = useState<SheetId | 'export' | 'import' | 'pages' | null>(null);
+  const toolSheet = sheet === 'export' || sheet === 'import' || sheet === 'pages' ? null : sheet;
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLInputElement>(null);
@@ -486,6 +489,14 @@ function Chrome({
           setSheet(null);
           return;
         }
+        if (req === 'paper') {
+          onPaper(engine.currentPaper());
+          return;
+        }
+        if (req === 'pages-overflow') {
+          say('Some writing is wider than a page; it stays where it is, beside the page', 5000);
+          return;
+        }
         if (req === 'paste-menu') {
           const at = engine.pastePoint();
           setPasteBox(false);
@@ -666,7 +677,9 @@ function Chrome({
       <Toolbar sheet={toolSheet} onSheet={setSheet} selection={selection} />
 
       <AnimatePresence>
-        {sheet === 'export' ? (
+        {sheet === 'pages' ? (
+          <PageStrip key="pages" engine={engine} onClose={() => setSheet(null)} />
+        ) : sheet === 'export' ? (
           <motion.div
             key="export"
             className="sheet sheet--top glass"
@@ -685,6 +698,10 @@ function Chrome({
                 return { elements: snap.elements, paper: snap.paper, ready: engine.loadedImage };
               }}
               selected={selection ? () => engine.selectedElements() : undefined}
+              pagesSetup={() => {
+                const setup = activePages(engine.currentPaper());
+                return setup ? { count: engine.pageRects().length, size: setup.size } : null;
+              }}
               noteFile={noteFile}
             />
           </motion.div>
@@ -750,9 +767,10 @@ function Chrome({
               setSheet(null);
               pdfRef.current?.click();
             }}
+            onPages={() => setSheet('pages')}
           />
         ) : (
-          selection && <SelectionBar key="selection" engine={engine} selection={selection} />
+          selection && !selection.table && <SelectionBar key="selection" engine={engine} selection={selection} />
         )}
       </AnimatePresence>
 
@@ -846,6 +864,8 @@ function Chrome({
           onClose={closePaste}
         />
       )}
+
+      <PagePill page={state.page} zoom={state.zoom} onOpen={() => setSheet(sheet === 'pages' ? null : 'pages')} />
 
       {status && (
         <div className="dock glass notice notice--status" role="status">
@@ -1026,5 +1046,44 @@ function PasteBox({ onPaste, onClose }: { onPaste(data: Pasted): void; onClose()
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Class mode: which page is in view, shown for a moment while the page moves. Tapping it
+ * opens the page strip.
+ */
+function PagePill({ page, zoom, onOpen }: { page: { index: number; count: number } | null; zoom: number; onOpen(): void }) {
+  const [shown, setShown] = useState(false);
+  const first = useRef(true);
+  useEffect(() => {
+    if (!page) return;
+    // Not on opening the note: only once it moves.
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setShown(true);
+    const t = setTimeout(() => setShown(false), 1400);
+    return () => clearTimeout(t);
+  }, [page?.index, page?.count, zoom]);
+  return (
+    <AnimatePresence>
+      {page && shown && (
+        <motion.button
+          key="page-pill"
+          type="button"
+          className="page-pill glass"
+          aria-label={`Page ${page.index + 1} of ${page.count}. Show all pages`}
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4, transition: { duration: 0.2 } }}
+          transition={SPRING}
+          onClick={onOpen}
+        >
+          {page.index + 1} / {page.count}
+        </motion.button>
+      )}
+    </AnimatePresence>
   );
 }

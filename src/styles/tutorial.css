@@ -756,3 +756,19 @@
     opacity: 0;
   }
 }
+
+/* Class mode: the canvas becomes two ruled pages. */
+.tut-page {
+  fill: var(--raised);
+  stroke: var(--rule);
+}
+
+.tut-page__rule {
+  stroke: var(--rule);
+  stroke-width: 0.8;
+}
+
+.tut-page__margin {
+  stroke: rgb(214 72 72 / 0.55);
+  stroke-width: 0.9;
+}

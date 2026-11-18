@@ -259,6 +259,31 @@ function Tables() {
   );
 }
 
+function Pages() {
+  const rules = [44, 54, 64, 74, 84, 94, 104];
+  return (
+    <Frame art="pages">
+      <g className="tut-before">
+        <Ink d={NOTE} />
+      </g>
+      <g className="tut-after">
+        {[0, 1].map((k) => (
+          <g key={k} transform={`translate(${44 + k * 84} 18)`}>
+            <rect width="72" height="102" rx="3" className="tut-page" />
+            <path d="M14 0V102" className="tut-page__margin" />
+            {rules.map((y) => (
+              <path key={y} d={`M0 ${y - 18}H72`} className="tut-page__rule" />
+            ))}
+          </g>
+        ))}
+        <g transform="translate(18 -2) scale(0.42)">
+          <Ink d={NOTE} />
+        </g>
+      </g>
+    </Frame>
+  );
+}
+
 function Focus() {
   return (
     <Frame art="focus">
@@ -289,6 +314,7 @@ const ARTS: Record<Art, () => ReactNode> = {
   letters: Letters,
   text: Text,
   tables: Tables,
+  pages: Pages,
   focus: Focus,
 };
 
