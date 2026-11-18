@@ -107,3 +107,14 @@ describe('a table out to other apps', () => {
     expect(html).toContain('<strong><a href="https://example.com/d">Marek</a></strong>');
   });
 });
+
+describe('a new table', () => {
+  it('is empty, with a header row, at the size asked for', async () => {
+    const { emptyTable } = await import('./edit');
+    const t = emptyTable(3, 4);
+    expect(t.header).toBe(true);
+    expect(t.rows).toHaveLength(3);
+    expect(t.rows.every((r) => r.length === 4 && r.every((c) => c.text === ''))).toBe(true);
+    expect(emptyTable(0, 99).rows[0]).toHaveLength(12);
+  });
+});

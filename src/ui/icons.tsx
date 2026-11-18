@@ -179,6 +179,8 @@ export function AddKindIcon({ kind }: { kind: string }) {
       return <TriangleIcon />;
     case 'line':
       return <LineIcon />;
+    case 'table':
+      return <TableIcon />;
     default:
       return <ArrowIcon />;
   }
@@ -461,5 +463,13 @@ export const SettingsIcon = () => (
     <circle cx="15" cy="7" r="2" />
     <circle cx="9" cy="12" r="2" />
     <circle cx="17" cy="17" r="2" />
+  </Icon>
+);
+
+/** Two pages, one behind the other: the page strip. */
+export const PagesIcon = () => (
+  <Icon>
+    <rect x="7.5" y="3.5" width="11" height="14" rx="1.8" />
+    <path d="M5.5 7v12.2c0 .7.6 1.3 1.3 1.3H15" />
   </Icon>
 );

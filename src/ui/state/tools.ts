@@ -7,7 +7,7 @@ import type { PenKind, ShapeKind, ToolConfig } from '../../engine/types';
 export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add';
 export type WritingPen = Exclude<PenKind, 'highlighter'>;
 /** What the Add slot places: a sticky note, a text box or one of the shapes. */
-export type AddKind = ShapeKind | 'text' | 'sticky';
+export type AddKind = ShapeKind | 'text' | 'sticky' | 'table';
 
 export const WRITING_PENS: WritingPen[] = ['fountain', 'fineliner', 'pencil', 'marker'];
 export const SHAPE_KINDS: ShapeKind[] = ['rect', 'ellipse', 'triangle', 'line', 'arrow'];
@@ -71,6 +71,9 @@ interface ToolsState {
   textWeight: number;
   stickyColor: string;
   stickyFont: TextFont;
+  /** The size of a new table. */
+  tableRows: number;
+  tableCols: number;
 
   setActive(tool: ActiveTool): void;
   returnToPrevious(): void;
@@ -92,6 +95,7 @@ interface ToolsState {
   setTextWeight(weight: number): void;
   setStickyFont(font: TextFont): void;
   setStickyColor(color: string): void;
+  setTableSize(rows: number, cols: number): void;
 }
 
 const defaultSizes = Object.fromEntries(
@@ -119,6 +123,8 @@ export const useTools = create<ToolsState>()(
       textWeight: 400,
       stickyColor: '#ffe27a',
       stickyFont: 'sans',
+      tableRows: 3,
+      tableCols: 3,
 
       setActive: (active) =>
         set((s) => ({ active, previous: s.active === 'add' ? s.previous : s.active })),
@@ -161,6 +167,7 @@ export const useTools = create<ToolsState>()(
       setTextWeight: (textWeight) => set({ textWeight }),
       setStickyFont: (stickyFont) => set({ stickyFont }),
       setStickyColor: (stickyColor) => set({ stickyColor }),
+      setTableSize: (tableRows, tableCols) => set({ tableRows, tableCols }),
     }),
     {
       name: 'glassnote.tools',
@@ -187,6 +194,7 @@ export function toolConfig(s: ToolsState): ToolConfig {
       };
     case 'add':
       if (s.addKind === 'sticky') return { type: 'sticky', color: s.stickyColor, font: s.stickyFont };
+      if (s.addKind === 'table') return { type: 'table', rows: s.tableRows ?? 3, cols: s.tableCols ?? 3 };
       if (s.addKind === 'text') {
         return { type: 'text', color: s.penColor, fontSize: s.textSize, font: s.textFont, weight: s.textWeight };
       }

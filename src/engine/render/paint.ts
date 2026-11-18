@@ -91,6 +91,11 @@ export interface PaintEnv {
   editingId: string | null;
   /** In a table, the cell being typed into. */
   editingCell?: [number, number] | null;
+  /** Class mode: how far the pages have appeared (0 to 1), and how many there are. */
+  pagesAmount?: number;
+  pageCount?: number;
+  /** Show the "Add page" place below the last page (not in exports). */
+  pageGhost?: boolean;
 }
 
 /** Colours for a table on light or dark paper. */
@@ -111,8 +116,17 @@ function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintE
 
   const fill = tableFillColor(el.fill, env.paperDark);
   if (fill) {
+    // A soft shadow lifts the card off the paper. Shadows are in device pixels, so it is
+    // sized from the current scale; it is set only while the fill is drawn.
+    const m = ctx.getTransform();
+    const k = Math.hypot(m.a, m.b);
+    ctx.save();
+    ctx.shadowColor = env.paperDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(30, 36, 60, 0.12)';
+    ctx.shadowBlur = el.fontSize * 0.9 * k;
+    ctx.shadowOffsetY = el.fontSize * 0.18 * k;
     ctx.fillStyle = fill;
     ctx.fillRect(x0, y0, L.width, L.height);
+    ctx.restore();
   }
 
   if (el.header && L.rowY.length > 1) {
