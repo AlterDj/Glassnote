@@ -12,6 +12,10 @@ import { isDarkColor, type Paper } from '../../engine/types';
 import { createAutosave } from '../../store/autosave';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '../../store/db';
 import { backupBlob, describeImport, importNoteFile } from '../../store/backup';
+import { toCSV, toHTML, toMarkdown, toTSV } from '../../engine/table/edit';
+import { parseClipboardTable, parseTableFile, TABLE_FILE_TYPES, type ImportedTable } from '../../import/table';
+import { fileName } from '../../export';
+import { saveFile } from '../../export/save';
 import { SPRING } from '../controls/controls';
 import { ExportPanel } from '../export/ExportPanel';
 import {
@@ -20,9 +24,11 @@ import {
   ImportIcon,
   NoteFileIcon,
   PaperIcon,
+  PasteIcon,
   PdfIcon,
   RedoIcon,
   ShareIcon,
+  TableIcon,
   UndoIcon,
 } from '../icons';
 import { addImage, firstImage } from '../images';
@@ -34,7 +40,7 @@ import { toolConfig, useTools } from '../state/tools';
 import { setStatusBar } from '../statusBar';
 import { SurfaceDark } from '../surface';
 import { writeThumb } from '../thumbs';
-import { SelectionBar, Toolbar } from '../Toolbar/Toolbar';
+import { SelectionBar, TableBar, Toolbar } from '../Toolbar/Toolbar';
 
 // The touch readout: always on in test builds, otherwise opt-in with ?debug or #debug.
 const showDebug =
@@ -194,6 +200,7 @@ function Chrome({
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLInputElement>(null);
+  const tableRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
   const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(statusTimer.current), []);
@@ -214,6 +221,97 @@ function Chrome({
     }
     setStatus(text);
     statusTimer.current = setTimeout(() => setStatus(''), 3500);
+  };
+
+  const placeTableRef = useRef<((table: ImportedTable | null) => void) | null>(null);
+  const say = (text: string, ms = 3500) => {
+    clearTimeout(statusTimer.current);
+    setStatus(text);
+    statusTimer.current = setTimeout(() => setStatus(''), ms);
+  };
+
+  /** A table brought in: on the page, selected, and a word about what came across. */
+  const placeTable = (table: ImportedTable | null) => {
+    if (!table) return say('No table found there');
+    const el = engine.insertTable(table);
+    if (!el) return say('That table was empty');
+    const size = `${el.rows.length} × ${el.colWidths.length}`;
+    say(table.truncated ? `Table added (${size}); the rest was too large to bring in` : `Table added: ${size}`);
+  };
+
+  placeTableRef.current = placeTable;
+
+  const addTableFile = async (file: File) => {
+    try {
+      placeTable(await parseTableFile(file));
+    } catch (err) {
+      console.error('Could not read the table', err);
+      say(err instanceof Error ? err.message : 'That table could not be read');
+    }
+  };
+
+  /** Phones have no paste key on a canvas: read the clipboard when asked. */
+  const pasteTable = async () => {
+    try {
+      let html: string | undefined;
+      let text: string | undefined;
+      if (navigator.clipboard?.read) {
+        for (const item of await navigator.clipboard.read()) {
+          if (!html && item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
+          if (!text && item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
+        }
+      } else {
+        text = await navigator.clipboard.readText();
+      }
+      placeTable(parseClipboardTable(html, text));
+    } catch (err) {
+      console.error('Could not read the clipboard', err);
+      say('The clipboard could not be read; try pasting with the keyboard');
+    }
+  };
+
+  /** Copy the selected table so it pastes into Notion, Sheets or Docs as a table. */
+  const copyTable = async () => {
+    const t = engine.selectedTable();
+    if (!t) return;
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([toHTML(t)], { type: 'text/html' }),
+            'text/plain': new Blob([toTSV(t)], { type: 'text/plain' }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(toTSV(t));
+      }
+      say('Table copied');
+    } catch (err) {
+      console.error('Could not copy the table', err);
+      say('The table could not be copied here');
+    }
+  };
+
+  /** Save the selected table as CSV or Markdown. */
+  const saveTable = async (kind: 'csv' | 'md') => {
+    const t = engine.selectedTable();
+    if (!t) return;
+    const text = kind === 'csv' ? '\uFEFF' + toCSV(t) : toMarkdown(t) + '\n';
+    const blob = new Blob([text], { type: kind === 'csv' ? 'text/csv' : 'text/markdown' });
+    const base = `${title || DEFAULT_TITLE} table`;
+    try {
+      const done = await saveFile(fileName(base, kind), blob);
+      if (done === 'saved') say(kind === 'csv' ? 'Saved as CSV' : 'Saved as Markdown');
+    } catch (err) {
+      // Some places only accept some kinds of file: a .txt still opens anywhere.
+      if ((err as { code?: string } | null)?.code === 'rejected_extension') {
+        await saveFile(fileName(base, `${kind}.txt`), blob);
+        say(`Saved as .${kind}.txt: rename it to .${kind} to open it as a table`, 5000);
+      } else {
+        console.error('Could not save the table', err);
+        say('The table could not be saved');
+      }
+    }
   };
 
   /** A note or backup file joins the library, as it would from there; this note stays open. */
@@ -264,6 +362,20 @@ function Chrome({
       }),
     [engine, letters, lettersLang, letterStyle, myWordsText, matchStyle, mineReady],
   );
+  const threeFinger = useSettings((s) => s.threeFinger);
+  const scribble = useSettings((s) => s.scribble);
+  useEffect(() => engine.setGestures({ threeFinger, scribble }), [engine, threeFinger, scribble]);
+  useEffect(
+    () =>
+      engine.setTextDefaults({
+        fontSize: tools.textSize,
+        font: tools.textFont,
+        weight: tools.textWeight,
+        color: tools.penColor,
+      }),
+    [engine, tools.textSize, tools.textFont, tools.textWeight, tools.penColor],
+  );
+  const [focus, setFocus] = useState(false);
   const stylusAuto = useSettings((s) => s.stylusAuto);
   const penSeen = useSettings((s) => s.penSeen);
   const barrelAction = useSettings((s) => s.barrelAction);
@@ -325,6 +437,11 @@ function Chrome({
           useSettings.getState().set({ penSeen: true });
           return;
         }
+        if (req === 'focus') {
+          setFocus((f) => !f);
+          setSheet(null);
+          return;
+        }
         if (req === 'letters-offline') {
           clearTimeout(statusTimer.current);
           setStatus("Couldn't reach the handwriting reader; your writing stays as ink");
@@ -362,10 +479,20 @@ function Chrome({
   // Pictures can also be pasted straight in.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      // Typing somewhere: the paste is for that.
+      const target = document.activeElement;
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return;
       const file = firstImage(e.clipboardData?.files);
-      if (!file) return;
-      e.preventDefault();
-      void addImage(engine, file).catch((err) => console.error('Could not add the picture', err));
+      if (file) {
+        e.preventDefault();
+        void addImage(engine, file).catch((err) => console.error('Could not add the picture', err));
+        return;
+      }
+      const table = parseClipboardTable(e.clipboardData?.getData('text/html'), e.clipboardData?.getData('text/plain'));
+      if (table) {
+        e.preventDefault();
+        placeTableRef.current?.(table);
+      }
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -374,7 +501,20 @@ function Chrome({
   const selection = state.selection;
 
   return (
-    <div className="chrome" ref={chromeRef}>
+    <div className={focus ? 'chrome chrome--focus' : 'chrome'} ref={chromeRef}>
+      {focus && (
+        <motion.button
+          type="button"
+          className="focus-pill glass"
+          aria-label="Show the controls"
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={SPRING}
+          onClick={() => setFocus(false)}
+        >
+          <span />
+        </motion.button>
+      )}
       <AnimatePresence>
         {state.isEmpty && !sheet && (
           <motion.div
@@ -384,27 +524,7 @@ function Chrome({
             exit={{ opacity: 0, transition: { duration: 0.2 } }}
           >
             <p className="hint__title">Start writing</p>
-            <p className="hint__body">
-              One touch draws. Two fingers move and zoom.
-              <br />
-              Tap the selected tool again for its options.
-              <br />
-              Pause at the end of a shape to tidy it.
-              <br />
-              Two-finger tap undoes, three-finger tap redoes.
-              {neat !== 'off' && (
-                <>
-                  <br />
-                  Neat writing tidies each word as you go.
-                </>
-              )}
-              {letters && (
-                <>
-                  <br />
-                  Each word turns into neat letters as you start the next.
-                </>
-              )}
-            </p>
+            <p className="hint__body">Two fingers move · tap a tool again for its options</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -536,14 +656,29 @@ function Chrome({
                 <PdfIcon />
                 <span className="row__label">PDF pages</span>
               </button>
+              <button type="button" className="row" onClick={() => pick(tableRef)}>
+                <TableIcon />
+                <span className="row__label">Table: CSV, Excel or Markdown</span>
+              </button>
+              <button
+                type="button"
+                className="row"
+                onClick={() => {
+                  setSheet(null);
+                  void pasteTable();
+                }}
+              >
+                <PasteIcon />
+                <span className="row__label">Paste a table</span>
+              </button>
               <button type="button" className="row" onClick={() => pick(noteRef)}>
                 <NoteFileIcon />
                 <span className="row__label">Glassnote note or backup</span>
               </button>
             </div>
             <p className="sheet__note">
-              Pictures and PDF pages land on this page. A note or backup file is added to your
-              library.
+              Pictures, PDF pages and tables land on this page. Copy a table in Notion, Sheets or
+              Docs and paste it here. A note or backup file is added to your library.
             </p>
           </motion.div>
         ) : toolSheet ? (
@@ -594,6 +729,30 @@ function Chrome({
           const file = e.target.files?.[0];
           e.target.value = '';
           if (file) void addPdf(file);
+        }}
+      />
+
+      <AnimatePresence>
+        {selection?.table && !sheet && (
+          <TableBar
+            key="table"
+            engine={engine}
+            selection={selection}
+            onCopy={() => void copyTable()}
+            onSave={(kind) => void saveTable(kind)}
+          />
+        )}
+      </AnimatePresence>
+
+      <input
+        ref={tableRef}
+        type="file"
+        accept={TABLE_FILE_TYPES}
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void addTableFile(file);
         }}
       />
 

@@ -284,3 +284,77 @@ describe('with an active pen', () => {
     expect(log).toEqual(['tap 2']);
   });
 });
+
+describe('three-finger swipes', () => {
+  const make = () => {
+    const log: string[] = [];
+    // The first finger always begins a stroke, cancelled when the others land: not logged.
+    const arbiter = new Arbiter({
+      strokeStart: () => undefined,
+      strokeMove: () => undefined,
+      strokeEnd: () => log.push('stroke kept'),
+      strokeCancel: () => undefined,
+      gestureStart: () => log.push('pan'),
+      gestureChange: () => log.push('move'),
+      gestureEnd: () => log.push('pan end'),
+      tap: (n) => log.push(`tap ${n}`),
+      swipe: (n, dir) => log.push(`swipe ${n} ${dir}`),
+    });
+    return { arbiter, log };
+  };
+  const touch = (id: number, x: number, y: number, t: number) => ({ id, x, y, t, kind: 'touch' as const, contact: 20 });
+
+  /** Three fingers land together, move by (dx, dy) over `ms`, and lift. */
+  const swipe = (dx: number, dy: number, ms: number, spreadTo = 1) => {
+    const { arbiter, log } = make();
+    const start = [
+      [100, 300],
+      [160, 300],
+      [220, 300],
+    ];
+    start.forEach(([x, y], i) => arbiter.down(touch(i + 1, x, y, i * 10)));
+    for (let k = 1; k <= 6; k++) {
+      const f = k / 6;
+      start.forEach(([x, y], i) => {
+        const sx = 160 + (x - 160) * (1 + (spreadTo - 1) * f);
+        arbiter.move({ id: i + 1, x: sx + dx * f, y: y + dy * f, t: 20 + (ms * k) / 6 });
+      });
+    }
+    start.forEach(([x, y], i) => arbiter.up({ id: i + 1, x: x + dx, y: y + dy, t: 30 + ms + i * 5 }));
+    return log;
+  };
+
+  it('reads each direction and never moves the page', () => {
+    expect(swipe(0, -120, 250)).toEqual(['swipe 3 up']);
+    expect(swipe(0, 120, 250)).toEqual(['swipe 3 down']);
+    expect(swipe(-140, 0, 250)).toEqual(['swipe 3 left']);
+    expect(swipe(140, 0, 250)).toEqual(['swipe 3 right']);
+  });
+
+  it('ignores slow drifts, short moves, diagonals and pinches', () => {
+    expect(swipe(0, -120, 1500)).toEqual([]);
+    expect(swipe(0, -30, 200)).toEqual([]);
+    expect(swipe(100, -100, 250)).toEqual([]);
+    expect(swipe(0, -90, 250, 1.8)).toEqual([]);
+  });
+
+  it('still redoes with a three-finger tap, and pans with two', () => {
+    const { arbiter, log } = make();
+    [1, 2, 3].forEach((id) => arbiter.down(touch(id, id * 50, 300, id * 10)));
+    [1, 2, 3].forEach((id) => arbiter.up({ id, x: id * 50, y: 300, t: 150 + id }));
+    expect(log).toEqual(['tap 3']);
+
+    const two = make();
+    two.arbiter.down(touch(1, 100, 300, 0));
+    two.arbiter.down(touch(2, 200, 300, 10));
+    for (let k = 1; k <= 4; k++) {
+      two.arbiter.move({ id: 1, x: 100 + k * 20, y: 300, t: 20 + k * 16 });
+      two.arbiter.move({ id: 2, x: 200 + k * 20, y: 300, t: 20 + k * 16 });
+    }
+    two.arbiter.up({ id: 1, x: 180, y: 300, t: 120 });
+    two.arbiter.up({ id: 2, x: 280, y: 300, t: 121 });
+    expect(two.log[0]).toBe('pan');
+    expect(two.log).toContain('move');
+    expect(two.log.some((l) => l.startsWith('swipe'))).toBe(false);
+  });
+});

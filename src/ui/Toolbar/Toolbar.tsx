@@ -6,14 +6,22 @@ import { SPRING } from '../controls/controls';
 import {
   AddKindIcon,
   BackIcon,
+  ColAddIcon,
+  CopyIcon,
   DuplicateIcon,
   EraserIcon,
   FrontIcon,
+  HeaderRowIcon,
   HighlighterIcon,
   LaserIcon,
   LassoIcon,
   LockIcon,
+  NextCellIcon,
   PenIcon,
+  RenameIcon,
+  RowAddIcon,
+  RowDeleteIcon,
+  SaveIcon,
   TrashIcon,
   UnlockIcon,
 } from '../icons';
@@ -165,6 +173,69 @@ export function Toolbar({
 }
 
 /** What can be done with the current selection. Sits where the option sheets open. */
+/**
+ * With one table selected: its own buttons, for the cell last tapped. They keep the
+ * keyboard up, so ↓ and → move on to the next cell while typing.
+ */
+export function TableBar({
+  engine,
+  selection,
+  onCopy,
+  onSave,
+}: {
+  engine: Engine;
+  selection: SelectionInfo;
+  onCopy(): void;
+  onSave(kind: 'csv' | 'md'): void;
+}) {
+  const t = selection.table;
+  if (!t || selection.locked) return null;
+  const actions: { label: string; icon: ReactNode; run(): void }[] = [
+    { label: 'Type', icon: <RenameIcon />, run: () => engine.nextCell(0, 0) },
+    { label: 'Next', icon: <NextCellIcon down />, run: () => engine.nextCell(1, 0) },
+    { label: 'Right', icon: <NextCellIcon />, run: () => engine.nextCell(0, 1) },
+    { label: 'Row', icon: <RowAddIcon />, run: () => engine.tableAction('row-above') },
+    { label: 'Row', icon: <RowAddIcon below />, run: () => engine.tableAction('row-below') },
+    { label: 'Column', icon: <ColAddIcon />, run: () => engine.tableAction('col-left') },
+    { label: 'Column', icon: <ColAddIcon right />, run: () => engine.tableAction('col-right') },
+    { label: 'Row', icon: <RowDeleteIcon />, run: () => engine.tableAction('delete-row') },
+    { label: 'Column', icon: <RowDeleteIcon col />, run: () => engine.tableAction('delete-col') },
+    { label: t.header ? 'Header on' : 'Header', icon: <HeaderRowIcon />, run: () => engine.tableAction('header') },
+    { label: 'Copy', icon: <CopyIcon />, run: onCopy },
+    { label: 'CSV', icon: <SaveIcon />, run: () => onSave('csv') },
+    { label: 'Markdown', icon: <SaveIcon />, run: () => onSave('md') },
+  ];
+  const describe = ['Type in the cell', 'Type in the cell below', 'Type in the cell to the right', 'Add a row above',
+    'Add a row below', 'Add a column to the left', 'Add a column to the right', 'Delete this row',
+    'Delete this column', 'Header row on or off', 'Copy the table', 'Save as CSV', 'Save as Markdown'];
+  return (
+    <motion.div
+      className="table-bar glass"
+      role="toolbar"
+      aria-label={`Table, ${t.rows} by ${t.cols}; row ${t.row + 1}, column ${t.col + 1}`}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 6, transition: { duration: 0.13 } }}
+      transition={SPRING}
+    >
+      {actions.map((a, i) => (
+        <button
+          key={i}
+          type="button"
+          className={t.header && i === 9 ? 'action action--on' : 'action'}
+          aria-label={describe[i]}
+          // Pressing a button must not take the keyboard away from the cell.
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={a.run}
+        >
+          {a.icon}
+          <span>{a.label}</span>
+        </button>
+      ))}
+    </motion.div>
+  );
+}
+
 export function SelectionBar({ engine, selection }: { engine: Engine; selection: SelectionInfo }) {
   const actions = selection.locked
     ? [{ label: 'Unlock', icon: <UnlockIcon />, run: () => engine.setSelectionLocked(false) }]

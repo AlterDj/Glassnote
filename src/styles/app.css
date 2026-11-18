@@ -873,3 +873,78 @@ input:focus-visible,
     max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right) - 214px);
   }
 }
+
+/* ── Focus mode: only the page, and a small pill to bring the controls back ── */
+
+/* The controls set their own opacity as they animate in, so this has to win over it. */
+.chrome--focus > :not(.focus-pill):not(.notice) {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    visibility 0s linear 200ms;
+}
+
+.focus-pill {
+  position: absolute;
+  top: calc(var(--safe-top) + 8px);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.focus-pill span {
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+/* ── The table bar: one scrolling row of table buttons above the selection bar ── */
+
+.table-bar {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 84px);
+  translate: -50% 0;
+  display: flex;
+  gap: 2px;
+  max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right));
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 22px;
+}
+
+.table-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.table-bar .action {
+  flex: none;
+  min-width: 52px;
+}
+
+.action--on {
+  background: var(--well-strong);
+}
+
+@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
+  .table-bar {
+    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
+    right: auto;
+    bottom: calc(var(--safe-bottom) + var(--gap));
+    translate: none;
+    max-width: calc(100% - 2 * var(--gap) - var(--bar) - 10px - var(--safe-left) - var(--safe-right));
+  }
+}
