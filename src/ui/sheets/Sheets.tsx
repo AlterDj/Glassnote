@@ -20,6 +20,7 @@ import {
   type AddKind,
 } from '../state/tools';
 import { SurfaceDark } from '../surface';
+import { TABLE_FILLS } from '../../engine/table/fill';
 
 export type SheetId = 'pen' | 'highlighter' | 'eraser' | 'add' | 'color' | 'paper';
 
@@ -377,6 +378,24 @@ function ColorSheet({ engine, selection }: { engine: Engine; selection: Selectio
           value=""
           onPick={(c) => engine.recolorSelection(c)}
         />
+        {selection.table && <p className="sheet__note">Table background</p>}
+        {selection.table && (
+          <div className="swatches" role="radiogroup" aria-label="Table background">
+            {TABLE_FILLS.map((f) => (
+              <button
+                key={f.fill}
+                type="button"
+                role="radio"
+                className={`swatch swatch--fill${f.fill === 'none' ? ' swatch--none' : ''}`}
+                aria-checked={selection.table?.fill === f.fill}
+                aria-label={`${f.label} background`}
+                title={`${f.label} background`}
+                style={f.fill === 'none' ? undefined : { background: dark ? f.dark : f.light }}
+                onClick={() => engine.setTableFill(f.fill)}
+              />
+            ))}
+          </div>
+        )}
         {selection.hasText && (
           <Segmented
             label="Font of the selection"

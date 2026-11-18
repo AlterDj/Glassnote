@@ -70,6 +70,7 @@ import {
   type TextFont,
   LINE_HEIGHT,
   measureTextBox,
+  wrapText,
   STICKY_SIZE,
 } from './text';
 import { erasePartial, strokeHit } from './tools/eraser';
@@ -108,7 +109,7 @@ export interface SelectionInfo {
   /** Text boxes (not only notes) are selected, so size and weight can be changed too. */
   hasTextBoxes: boolean;
   /** One table is selected: its size, header, and the cell last tapped. */
-  table: { rows: number; cols: number; header: boolean; row: number; col: number } | null;
+  table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string } | null;
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -148,7 +149,7 @@ export type PersistKind = 'doc' | 'camera' | 'meta';
  * just got selected, or go back to the previous tool because a note or text box has
  * been placed.
  */
-export type EngineRequest = 'use-lasso' | 'placed' | 'letters-offline' | 'pen-detected' | 'focus';
+export type EngineRequest = 'use-lasso' | 'placed' | 'letters-offline' | 'pen-detected' | 'focus' | 'paste-menu';
 
 /** Gestures that can be switched off, for devices whose own gestures get in the way. */
 export interface GestureConfig {
@@ -329,6 +330,14 @@ export class Engine {
     fingers: 'auto',
   };
   private heldTool: ToolConfig | null = null;
+  /** The held tool was swapped for a finger in pen mode (not for a pen button). */
+  private fingerHeld = false;
+  /** A finger resting still in pen mode: after a moment it selects, or offers Paste. */
+  private fingerHold: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Where the Paste menu was asked for, on screen. */
+  private pasteAt: { x: number; y: number } | null = null;
+  /** The Paste menu opened under a stroke still in progress. */
+  private pasteArmed = false;
   /** Pointers that are pens, whatever the browser called them. */
   private penIds = new Set<number>();
   /** The view before it moved out of the keyboard's way, and where it moved to. */
@@ -444,16 +453,45 @@ export class Engine {
     this.renderer = new Renderer(this.sceneCanvas, this.liveCanvas);
 
     this.arbiter = new Arbiter({
-      strokeStart: (p) => this.strokeStart(p),
-      strokeMove: (p) => this.strokeMove(p),
-      strokeEnd: (p) => this.strokeEnd(p),
-      strokeCancel: (reason) => this.strokeCancel(reason),
+      strokeStart: (p) => {
+        // In pen mode a finger never inks: it handles the selection, as the lasso does.
+        if (p.kind === 'touch' && this.arbiter.config.penOnly && !this.heldTool) {
+          this.heldTool = this.tool;
+          this.tool = { type: 'lasso' };
+          this.fingerHeld = true;
+        }
+        this.strokeStart(p);
+      },
+      strokeMove: (p) => {
+        if (this.pasteArmed && this.arbiter.strokeTravel > PRESS_SLOP) this.closePasteMenu();
+        this.strokeMove(p);
+      },
+      strokeEnd: (p) => {
+        if (this.pasteArmed) {
+          // Held still and lifted: that was a request for the menu, not a dot.
+          this.pasteArmed = false;
+          this.strokeCancel('held');
+        } else {
+          this.strokeEnd(p);
+        }
+        this.releaseFinger();
+      },
+      strokeCancel: (reason) => {
+        // Lifted after holding still: the dot goes and the Paste menu stays.
+        if (this.pasteArmed && reason === 'held') this.pasteArmed = false;
+        else if (this.pasteArmed) this.closePasteMenu();
+        this.strokeCancel(reason);
+        this.releaseFinger();
+      },
       gestureStart: () => this.gestureStart(),
       gestureChange: (g) => this.gestureChange(g),
       gestureEnd: (t) => this.gestureEnd(t),
-      tap: (n) => this.tap(n),
+      tap: (n, x, y) => this.tap(n, x, y),
       swipe: (n, dir, cx, cy) => this.swipe(n, dir, cx, cy),
     });
+
+    // A finger on the selection, or on one of its handles, takes hold of it in pen mode.
+    this.arbiter.config.fingerGrab = (x, y) => this.fingerGrab(x, y);
 
     host.addEventListener('pointerdown', this.onPointerDown);
     host.addEventListener('pointermove', this.onPointerMove);
@@ -500,6 +538,7 @@ export class Engine {
     clearTimeout(this.wordTimer);
     clearTimeout(this.twoTapTimer);
     clearTimeout(this.settleTimer);
+    this.clearFingerHold();
     this.resizeObserver.disconnect();
     const host = this.host;
     host.removeEventListener('pointerdown', this.onPointerDown);
@@ -725,18 +764,22 @@ export class Engine {
   }
 
   /** Put a picture in the middle of the view and select it, ready to move or resize. */
-  insertImage(assetId: string, picture: CanvasImageSource, width: number, height: number): void {
+  insertImage(assetId: string, picture: CanvasImageSource, width: number, height: number, at?: { x: number; y: number }): void {
     this.commitEditing();
     this.assets.set(assetId, picture);
     const viewW = this.width / this.camera.zoom;
     const viewH = this.height / this.camera.zoom;
     const k = Math.min(1, (viewW * 0.7) / width, (viewH * 0.6) / height);
+    // Pasted at a spot: its top-left there, kept inside the view where it can be.
+    const corner = at ? screenToWorld(this.camera, at.x, at.y) : null;
+    const left = corner ? Math.max(this.camera.x, Math.min(corner.x, this.camera.x + viewW - width * k)) : 0;
+    const top = corner ? Math.max(this.camera.y, Math.min(corner.y, this.camera.y + viewH - height * k)) : 0;
     const el: ImageElement = {
       id: newId(),
       type: 'image',
       assetId,
-      cx: this.camera.x + viewW / 2,
-      cy: this.camera.y + viewH / 2,
+      cx: corner ? left + (width * k) / 2 : this.camera.x + viewW / 2,
+      cy: corner ? top + (height * k) / 2 : this.camera.y + viewH / 2,
       w: width * k,
       h: height * k,
       rotation: 0,
@@ -817,6 +860,11 @@ export class Engine {
       if ((el.type === 'sticky') !== stickies) return el;
       return { ...el, color };
     });
+  }
+
+  /** Fill the selected tables with a background (a key from table/fill.ts), as one undo step. */
+  setTableFill(fill: string): void {
+    this.updateSelected((el) => (el.type === 'table' ? { ...el, fill } : el));
   }
 
   /**
@@ -1188,6 +1236,8 @@ export class Engine {
         } else {
           this.lasso = [w.x, w.y];
           this.lassoLength = 0;
+          // Held still instead of looping: pick up what is there, or offer Paste.
+          this.armLongPress();
         }
         return;
       }
@@ -1775,13 +1825,140 @@ export class Engine {
     if (this.arbiter.mode !== 'stroke' || this.arbiter.strokeTravel > PRESS_SLOP) return;
     const w = screenToWorld(this.camera, this.downX, this.downY);
     const hit = this.topmostAt(w.x, w.y);
+    // Nothing there: offer to paste at that spot.
+    // The stroke is kept going: a pen pausing before it writes must not lose its line. If
+    // it lifts without moving, the dot goes and the menu stays; if it writes on, the menu goes.
+    if (!hit) {
+      this.pasteArmed = true;
+      this.openPasteMenu(this.downX, this.downY);
+      return;
+    }
     // Locked things, such as the pages of a document, are for writing on, not picking up.
-    if (!hit || hit.locked) return;
+    if (hit.locked) return;
     this.arbiter.abandonStroke();
     this.lastEvent = 'long press';
     this.select([hit.id]);
     this.request('use-lasso');
   };
+
+  // ── Fingers in pen mode, and pasting ──────────────────────────────────────
+
+  /** A finger lands in pen mode: does it take hold of the selection? */
+  private fingerGrab(x: number, y: number): boolean {
+    if (!this.frame || this.selection.length === 0 || this.editing) return false;
+    if (this.state.selection?.locked) return false;
+    return handleAt(this.frame, this.camera, x, y) !== null;
+  }
+
+  private releaseFinger(): void {
+    if (!this.fingerHeld) return;
+    this.fingerHeld = false;
+    const held = this.heldTool;
+    this.heldTool = null;
+    if (held) this.tool = held;
+  }
+
+  private clearFingerHold(): void {
+    if (!this.fingerHold) return;
+    clearTimeout(this.fingerHold.timer);
+    this.fingerHold = null;
+  }
+
+  /** A finger held still in pen mode: select what is under it, or offer Paste on paper. */
+  private onFingerHold(id: number): void {
+    const hold = this.fingerHold;
+    this.fingerHold = null;
+    if (!hold || hold.id !== id || !this.downIds.has(id) || this.downIds.size !== 1) return;
+    // The finger is taken from the page: lifting it is not a tap, and it no longer pans.
+    this.arbiter.cancel(id, performance.now());
+    const w = screenToWorld(this.camera, hold.x, hold.y);
+    const hit = this.topmostAt(w.x, w.y);
+    if (hit && !hit.locked) {
+      this.lastEvent = 'finger hold';
+      if (hit.type === 'table') {
+        const cell = cellAt(hit, layoutTable(hit, canvasMeasure), w.x, w.y);
+        if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+      }
+      this.select([hit.id]);
+      return;
+    }
+    this.openPasteMenu(hold.x, hold.y);
+  }
+
+  private openPasteMenu(x: number, y: number): void {
+    this.lastEvent = 'paste menu';
+    this.pasteAt = { x, y };
+    this.request('paste-menu');
+  }
+
+  private closePasteMenu(): void {
+    this.pasteArmed = false;
+    if (!this.pasteAt) return;
+    this.pasteAt = null;
+    this.request('paste-menu');
+  }
+
+  /** The Paste menu was dismissed by the page around it. */
+  dismissPasteMenu(): void {
+    this.pasteArmed = false;
+    this.pasteAt = null;
+  }
+
+  /** Where the Paste menu was asked for, on screen; null when it was not (or no longer). */
+  pastePoint(): { x: number; y: number } | null {
+    return this.pasteAt;
+  }
+
+  /**
+   * Typed text from the clipboard: a text box with its top-left at a point on screen
+   * (or near the top-left of the view), in the text tool's font.
+   */
+  insertText(text: string, at?: { x: number; y: number }): TextElement | null {
+    this.commitEditing();
+    const d = this.textDefaults;
+    const style = { font: d.font, weight: d.weight };
+    const tidy = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(/\n{3,}/g, '\n\n').trim();
+    if (!tidy) return null;
+    // Long lines are wrapped to fit the screen; the text box keeps those line breaks.
+    const margin = 16;
+    const clean = wrapText(tidy, Math.max(160, this.width - margin * 2), d.fontSize, canvasMeasure, style).join('\n');
+    const box = measureTextBox(clean, d.fontSize, canvasMeasure, style);
+    const zoom = this.camera.zoom;
+    const wanted = at ?? { x: Math.min(this.width * 0.06, 24), y: this.height * 0.18 };
+    // Kept on screen: a paste near the right edge moves left so its lines can be read.
+    const point = {
+      x: Math.max(margin, Math.min(wanted.x, this.width - margin - box.w)),
+      y: Math.max(margin, Math.min(wanted.y, this.height - margin - box.h)),
+    };
+    const w = screenToWorld(this.camera, point.x, point.y);
+    const el: TextElement = {
+      id: newId(),
+      type: 'text',
+      cx: w.x + box.w / zoom / 2,
+      cy: w.y + box.h / zoom / 2,
+      w: box.w / zoom,
+      h: box.h / zoom,
+      rotation: 0,
+      text: clean,
+      color: this.tool.type === 'pen' ? this.tool.color : d.color,
+      fontSize: Math.round((d.fontSize / zoom) * 100) / 100 || d.fontSize,
+      font: d.font,
+      weight: d.weight,
+    };
+    const fitted = { ...el, ...this.textBoxSize(el) };
+    this.lastEvent = 'pasted text';
+    this.commit([this.scene.add(fitted)]);
+    this.select([fitted.id]);
+    return fitted;
+  }
+
+  /** A text box's size for its text, its top-left kept. */
+  private textBoxSize(el: TextElement): Pick<TextElement, 'w' | 'h' | 'cx' | 'cy'> {
+    const box = measureTextBox(el.text, el.fontSize, canvasMeasure, styleOf(el));
+    const left = el.cx - el.w / 2;
+    const top = el.cy - el.h / 2;
+    return { w: box.w, h: box.h, cx: left + box.w / 2, cy: top + box.h / 2 };
+  }
 
   private topmostAt(x: number, y: number): SceneElement | null {
     const tol = 10 / this.camera.zoom;
@@ -2186,7 +2363,7 @@ export class Engine {
    * Put a table in the view, sized to its contents and selected, ready for the row and
    * column buttons. Very wide tables are narrowed to about one and a half screens.
    */
-  insertTable(data: TableData): TableElement | null {
+  insertTable(data: TableData, at?: { x: number; y: number }): TableElement | null {
     this.commitEditing();
     if (!data.rows.length) return null;
     const zoom = this.camera.zoom;
@@ -2224,8 +2401,9 @@ export class Engine {
     }
     const colWidths = fitted.map((w) => Math.round(w * 100) / 100);
     const w = colWidths.reduce((a, b) => a + b, 0);
-    const left = this.camera.x + Math.min(viewW * 0.06, 24 / zoom);
-    const top = this.camera.y + viewH * 0.14;
+    const corner = at ? screenToWorld(this.camera, at.x, at.y) : null;
+    const left = corner ? corner.x : this.camera.x + Math.min(viewW * 0.06, 24 / zoom);
+    const top = corner ? corner.y : this.camera.y + viewH * 0.14;
     const draft: TableElement = {
       id: newId(),
       type: 'table',
@@ -2365,7 +2543,7 @@ export class Engine {
     if (els.length !== 1 || els[0].type !== 'table') return null;
     const t = els[0];
     const { row, col } = this.cellOf(t);
-    return { rows: t.rows.length, cols: t.colWidths.length, header: t.header, row, col };
+    return { rows: t.rows.length, cols: t.colWidths.length, header: t.header, row, col, fill: t.fill ?? 'card' };
   }
 
   /** A table resized to its contents, its top-left corner where it was. */
@@ -2736,9 +2914,15 @@ export class Engine {
     }
   }
 
-  private tap(fingers: number): void {
+  private tap(fingers: number, x?: number, y?: number): void {
     this.lastEvent = `${fingers}-finger tap`;
     if (fingers === 3) return this.redo();
+    // In pen mode a finger tap picks things: select it, or tap twice to type in it.
+    if (fingers === 1 && this.arbiter.config.penOnly && x !== undefined && y !== undefined) {
+      const w = screenToWorld(this.camera, x, y);
+      this.tapSelect(w.x, w.y, performance.now());
+      return;
+    }
     if (fingers !== 2) return;
     // Two taps in quick succession fit the page; a single one undoes, a moment later.
     if (this.twoTapTimer) {
@@ -2890,6 +3074,11 @@ export class Engine {
       contact: kind === 'touch' ? Math.max(e.width, e.height) : 0,
       pressure: realPressure(e),
     });
+    this.clearFingerHold();
+    if (kind === 'touch' && this.arbiter.config.penOnly && this.downIds.size === 1 && this.arbiter.mode === 'gesture') {
+      const id = e.pointerId;
+      this.fingerHold = { id, x, y, timer: setTimeout(() => this.onFingerHold(id), PRESS_MS) };
+    }
     this.reportDebug(e, 1);
   };
 
@@ -2904,6 +3093,12 @@ export class Engine {
     if (!this.downIds.has(e.pointerId)) {
       if (looksLikePen(e) && e.buttons === 0) this.penHover(e);
       return;
+    }
+
+    const hold = this.fingerHold;
+    if (hold && hold.id === e.pointerId) {
+      const at = this.local(e);
+      if (Math.hypot(at.x - hold.x, at.y - hold.y) > PRESS_SLOP) this.clearFingerHold();
     }
 
     // The screen samples touch faster than frames are delivered; coalesced events
@@ -2923,6 +3118,7 @@ export class Engine {
       this.persist('camera');
       return;
     }
+    if (this.fingerHold?.id === e.pointerId) this.clearFingerHold();
     if (!this.downIds.delete(e.pointerId)) return;
     const { x, y } = this.local(e);
     this.arbiter.up({ id: e.pointerId, x, y, t: e.timeStamp, pressure: realPressure(e) });
