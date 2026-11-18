@@ -61,7 +61,8 @@ export interface ArbiterHandlers {
   gestureStart(): void;
   gestureChange(g: GestureDelta): void;
   gestureEnd(t: number): void;
-  tap(fingers: number): void;
+  /** A tap; `x`, `y` is where the first finger touched. */
+  tap(fingers: number, x?: number, y?: number): void;
   /** Three or more fingers moved quickly one way together; reported as they lift. */
   swipe?(fingers: number, dir: SwipeDirection, cx: number, cy: number): void;
 }
@@ -90,6 +91,11 @@ export interface ArbiterConfig {
   penOnly: boolean;
   /** In pen mode, a touch this soon after the pen hovered nearby is the hand holding it. */
   hoverPalmMs: number;
+  /**
+   * In pen mode, whether a finger landing here should take hold of something (a selected
+   * object or one of its handles) instead of moving the page.
+   */
+  fingerGrab?: (x: number, y: number) => boolean;
   /** A swipe moves the fingers' centre at least this far (px)… */
   swipeDist: number;
   /** …within this long (ms). */
@@ -139,6 +145,8 @@ export class Arbiter {
   private stroke: ActiveStroke | null = null;
   private fingers = new Map<number, Finger>();
   private gestureStartT = 0;
+  /** Where the first finger of a tap candidate touched. */
+  private tapAt = { x: 0, y: 0 };
   /** How many fingers have taken part in the current tap candidate. */
   private tapCount = 0;
   private active = false;
@@ -205,10 +213,16 @@ export class Arbiter {
         return;
       }
       if (this.mode === 'idle') {
+        // A finger on the selection moves, resizes or turns it, as the lasso would.
+        if (cfg.fingerGrab?.(p.x, p.y)) {
+          this.beginStroke(p);
+          return;
+        }
         this.fingers.clear();
         this.fingers.set(p.id, { x: p.x, y: p.y, startX: p.x, startY: p.y });
         this.mode = 'gesture';
         this.gestureStartT = p.t;
+        this.tapAt = { x: p.x, y: p.y };
         this.tapCount = 1;
         this.active = false;
         this.tapOk = true;
@@ -409,7 +423,7 @@ export class Arbiter {
       this.mode = 'idle';
       this.command = null;
       if (cmd?.swipe) this.h.swipe?.(cmd.fingers, cmd.swipe, cmd.lastCx, cmd.lastCy);
-      else if (tapped) this.h.tap(this.tapCount);
+      else if (tapped) this.h.tap(this.tapCount, this.tapAt.x, this.tapAt.y);
     }
   }
 

@@ -6,7 +6,7 @@ import { putAsset } from '../store/db';
 const MAX_SIDE = 2048;
 
 /** Decode a picture, shrink it if it is huge, store it and place it on the canvas. */
-export async function addImage(engine: Engine, source: Blob): Promise<void> {
+export async function addImage(engine: Engine, source: Blob, at?: { x: number; y: number }): Promise<void> {
   const bitmap = await createImageBitmap(source);
   const k = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * k));
@@ -31,7 +31,7 @@ export async function addImage(engine: Engine, source: Blob): Promise<void> {
       console.error('Could not store the picture', err);
     }
   }
-  engine.insertImage(id, canvas, width, height);
+  engine.insertImage(id, canvas, width, height, at);
 }
 
 /** The first image among pasted or picked files, if there is one. */

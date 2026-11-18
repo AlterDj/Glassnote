@@ -244,6 +244,40 @@ describe('with an active pen', () => {
   const pen = (id: number, x: number, y: number, t: number) =>
     ({ id, x, y, t, kind: 'pen', contact: 0, pressure: 0.5 }) as const;
 
+  it('reports where a finger tapped, so it can select what is there', () => {
+    const log: string[] = [];
+    const arbiter = new Arbiter(
+      {
+        strokeStart: () => log.push('start'),
+        strokeMove: () => undefined,
+        strokeEnd: () => log.push('end'),
+        strokeCancel: () => log.push('cancel'),
+        gestureStart: () => log.push('pan'),
+        gestureChange: () => undefined,
+        gestureEnd: () => log.push('pan end'),
+        tap: (n, x, y) => log.push(`tap ${n} at ${x},${y}`),
+      },
+      { penOnly: true },
+    );
+    arbiter.down(touch(1, 120, 80, 0));
+    arbiter.up({ id: 1, x: 121, y: 80, t: 90 });
+    expect(log.at(-1)).toBe('tap 1 at 120,80');
+  });
+
+  it('lets a finger take hold of the selection instead of panning', () => {
+    const { arbiter, log } = make();
+    arbiter.config.fingerGrab = (x, y) => x > 200 && y > 200;
+    arbiter.down(touch(1, 250, 250, 0));
+    arbiter.move({ id: 1, x: 280, y: 260, t: 16 });
+    arbiter.up({ id: 1, x: 280, y: 260, t: 32 });
+    // Off the selection, the finger still moves the page.
+    arbiter.down(touch(2, 50, 50, 500));
+    arbiter.move({ id: 2, x: 70, y: 50, t: 516 });
+    arbiter.move({ id: 2, x: 90, y: 50, t: 532 });
+    arbiter.up({ id: 2, x: 90, y: 50, t: 548 });
+    expect(log).toEqual(['start touch', 'end', 'pan', 'move 20,0 x1.00', 'pan end']);
+  });
+
   it('pans with one finger and never draws with it', () => {
     const { arbiter, log } = make();
     arbiter.down(touch(1, 100, 100, 0));
