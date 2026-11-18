@@ -53,3 +53,28 @@ describe('telling a pen from a finger', () => {
     expect(log).toContain('pan');
   });
 });
+
+describe('pen lift', () => {
+  it('keeps writing while the pen presses, and lifts when it stops', async () => {
+    const { penContact } = await import('./pen');
+    expect(penContact(0.3, true, 0.05)).toBe(true);
+    expect(penContact(0.04, true, 0.05)).toBe(false);
+    expect(penContact(0, true, 0)).toBe(false);
+  });
+
+  it('needs a little more pressure to land again, so it does not flicker', async () => {
+    const { penContact, LIFT_GAP } = await import('./pen');
+    expect(penContact(0.06, false, 0.05)).toBe(false);
+    expect(penContact(0.05 + LIFT_GAP, false, 0.05)).toBe(true);
+    // The very first touch lands at the line itself.
+    expect(penContact(0.05, false, 0.05, 0)).toBe(true);
+  });
+
+  it('leaves pens without pressure to the screen', async () => {
+    const { penContact, penPressure } = await import('./pen');
+    expect(penContact(undefined, false, 0.4)).toBe(true);
+    expect(penPressure({ pointerType: 'touch', pressure: 0 })).toBeUndefined();
+    expect(penPressure({ pointerType: 'pen', pressure: 0 })).toBe(0);
+    expect(penPressure({ pointerType: 'mouse', pressure: 0.5 })).toBeUndefined();
+  });
+});

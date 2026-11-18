@@ -414,6 +414,7 @@ function Chrome({
   const penSeen = useSettings((s) => s.penSeen);
   const barrelAction = useSettings((s) => s.barrelAction);
   const fingers = useSettings((s) => s.fingers);
+  const penLift = useSettings((s) => s.penLift ?? 0.02);
   const fingersShown = useRef(fingers);
   useEffect(() => {
     if (fingersShown.current === fingers) return;
@@ -431,8 +432,9 @@ function Chrome({
         barrel: barrelAction,
         eraser: { mode: eraserMode, radius: eraserRadius },
         fingers,
+        liftAt: penLift,
       }),
-    [engine, stylusAuto, penSeen, barrelAction, eraserMode, eraserRadius, fingers],
+    [engine, stylusAuto, penSeen, barrelAction, eraserMode, eraserRadius, fingers, penLift],
   );
 
   // While the tip is down: any control it passes under

@@ -17,7 +17,7 @@ import {
   type SwipeDirection,
 } from './input/arbiter';
 import { isScribble, scribbleTargets } from './ink/scribble';
-import { looksLikePen, noteInput, penOnlyFor, type FingerMode } from './input/pen';
+import { LIFT_DEFAULT, looksLikePen, noteInput, penContact, penOnlyFor, penPressure, type FingerMode } from './input/pen';
 import {
   deleteCol,
   emptyTable,
@@ -193,6 +193,8 @@ export interface StylusConfig {
   eraser: { mode: 'stroke' | 'precise'; radius: number };
   /** What fingers do: decided by pen detection, or chosen with the hand button. */
   fingers: FingerMode;
+  /** A pen pressing less than this counts as lifted, though it may still say it is down. */
+  liftAt?: number;
 }
 
 /** Write as letters: each finished word is read and redrawn in a handwriting font. */
@@ -351,7 +353,10 @@ export class Engine {
     barrel: 'eraser',
     eraser: { mode: 'stroke', radius: 14 },
     fingers: 'auto',
+    liftAt: LIFT_DEFAULT,
   };
+  /** Pens that are still "down" but have lifted off the glass. */
+  private airborne = new Set<number>();
   private heldTool: ToolConfig | null = null;
   /** The held tool was swapped for a finger in pen mode (not for a pen button). */
   private fingerHeld = false;
@@ -3471,6 +3476,13 @@ export class Engine {
 
     this.capture(e.pointerId);
     this.downIds.add(e.pointerId);
+    if (pen && !penContact(penPressure(e), false, this.liftAt(), 0)) {
+      // Down by the pointer's account, but not on the glass: nothing is drawn yet.
+      this.airborne.add(e.pointerId);
+      this.lastEvent = 'pen in the air';
+      this.reportDebug(e, 1);
+      return;
+    }
     const kind = pen ? 'pen' : e.pointerType === 'mouse' ? 'mouse' : 'touch';
     this.arbiter.down({
       id: e.pointerId,
@@ -3512,8 +3524,10 @@ export class Engine {
     // carry every intermediate sample, which keeps fast strokes smooth.
     const coalesced = e.getCoalescedEvents?.();
     const events = coalesced && coalesced.length > 0 ? coalesced : [e];
+    const pen = this.penIds.has(e.pointerId);
     for (const ev of events) {
       const { x, y } = this.local(ev);
+      if (pen && this.penLift(ev, x, y)) continue;
       this.arbiter.move({ id: e.pointerId, x, y, t: ev.timeStamp, pressure: realPressure(ev) });
     }
     this.reportDebug(e, events.length);
@@ -3528,7 +3542,9 @@ export class Engine {
     if (this.fingerHold?.id === e.pointerId) this.clearFingerHold();
     if (!this.downIds.delete(e.pointerId)) return;
     const { x, y } = this.local(e);
-    this.arbiter.up({ id: e.pointerId, x, y, t: e.timeStamp, pressure: realPressure(e) });
+    if (!this.airborne.delete(e.pointerId)) {
+      this.arbiter.up({ id: e.pointerId, x, y, t: e.timeStamp, pressure: realPressure(e) });
+    }
     if (this.penIds.delete(e.pointerId)) this.penUp();
     this.reportDebug(e, 0);
   };
@@ -3540,7 +3556,7 @@ export class Engine {
     }
     if (!this.downIds.delete(e.pointerId)) return;
     this.lastEvent = 'touch taken by system';
-    this.arbiter.cancel(e.pointerId, e.timeStamp);
+    if (!this.airborne.delete(e.pointerId)) this.arbiter.cancel(e.pointerId, e.timeStamp);
     if (this.penIds.delete(e.pointerId)) this.penUp();
     this.reportDebug(e, 0);
   };
@@ -3555,6 +3571,39 @@ export class Engine {
    * A pen touches down. The first one switches the page to pen mode. The eraser end, or
    * the side button, picks a different tool for just this stroke.
    */
+  private liftAt(): number {
+    return this.stylus.liftAt ?? LIFT_DEFAULT;
+  }
+
+  /**
+   * A pen sample while the pen says it is down: lift off when it stops pressing, land
+   * again when it presses. True when the sample was used up here (the pen is in the air,
+   * or has just landed and started a new line).
+   */
+  private penLift(ev: PointerEvent, x: number, y: number): boolean {
+    const id = ev.pointerId;
+    const air = this.airborne.has(id);
+    const touching = penContact(penPressure(ev), !air, this.liftAt());
+    if (!air && !touching) {
+      this.arbiter.up({ id, x, y, t: ev.timeStamp });
+      this.airborne.add(id);
+      this.lastEvent = 'pen lifted';
+      this.penHover(ev);
+      return true;
+    }
+    if (air && touching) {
+      this.airborne.delete(id);
+      this.clearHover();
+      this.arbiter.down({ id, x, y, t: ev.timeStamp, kind: 'pen', contact: 0, pressure: realPressure(ev) });
+      return true;
+    }
+    if (air) {
+      this.penHover(ev);
+      return true;
+    }
+    return false;
+  }
+
   private penDown(e: PointerEvent): void {
     this.clearHover();
     this.penButtons = e.buttons;

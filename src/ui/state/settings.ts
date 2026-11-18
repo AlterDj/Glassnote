@@ -107,6 +107,8 @@ interface Settings {
   tutorialSeen: boolean;
   /** New notes start as an endless canvas or as pages (class mode), and at what size. */
   newNotes: 'canvas' | 'pages';
+  /** A pen pressing less than this (0 to 0.4) counts as lifted. */
+  penLift: number;
   newPageSize: PageSize;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
@@ -134,6 +136,7 @@ export const useSettings = create<Settings>()(
       showReadout: false,
       tutorialSeen: false,
       newNotes: 'canvas',
+      penLift: 0.02,
       newPageSize: 'A4',
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
