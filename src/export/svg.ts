@@ -18,6 +18,8 @@ import {
   type SceneElement,
   type ShapeElement,
 } from '../engine/types';
+import { tableColors } from '../engine/render/paint';
+import { cellRect, cellStyle, layoutTable } from '../engine/table/layout';
 
 export interface SvgSource {
   elements: readonly SceneElement[];
@@ -106,6 +108,30 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
       return href
         ? `${open}<image x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" preserveAspectRatio="none" href="${href}"/></g>`
         : '';
+    }
+    case 'table': {
+      const L = layoutTable(el, src.measure);
+      const colors = tableColors(paperDark);
+      const ink = resolveColor(el.color, paperDark);
+      const line = Math.max(0.6, el.fontSize * 0.05);
+      let inner = '';
+      if (el.header && L.rowY.length > 1) {
+        inner += `<rect x="${n(x)}" y="${n(y)}" width="${n(L.width)}" height="${n(L.rowY[1])}" fill="${colors.header}"/>`;
+      }
+      let grid = `M${n(x)} ${n(y)}h${n(L.width)}v${n(L.height)}h${n(-L.width)}Z`;
+      L.cells.forEach((row, r) =>
+        row.forEach((cl, c) => {
+          if (cl.covered) return;
+          const b = cellRect(L, r, c);
+          grid += `M${n(x + b.x + b.w)} ${n(y + b.y)}v${n(b.h)}M${n(x + b.x)} ${n(y + b.y + b.h)}h${n(b.w)}`;
+          const cell = el.rows[r][c];
+          if (!cell?.text) return;
+          const lines = textLines(cl.lines, el.fontSize, x + b.x + L.pad, y + b.y + L.pad, cell.href ? colors.link : ink, cellStyle(el, r, c));
+          inner += cell.href ? `<a href="${esc(cell.href)}">${lines}</a>` : lines;
+        }),
+      );
+      inner += `<path d="${grid}" fill="none" stroke="${colors.grid}" stroke-width="${n(line)}"/>`;
+      return `${open}${inner}</g>`;
     }
   }
 }

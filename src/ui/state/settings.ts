@@ -81,6 +81,10 @@ interface Settings {
   /** An active pen has been used on this device. */
   penSeen: boolean;
   barrelAction: BarrelAction;
+  /** Three-finger swipes: up types, left/right undo/redo, down hides the controls. */
+  threeFinger: boolean;
+  /** A quick scratch over writing erases it. */
+  scribble: boolean;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -99,6 +103,8 @@ export const useSettings = create<Settings>()(
       stylusAuto: true,
       penSeen: false,
       barrelAction: 'eraser',
+      threeFinger: true,
+      scribble: true,
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),

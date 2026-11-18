@@ -9,6 +9,9 @@
  *  - touch landing while the first has
  *    been resting still                → the first was a resting hand; the new one draws
  *
+ * Three or more fingers never move the page: they are commands. A quick move of all of
+ * them in one direction is a swipe, reported when they lift; standing still, a tap.
+ *
  * With an active pen (`penOnly`), none of that guessing is needed: the pen draws and
  * fingers only move the page: one finger pans, two pinch, two or three tap to undo/redo.
  *
@@ -59,7 +62,11 @@ export interface ArbiterHandlers {
   gestureChange(g: GestureDelta): void;
   gestureEnd(t: number): void;
   tap(fingers: number): void;
+  /** Three or more fingers moved quickly one way together; reported as they lift. */
+  swipe?(fingers: number, dir: SwipeDirection, cx: number, cy: number): void;
 }
+
+export type SwipeDirection = 'up' | 'down' | 'left' | 'right';
 
 export interface ArbiterConfig {
   /** A second touch this soon after the first (and before it has moved far) means pinch/pan. */
@@ -83,6 +90,10 @@ export interface ArbiterConfig {
   penOnly: boolean;
   /** In pen mode, a touch this soon after the pen hovered nearby is the hand holding it. */
   hoverPalmMs: number;
+  /** A swipe moves the fingers' centre at least this far (px)… */
+  swipeDist: number;
+  /** …within this long (ms). */
+  swipeMs: number;
 }
 
 export const DEFAULT_ARBITER_CONFIG: ArbiterConfig = {
@@ -97,6 +108,8 @@ export const DEFAULT_ARBITER_CONFIG: ArbiterConfig = {
   palmContact: 90,
   penOnly: false,
   hoverPalmMs: 400,
+  swipeDist: 70,
+  swipeMs: 600,
 };
 
 export type ArbiterMode = 'idle' | 'stroke' | 'gesture' | 'settle';
@@ -135,6 +148,20 @@ export class Arbiter {
   private prevSpread = 0;
   private prevAngle = 0;
   private lastHoverT = -Infinity;
+  /** Three or more fingers: where their centre started, and where it is now. */
+  private command: {
+    t: number;
+    fingers: number;
+    cx: number;
+    cy: number;
+    spread: number;
+    lastCx: number;
+    lastCy: number;
+    lastSpread: number;
+    /** Judged at the first lift, while every finger is still counted; fired at the last. */
+    swipe: SwipeDirection | null;
+    judged: boolean;
+  } | null = null;
 
   constructor(
     private h: ArbiterHandlers,
@@ -167,6 +194,7 @@ export class Arbiter {
           this.fingers.clear();
           this.active = false;
           this.tapOk = false;
+          this.command = null;
         }
         this.beginStroke(p);
         return;
@@ -225,6 +253,7 @@ export class Arbiter {
         this.fingers.set(p.id, { x: p.x, y: p.y, startX: p.x, startY: p.y });
         this.tapCount++;
         this.rebaseline();
+        this.joinCommand(p.t);
         break;
 
       case 'settle':
@@ -242,6 +271,7 @@ export class Arbiter {
             f.startY = f.y;
           }
         }
+        this.joinCommand(p.t);
         break;
     }
   }
@@ -264,6 +294,19 @@ export class Arbiter {
     f.y = p.y;
     const slop = this.tapCount >= 3 ? this.config.tapSlopMulti : this.config.tapSlop;
     const moved = Math.hypot(f.x - f.startX, f.y - f.startY) >= slop;
+
+    // Three or more fingers: follow their centre for a swipe, and never move the page.
+    const cmd = this.command;
+    if (cmd) {
+      if (moved) this.tapOk = false;
+      if (!cmd.judged && this.fingers.size >= cmd.fingers) {
+        const m = this.measure();
+        cmd.lastCx = m.cx;
+        cmd.lastCy = m.cy;
+        cmd.lastSpread = m.spread;
+      }
+      return;
+    }
     if (this.mode !== 'gesture') {
       if (moved) this.tapOk = false;
       return;
@@ -348,6 +391,11 @@ export class Arbiter {
 
   private liftFinger(t: number, allowTap: boolean): void {
     if (!allowTap) this.tapOk = false;
+    const cmd = this.command;
+    if (cmd && !cmd.judged) {
+      cmd.judged = true;
+      cmd.swipe = allowTap ? this.judgeSwipe(cmd, t) : null;
+    }
     if (this.mode === 'gesture') {
       if (this.active) this.h.gestureEnd(t);
       this.active = false;
@@ -359,8 +407,51 @@ export class Arbiter {
       const tapped = this.tapOk && t - this.gestureStartT <= limit;
       this.tapOk = false;
       this.mode = 'idle';
-      if (tapped) this.h.tap(this.tapCount);
+      this.command = null;
+      if (cmd?.swipe) this.h.swipe?.(cmd.fingers, cmd.swipe, cmd.lastCx, cmd.lastCy);
+      else if (tapped) this.h.tap(this.tapCount);
     }
+  }
+
+  /** A third finger (or more) turns the gesture into a command: any pan in progress ends. */
+  private joinCommand(t: number): void {
+    if (this.fingers.size < 3) return;
+    const m = this.measure();
+    if (this.command) {
+      // Another finger joined: count from here, with all of them.
+      Object.assign(this.command, { fingers: this.fingers.size, cx: m.cx, cy: m.cy, spread: m.spread });
+      Object.assign(this.command, { lastCx: m.cx, lastCy: m.cy, lastSpread: m.spread });
+      return;
+    }
+    if (this.active) this.h.gestureEnd(t);
+    this.active = false;
+    this.command = {
+      t,
+      fingers: this.fingers.size,
+      cx: m.cx,
+      cy: m.cy,
+      spread: m.spread,
+      lastCx: m.cx,
+      lastCy: m.cy,
+      lastSpread: m.spread,
+      swipe: null,
+      judged: false,
+    };
+  }
+
+  /** Quick, far, mostly along one axis, and not a pinch: a swipe that way. */
+  private judgeSwipe(cmd: NonNullable<Arbiter['command']>, t: number): SwipeDirection | null {
+    const cfg = this.config;
+    const dx = cmd.lastCx - cmd.cx;
+    const dy = cmd.lastCy - cmd.cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < cfg.swipeDist || t - cmd.t > cfg.swipeMs) return null;
+    if (cmd.spread > 8 && Math.abs(cmd.lastSpread / cmd.spread - 1) > 0.3) return null;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    if (Math.max(ax, ay) < Math.min(ax, ay) * 2) return null;
+    if (ax > ay) return dx > 0 ? 'right' : 'left';
+    return dy > 0 ? 'down' : 'up';
   }
 
   private beginStroke(p: PointerDown): void {
