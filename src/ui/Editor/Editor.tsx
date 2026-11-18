@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -198,6 +199,44 @@ function Chrome({
   noteFile?: () => Promise<Blob>;
 }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
+
+  // On pages the zoom badge would sit over the page's own heading: it shows while the
+  // zoom changes and fades a moment later.
+  const onPages = !!state.page;
+  const [zoomQuiet, setZoomQuiet] = useState(onPages);
+  const zoomSeen = useRef(state.zoom);
+  useEffect(() => {
+    if (!onPages) {
+      setZoomQuiet(false);
+      return;
+    }
+    if (Math.abs(zoomSeen.current - state.zoom) < 0.001) {
+      setZoomQuiet(true);
+      return;
+    }
+    zoomSeen.current = state.zoom;
+    setZoomQuiet(false);
+    const t = setTimeout(() => setZoomQuiet(true), 1600);
+    return () => clearTimeout(t);
+  }, [onPages, state.zoom]);
+
+  // Pages settle clear of the controls: tell the engine how much of the screen they cover.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const host = engine.host.getBoundingClientRect();
+      const bar = document.querySelector('.pages-bar')?.getBoundingClientRect();
+      const top = bar ?? document.querySelector('.title-pill, .dock--top-right')?.getBoundingClientRect();
+      const tools = document.querySelector('.toolbar')?.getBoundingClientRect();
+      engine.setViewInsets(top ? top.bottom - host.top + (bar ? 8 : 12) : 76, tools ? host.bottom - tools.top + 12 : 84);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+    };
+  }, [engine, onPages]);
   const tools = useTools();
   const [sheet, setSheet] = useState<SheetId | 'export' | 'import' | 'pages' | null>(null);
   const toolSheet = sheet === 'export' || sheet === 'import' || sheet === 'pages' ? null : sheet;
@@ -564,7 +603,12 @@ function Chrome({
   const selection = state.selection;
 
   return (
-    <div className={focus ? 'chrome chrome--focus' : 'chrome'} ref={chromeRef}>
+    <div
+      className={['chrome', focus && 'chrome--focus', onPages && 'chrome--pages'].filter(Boolean).join(' ')}
+      style={{ '--desk': backdropColor(paper, isDarkColor(paper.color)) } as React.CSSProperties}
+      ref={chromeRef}
+    >
+      {onPages && <div className="pages-bar" aria-hidden="true" />}
       {focus && (
         <motion.button
           type="button"
@@ -601,9 +645,9 @@ function Chrome({
             ? 'dock dock--top-left glass zoom-badge zoom-badge--second'
             : 'dock dock--top-left glass zoom-badge'
         }
-        aria-label={`Zoom ${Math.round(state.zoom * 100)} percent. Tap to fit content.`}
+        aria-label={`Zoom ${Math.round(state.zoom * 100)} percent. Tap to fit ${state.page ? 'the page' : 'content'}.`}
         initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
+        animate={zoomQuiet ? { opacity: 0, scale: 0.9, pointerEvents: 'none' } : { opacity: 1, scale: 1, pointerEvents: 'auto' }}
         whileTap={{ scale: 0.94 }}
         transition={SPRING}
         onClick={() => engine.fitContent()}
