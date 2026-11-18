@@ -1,3 +1,5 @@
+import { PenTest } from '../stylus/PenTest';
+import { LIFT_MAX } from '../../engine/input/pen';
 import { PAGE_SIZE_OPTIONS } from '../pages/options';
 import type { PageSize } from '../../engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
@@ -54,7 +56,7 @@ import {
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
 import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS, type LetterLangSetting, EFFECTS, type EffectsSetting } from '../state/settings';
-import { Segmented } from '../controls/controls';
+import { Segmented, SizeSlider } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
 import type { BarrelAction } from '../../engine/engine';
@@ -767,6 +769,21 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
       <p className="sheet__note">
         <InputCheck />
       </p>
+      <p className="sheet__label">Pen touch</p>
+      <SizeSlider
+        label="Writes from"
+        value={Math.round((s.penLift ?? 0.02) * 100)}
+        min={0}
+        max={Math.round(LIFT_MAX * 100)}
+        step={1}
+        onChange={(v) => s.set({ penLift: v / 100 })}
+      />
+      <p className="sheet__note">
+        The pen writes only when it presses at least this hard (in % of full pressure). If ink
+        keeps drawing when you lift the pen a little between letters, raise it until the
+        line breaks in the pad below; lower it if light strokes go missing.
+      </p>
+      <PenTest liftAt={s.penLift ?? 0.02} />
       {s.penSeen && (
         <div className="rows">
           <Row

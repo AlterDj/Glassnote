@@ -59,3 +59,31 @@ export const lastInput = {
     return () => listeners.delete(fn);
   },
 };
+
+/**
+ * Pen lift. Some pens (the Surface Pen on Windows among them) stay "down" until they
+ * leave hover range, a centimetre or two above the glass, so a pen lifted a little
+ * between letters would keep drawing. Its pressure still tells the truth: it falls to
+ * nothing in the air. Below `liftAt` the pen counts as lifted; to land again it must
+ * press a little harder (`gap`), so a reading near the line does not flicker.
+ */
+export const LIFT_GAP = 0.03;
+export const LIFT_DEFAULT = 0.02;
+export const LIFT_MAX = 0.4;
+
+/** Whether this pen sample is on the glass. `pressure` is undefined for a pen that has none. */
+export function penContact(pressure: number | undefined, wasDown: boolean, liftAt: number, gap = LIFT_GAP): boolean {
+  // No pressure sensor: the pointer's own down and up are all there is.
+  if (pressure === undefined) return true;
+  if (pressure <= 0) return false;
+  return pressure >= (wasDown ? liftAt : liftAt + gap);
+}
+
+/**
+ * The pressure to judge contact by: a pen's own reading (0 when it hovers), or for a pen
+ * Windows reports as a mouse, its pressure when it has a real sensor.
+ */
+export function penPressure(e: PointerLike): number | undefined {
+  if (e.pointerType === 'pen') return e.pressure;
+  return looksLikePen(e) && e.pressure !== 0.5 ? e.pressure : undefined;
+}
