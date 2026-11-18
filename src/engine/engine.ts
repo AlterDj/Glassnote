@@ -100,7 +100,7 @@ import {
   type ToolConfig,
 } from './types';
 import { activePages, backdropColor, defaultSetup, ghostRect, pageCount, pageIndexAt, pageRect, pageSize, pagesBounds, setupAround, type PageSetup } from './pageSetup';
-import { fitBounds, lerpCamera, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
+import { fitBounds, lerpCamera, MAX_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
 
 export interface SelectionInfo {
   count: number;
@@ -298,6 +298,9 @@ export class Engine {
   /** Pages fading away as the note goes back to the canvas. */
   private fadingPages: PageSetup | null = null;
   private fitPageOnOpen = false;
+  private placeOnOpen = false;
+  /** Screen space the controls cover at the top and bottom; pages settle clear of it. */
+  private insets = { top: 76, bottom: 84 };
   /** The number of pages, worked out again when the writing changes. */
   private pageCountCache: number | null = null;
 
@@ -605,6 +608,7 @@ export class Engine {
     // A new note in pages opens on page 1, fitted across the screen.
     const untouched = !camera || (camera.x === 0 && camera.y === 0 && camera.zoom === 1);
     this.fitPageOnOpen = !!this.pages() && elements.length === 0 && untouched;
+    this.placeOnOpen = !!this.pages();
     this.applyPageFit();
     this.sceneDirty = true;
     this.liveDirty = true;
@@ -1973,16 +1977,20 @@ export class Engine {
   /** The view that fits page `i`'s width, its top just below the top bar. */
   private pageCamera(setup: PageSetup, i: number): Camera {
     const { w } = pageSize(setup);
-    const zoom = Math.max(0.2, Math.min(1.6, (this.width - 16) / w));
+    const zoom = this.pageFitZoom(setup);
     const r = pageRect(setup, i);
-    return { x: r.minX + w / 2 - this.width / 2 / zoom, y: r.minY - 76 / zoom, zoom };
+    const cam = { x: r.minX + w / 2 - this.width / 2 / zoom, y: r.minY - this.insets.top / zoom, zoom };
+    // Near the end there may be no room to bring the page to the top; settle where it can.
+    return this.pagesView(setup, cam);
   }
 
   private applyPageFit(): void {
     const setup = this.pages();
-    if (!this.fitPageOnOpen || !setup || !this.width) return;
+    if (!setup || !this.width || !(this.fitPageOnOpen || this.placeOnOpen)) return;
+    // A note saved on another screen opens with its pages placed for this one.
+    this.camera = this.fitPageOnOpen ? this.pageCamera(setup, 0) : this.pagesView(setup, this.camera);
     this.fitPageOnOpen = false;
-    this.camera = this.pageCamera(setup, 0);
+    this.placeOnOpen = false;
   }
 
   /** Go to a page, keeping the zoom when it already fits the page. */
@@ -2035,31 +2043,62 @@ export class Engine {
   }
 
   /** After a pan: ease back if the pages have been left behind. */
+  /**
+   * After a pan or pinch: ease back onto the pages. The first page never slides up under
+   * the top bar and the last one never sinks below the toolbar; a page narrower than the
+   * screen sits in the middle; zoom stays between a few pages at once and close work.
+   */
   private settleOnPages(): void {
     const setup = this.pages();
-    if (!setup || this.pagesRaf) return;
+    if (!setup || this.pagesRaf || !this.width) return;
+    const target = this.pagesView(setup, this.camera);
+    const c = this.camera;
+    if (Math.abs(target.zoom - c.zoom) / c.zoom > 0.005 || Math.abs(target.x - c.x) * c.zoom > 1 || Math.abs(target.y - c.y) * c.zoom > 1) {
+      this.animateTo(target, 260);
+    }
+  }
+
+  /** The nearest view to `cam` that keeps the pages well placed on screen. */
+  private pagesView(setup: PageSetup, cam: Camera): Camera {
     const count = this.pageTotal(setup);
     const all = pagesBounds(setup, count);
-    const zoom = this.camera.zoom;
+    const fit = this.pageFitZoom(setup);
+    // Zoomed out to see about three pages side by side at most; in to eight times the fit.
+    const zoom = Math.max(fit * 0.3, Math.min(MAX_ZOOM, fit * 8, cam.zoom));
+    // A zoom pulled back stays centred on the middle of the screen.
+    const mid = { x: cam.x + this.width / 2 / cam.zoom, y: cam.y + this.height / 2 / cam.zoom };
     const viewW = this.width / zoom;
     const viewH = this.height / zoom;
-    const slack = 48 / zoom;
-    let { x, y } = this.camera;
+    let x = mid.x - viewW / 2;
+    let y = mid.y - viewH / 2;
+
+    const slack = 24 / zoom;
     const colW = all.maxX - all.minX;
-    if (colW <= viewW) {
-      // The page fits across: keep all of it in view.
-      x = Math.min(Math.max(x, all.maxX + slack - viewW), all.minX - slack);
-      if (all.minX - slack < x) x = all.minX - Math.min(slack, (viewW - colW) / 2);
-      if (all.maxX + slack > x + viewW) x = all.maxX + Math.min(slack, (viewW - colW) / 2) - viewW;
-    } else {
-      x = Math.max(all.minX - slack, Math.min(x, all.maxX + slack - viewW));
-    }
+    if (colW + slack * 2 <= viewW) x = all.minX + colW / 2 - viewW / 2;
+    else x = Math.max(all.minX - slack, Math.min(x, all.maxX + slack - viewW));
+
+    const top = this.insets.top / zoom;
+    const bottom = this.insets.bottom / zoom;
     const ghost = ghostRect(setup, count);
-    const bottom = ghost.maxY + slack;
-    y = Math.max(all.minY - viewH * 0.4, Math.min(y, bottom - viewH * 0.6));
-    if (Math.abs(x - this.camera.x) * zoom > 1 || Math.abs(y - this.camera.y) * zoom > 1) {
-      this.animateTo({ x, y, zoom }, 260);
-    }
+    const yMin = all.minY - top;
+    const yMax = Math.max(yMin, ghost.maxY + bottom - viewH);
+    y = Math.max(yMin, Math.min(y, yMax));
+    return { x, y, zoom };
+  }
+
+  /** The zoom at which a page fills the screen across (not past a little over life size). */
+  private pageFitZoom(setup: PageSetup): number {
+    const { w } = pageSize(setup);
+    return Math.max(0.2, Math.min(1.25, (this.width - 16) / w));
+  }
+
+  /**
+   * How much of the screen the controls cover at the top and bottom, in screen pixels, so
+   * pages can settle clear of them. Measured by the interface.
+   */
+  setViewInsets(top: number, bottom: number): void {
+    if (Math.abs(top - this.insets.top) < 1 && Math.abs(bottom - this.insets.bottom) < 1) return;
+    this.insets = { top, bottom };
   }
 
   /** With pages adding themselves: writing that reaches into the last page adds another. */
@@ -3356,8 +3395,14 @@ export class Engine {
       this.animateTo(fr.before);
       return;
     }
+    // On pages: fit the page in view across the screen.
+    const setup = this.pages();
     const b = unionBounds(this.scene.elements);
-    const fitted = b ? fitBounds(b, this.width, this.height) : { x: 0, y: 0, zoom: 1 };
+    const fitted = setup
+      ? this.pageCamera(setup, this.pageInView()?.index ?? 0)
+      : b
+        ? fitBounds(b, this.width, this.height)
+        : { x: 0, y: 0, zoom: 1 };
     this.fitReturn = { before: { ...c }, fitted };
     this.animateTo(fitted);
   }
@@ -3629,12 +3674,14 @@ export class Engine {
       this.requestFrame();
       return;
     }
-    if (e.ctrlKey || e.metaKey) {
-      // Trackpad pinch arrives as ctrl+wheel.
-      this.setCamera(zoomAt(this.camera, x, y, Math.exp(-e.deltaY * 0.01)));
-    } else {
-      this.setCamera(panBy(this.camera, -e.deltaX, -e.deltaY));
-    }
+    // Trackpad pinch arrives as ctrl+wheel.
+    const next =
+      e.ctrlKey || e.metaKey
+        ? zoomAt(this.camera, x, y, Math.exp(-e.deltaY * 0.01))
+        : panBy(this.camera, -e.deltaX, -e.deltaY);
+    // On pages, the wheel stops at the first and last page instead of running off them.
+    const setup = this.pages();
+    this.setCamera(setup ? this.pagesView(setup, next) : next);
     this.persist('camera');
   };
 
