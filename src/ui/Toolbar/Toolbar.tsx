@@ -6,20 +6,62 @@ import { SPRING } from '../controls/controls';
 import {
   AddKindIcon,
   BackIcon,
+  ColAddIcon,
+  CopyIcon,
   DuplicateIcon,
   EraserIcon,
   FrontIcon,
+  HandDrawIcon,
+  HandMoveIcon,
+  HeaderRowIcon,
   HighlighterIcon,
   LaserIcon,
   LassoIcon,
   LockIcon,
+  NextCellIcon,
   PenIcon,
+  RenameIcon,
+  RowAddIcon,
+  RowDeleteIcon,
+  SaveIcon,
   TrashIcon,
   UnlockIcon,
 } from '../icons';
 import type { SheetId } from '../sheets/Sheets';
 import { useTools, type ActiveTool } from '../state/tools';
+import { useSettings } from '../state/settings';
+import { penOnlyFor } from '../../engine/input/pen';
 import { SurfaceDark } from '../surface';
+
+/** A touch screen that also has a fine pointer (a pen or a trackpad), such as a Surface. */
+const touchAndPen =
+  typeof navigator !== 'undefined' &&
+  navigator.maxTouchPoints > 0 &&
+  typeof matchMedia === 'function' &&
+  matchMedia('(any-pointer: fine)').matches;
+
+/**
+ * With a pen around: whether fingers move the page (pen mode) or draw too. Shown once a
+ * pen has been seen, or on any touch screen that also has a pen or trackpad.
+ */
+function HandButton() {
+  const { fingers, stylusAuto, penSeen, set } = useSettings();
+  if (!penSeen && !touchAndPen) return null;
+  const pan = penOnlyFor(fingers, stylusAuto, penSeen);
+  return (
+    <motion.button
+      type="button"
+      className="tool"
+      aria-label={pan ? 'Fingers move the page. Tap so fingers draw too' : 'Fingers draw. Tap so only the pen draws'}
+      aria-pressed={pan}
+      whileTap={{ scale: 0.9 }}
+      transition={SPRING}
+      onClick={() => set({ fingers: pan ? 'draw' : 'pan' })}
+    >
+      <span className="tool__icon">{pan ? <HandMoveIcon /> : <HandDrawIcon />}</span>
+    </motion.button>
+  );
+}
 
 function ToolButton({
   label,
@@ -146,6 +188,8 @@ export function Toolbar({
         <AddKindIcon kind={t.addKind} />
       </ToolButton>
 
+      <HandButton />
+
       <span className="toolbar__rule" />
 
       <motion.button
@@ -165,6 +209,69 @@ export function Toolbar({
 }
 
 /** What can be done with the current selection. Sits where the option sheets open. */
+/**
+ * With one table selected: its own buttons, for the cell last tapped. They keep the
+ * keyboard up, so ↓ and → move on to the next cell while typing.
+ */
+export function TableBar({
+  engine,
+  selection,
+  onCopy,
+  onSave,
+}: {
+  engine: Engine;
+  selection: SelectionInfo;
+  onCopy(): void;
+  onSave(kind: 'csv' | 'md'): void;
+}) {
+  const t = selection.table;
+  if (!t || selection.locked) return null;
+  const actions: { label: string; icon: ReactNode; run(): void }[] = [
+    { label: 'Type', icon: <RenameIcon />, run: () => engine.nextCell(0, 0) },
+    { label: 'Next', icon: <NextCellIcon down />, run: () => engine.nextCell(1, 0) },
+    { label: 'Right', icon: <NextCellIcon />, run: () => engine.nextCell(0, 1) },
+    { label: 'Row', icon: <RowAddIcon />, run: () => engine.tableAction('row-above') },
+    { label: 'Row', icon: <RowAddIcon below />, run: () => engine.tableAction('row-below') },
+    { label: 'Column', icon: <ColAddIcon />, run: () => engine.tableAction('col-left') },
+    { label: 'Column', icon: <ColAddIcon right />, run: () => engine.tableAction('col-right') },
+    { label: 'Row', icon: <RowDeleteIcon />, run: () => engine.tableAction('delete-row') },
+    { label: 'Column', icon: <RowDeleteIcon col />, run: () => engine.tableAction('delete-col') },
+    { label: t.header ? 'Header on' : 'Header', icon: <HeaderRowIcon />, run: () => engine.tableAction('header') },
+    { label: 'Copy', icon: <CopyIcon />, run: onCopy },
+    { label: 'CSV', icon: <SaveIcon />, run: () => onSave('csv') },
+    { label: 'Markdown', icon: <SaveIcon />, run: () => onSave('md') },
+  ];
+  const describe = ['Type in the cell', 'Type in the cell below', 'Type in the cell to the right', 'Add a row above',
+    'Add a row below', 'Add a column to the left', 'Add a column to the right', 'Delete this row',
+    'Delete this column', 'Header row on or off', 'Copy the table', 'Save as CSV', 'Save as Markdown'];
+  return (
+    <motion.div
+      className="table-bar glass"
+      role="toolbar"
+      aria-label={`Table, ${t.rows} by ${t.cols}; row ${t.row + 1}, column ${t.col + 1}`}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 6, transition: { duration: 0.13 } }}
+      transition={SPRING}
+    >
+      {actions.map((a, i) => (
+        <button
+          key={i}
+          type="button"
+          className={t.header && i === 9 ? 'action action--on' : 'action'}
+          aria-label={describe[i]}
+          // Pressing a button must not take the keyboard away from the cell.
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={a.run}
+        >
+          {a.icon}
+          <span>{a.label}</span>
+        </button>
+      ))}
+    </motion.div>
+  );
+}
+
 export function SelectionBar({ engine, selection }: { engine: Engine; selection: SelectionInfo }) {
   const actions = selection.locked
     ? [{ label: 'Unlock', icon: <UnlockIcon />, run: () => engine.setSelectionLocked(false) }]

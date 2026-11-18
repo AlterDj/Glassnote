@@ -7,6 +7,7 @@ import '@fontsource-variable/caveat';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/library.css';
+import './styles/tutorial.css';
 
 // Once installed from a real web address, the app opens with no connection. The worker
 // only exists in a normal build served over HTTPS; the single-file test page has none.

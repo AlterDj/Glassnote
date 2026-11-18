@@ -6,8 +6,10 @@ import type {
   ShapeElement,
   StickyElement,
   StrokeElement,
+  TableElement,
   TextElement,
 } from '../types';
+import { cellRect, cellStyle, layoutTable } from '../table/layout';
 
 const GRAIN_TILE = 128;
 const tiles = new Map<string, HTMLCanvasElement>();
@@ -86,6 +88,72 @@ export interface PaintEnv {
   image(assetId: string): CanvasImageSource | null;
   /** The element being typed into; its text is shown by the editor, not the canvas. */
   editingId: string | null;
+  /** In a table, the cell being typed into. */
+  editingCell?: [number, number] | null;
+}
+
+/** Colours for a table on light or dark paper. */
+export function tableColors(paperDark: boolean) {
+  return paperDark
+    ? { grid: 'rgba(255, 255, 255, 0.22)', header: 'rgba(255, 255, 255, 0.07)', link: '#8db4ff' }
+    : { grid: 'rgba(20, 22, 34, 0.2)', header: 'rgba(20, 22, 34, 0.05)', link: '#2557d6' };
+}
+
+function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintEnv): void {
+  const L = layoutTable(el, canvasMeasure);
+  const colors = tableColors(env.paperDark);
+  const ink = resolveColor(el.color, env.paperDark);
+  const x0 = -el.w / 2;
+  const y0 = -el.h / 2;
+  const line = Math.max(0.6, el.fontSize * 0.05);
+  const lineH = el.fontSize * LINE_HEIGHT;
+
+  if (el.header && L.rowY.length > 1) {
+    ctx.fillStyle = colors.header;
+    ctx.fillRect(x0, y0, L.width, L.rowY[1]);
+  }
+
+  // The grid: every cell's own edges, so merged cells have no line through them.
+  ctx.beginPath();
+  ctx.rect(x0, y0, L.width, L.height);
+  L.cells.forEach((row, r) =>
+    row.forEach((cl, c) => {
+      if (cl.covered) return;
+      const b = cellRect(L, r, c);
+      ctx.moveTo(x0 + b.x + b.w, y0 + b.y);
+      ctx.lineTo(x0 + b.x + b.w, y0 + b.y + b.h);
+      ctx.moveTo(x0 + b.x, y0 + b.y + b.h);
+      ctx.lineTo(x0 + b.x + b.w, y0 + b.y + b.h);
+    }),
+  );
+  ctx.lineWidth = line;
+  ctx.strokeStyle = colors.grid;
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  L.cells.forEach((row, r) =>
+    row.forEach((cl, c) => {
+      if (cl.covered) return;
+      const cell = el.rows[r][c];
+      if (!cell?.text) return;
+      const ed = env.editingCell;
+      if (env.editingId === el.id && ed && ed[0] === r && ed[1] === c) return;
+      const b = cellRect(L, r, c);
+      const style = cellStyle(el, r, c);
+      ctx.font = fontFor(el.fontSize, style);
+      ctx.fillStyle = cell.href ? colors.link : ink;
+      cl.lines.forEach((text, i) => {
+        const tx = x0 + b.x + L.pad;
+        const ty = y0 + b.y + L.pad + lineH * (i + 0.5);
+        ctx.fillText(text, tx, ty);
+        if (cell.href && text) {
+          const w = ctx.measureText(text).width;
+          ctx.fillRect(tx, ty + el.fontSize * 0.5, w, Math.max(0.5, el.fontSize * 0.06));
+        }
+      });
+    }),
+  );
 }
 
 function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement): void {
@@ -199,6 +267,9 @@ export function paintBox(ctx: CanvasRenderingContext2D, el: BoxElement, env: Pai
       break;
     case 'image':
       paintImage(ctx, el, env);
+      break;
+    case 'table':
+      paintTable(ctx, el, env);
       break;
   }
   ctx.restore();

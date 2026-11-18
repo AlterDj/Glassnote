@@ -52,6 +52,12 @@ export function transformElement(el: SceneElement, t: Similarity): SceneElement 
       return { ...transformBox(el, t), size: el.size * t.scale };
     case 'text':
       return { ...transformBox(el, t), fontSize: el.fontSize * t.scale };
+    case 'table':
+      return {
+        ...transformBox(el, t),
+        fontSize: el.fontSize * t.scale,
+        colWidths: el.colWidths.map((w) => w * t.scale),
+      };
     default:
       return transformBox(el, t);
   }

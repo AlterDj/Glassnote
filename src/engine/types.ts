@@ -34,6 +34,8 @@ export interface StrokeElement extends ElementBase {
   size: number;
   /** Flat [x, y, pressure, x, y, pressure, …] in world units; pressure is 0–1. */
   points: number[];
+  /** Written inside a table cell: it moves with the cell and grows its row. */
+  anchor?: { table: string; row: number; col: number };
 }
 
 /**
@@ -77,7 +79,33 @@ export interface ImageElement extends ElementBase, Box {
   assetId: string;
 }
 
-export type BoxElement = ShapeElement | TextElement | StickyElement | ImageElement;
+/** One cell of a table. Formatting kept from where it came from, so nothing is lost. */
+export interface TableCell {
+  text: string;
+  bold?: boolean;
+  /** The cell was a link to this address. */
+  href?: string;
+  /** A merged cell: how many rows and columns it covers. The cells it covers stay empty. */
+  span?: [number, number];
+}
+
+/** A table of cells. Row heights follow the cells' contents; only widths are stored. */
+export interface TableElement extends ElementBase, Box {
+  type: 'table';
+  /** Rows of cells; every row has one cell per column. */
+  rows: TableCell[][];
+  /** Width of each column, in world units; together they make `w`. */
+  colWidths: number[];
+  /** The first row is a header. */
+  header: boolean;
+  fontSize: number;
+  font?: TextFont;
+  color: string;
+  /** How tall handwriting written in each row needs it to be; kept up to date by the engine. */
+  inkRows?: number[];
+}
+
+export type BoxElement = ShapeElement | TextElement | StickyElement | ImageElement | TableElement;
 export type SceneElement = StrokeElement | BoxElement;
 
 export type PaperPattern = 'blank' | 'dots' | 'ruled' | 'grid';
