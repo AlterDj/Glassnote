@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { BarrelAction } from '../../engine/engine';
+import type { FingerMode } from '../../engine/input/pen';
 import type { LetterLang } from '../../engine/letters/recognize';
 import type { LetterStyle } from '../../engine/letters/typeset';
 
@@ -58,6 +59,15 @@ export const BARREL_ACTIONS: { value: BarrelAction; label: string }[] = [
 export const browserLang = (): LetterLang =>
   typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en';
 
+/** Glass and motion: Auto picks Light on devices where blur makes things slow. */
+export type EffectsSetting = 'auto' | 'full' | 'light';
+
+export const EFFECTS: { value: EffectsSetting; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'full', label: 'Full' },
+  { value: 'light', label: 'Light' },
+];
+
 export const PALM_CONTACT: Record<PalmLevel, number> = { off: 0, normal: 90, strict: 60 };
 
 interface Settings {
@@ -81,10 +91,19 @@ interface Settings {
   /** An active pen has been used on this device. */
   penSeen: boolean;
   barrelAction: BarrelAction;
+  /** What fingers do with a pen around: Auto follows pen detection; the hand button picks. */
+  fingers: FingerMode;
+  /** The pen mode notice has been shown. */
+  penNoticeSeen: boolean;
   /** Three-finger swipes: up types, left/right undo/redo, down hides the controls. */
   threeFinger: boolean;
   /** A quick scratch over writing erases it. */
   scribble: boolean;
+  effects: EffectsSetting;
+  /** The live readout of what the touchscreen reports, for tuning on a device. */
+  showReadout: boolean;
+  /** The tutorial was opened or its invitation put away. */
+  tutorialSeen: boolean;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -103,8 +122,13 @@ export const useSettings = create<Settings>()(
       stylusAuto: true,
       penSeen: false,
       barrelAction: 'eraser',
+      fingers: 'auto',
+      penNoticeSeen: false,
       threeFinger: true,
       scribble: true,
+      effects: 'auto',
+      showReadout: false,
+      tutorialSeen: false,
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),

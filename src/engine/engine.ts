@@ -17,6 +17,7 @@ import {
   type SwipeDirection,
 } from './input/arbiter';
 import { isScribble, scribbleTargets } from './ink/scribble';
+import { looksLikePen, noteInput, penOnlyFor, type FingerMode } from './input/pen';
 import {
   deleteCol,
   deleteRow,
@@ -63,6 +64,7 @@ import {
   canvasMeasure,
   fitSticky,
   drawnSize,
+  forgetMeasurements,
   styleOf,
   TEXT_FONTS,
   type TextFont,
@@ -173,6 +175,8 @@ export interface StylusConfig {
   barrel: BarrelAction;
   /** The eraser the button and the eraser end use. */
   eraser: { mode: 'stroke' | 'precise'; radius: number };
+  /** What fingers do: decided by pen detection, or chosen with the hand button. */
+  fingers: FingerMode;
 }
 
 /** Write as letters: each finished word is read and redrawn in a handwriting font. */
@@ -198,6 +202,11 @@ interface LetterLine {
 }
 
 const newLetterLine = (): LetterLine => ({ texts: [], lang: null, words: [] });
+
+/** While the view moves, the scene is repainted once it rests this long (ms)… */
+const VIEW_SETTLE_MS = 90;
+/** …and at least this often during a long, unbroken move (ms). */
+const VIEW_REPAINT_MS = 250;
 
 /** Momentum after a pan: velocity decays with this time constant (ms). */
 const INERTIA_TAU = 325;
@@ -317,8 +326,11 @@ export class Engine {
     penSeen: false,
     barrel: 'eraser',
     eraser: { mode: 'stroke', radius: 14 },
+    fingers: 'auto',
   };
   private heldTool: ToolConfig | null = null;
+  /** Pointers that are pens, whatever the browser called them. */
+  private penIds = new Set<number>();
   /** The view before it moved out of the keyboard's way, and where it moved to. */
   private keyboardPan: { before: Camera; after: Camera } | null = null;
 
@@ -329,6 +341,11 @@ export class Engine {
   /** Where the view was before a double-tap fitted it, and what it fitted to. */
   private fitReturn: { before: Camera; fitted: Camera } | null = null;
   private strokeStartT = 0;
+  /** The view the scene canvas was last painted at; it is moved, not repainted, between. */
+  private viewBase: Camera | null = null;
+  private viewMoved = false;
+  private lastPaintT = 0;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
   /** The table cell last tapped, for the row and column buttons. */
   private activeCell: { id: string; row: number; col: number } | null = null;
   /** A column border being dragged. */
@@ -464,6 +481,7 @@ export class Engine {
   }
 
   private onFontsLoaded = (): void => {
+    forgetMeasurements();
     this.sceneDirty = true;
     if (this.editing) this.layoutEditor();
     this.requestFrame();
@@ -481,6 +499,7 @@ export class Engine {
     cancelAnimationFrame(this.tweenRaf);
     clearTimeout(this.wordTimer);
     clearTimeout(this.twoTapTimer);
+    clearTimeout(this.settleTimer);
     this.resizeObserver.disconnect();
     const host = this.host;
     host.removeEventListener('pointerdown', this.onPointerDown);
@@ -556,8 +575,21 @@ export class Engine {
 
   /** How an active pen behaves: pen mode, its side button and its eraser. */
   setStylus(config: StylusConfig): void {
-    this.stylus = config;
-    this.arbiter.config.penOnly = config.auto && config.penSeen;
+    // A pen seen here a moment ago counts, even if the settings have not caught up yet.
+    const penSeen = config.penSeen || this.stylus.penSeen;
+    this.stylus = { ...config, penSeen };
+    this.arbiter.config.penOnly = penOnlyFor(config.fingers, config.auto, penSeen);
+  }
+
+  /**
+   * A pen is here: from now on only it draws, unless fingers were chosen to draw. Done
+   * at once, in the same event, so the very next finger already moves the page.
+   */
+  private notePen(): void {
+    if (this.stylus.penSeen) return;
+    this.stylus = { ...this.stylus, penSeen: true };
+    this.arbiter.config.penOnly = penOnlyFor(this.stylus.fingers, this.stylus.auto, true);
+    this.request('pen-detected');
   }
 
   setGestures(config: GestureConfig): void {
@@ -852,6 +884,11 @@ export class Engine {
     for (const fn of this.requestListeners) fn(req);
   }
 
+  /** A pen or finger is down, or something is being drawn, moved or typed: not a moment to save. */
+  isBusy(): boolean {
+    return this.busy() || this.arbiter.mode !== 'idle' || this.downIds.size > 0;
+  }
+
   /** True while a touch is in the middle of drawing, erasing or moving something. */
   private busy(): boolean {
     return !!(this.live || this.erasing || this.transforming || this.shapeDraft || this.lasso);
@@ -887,7 +924,22 @@ export class Engine {
       // Pictures drawn in this pass are stamped with it, so they are never the ones let go.
       this.useClock++;
       this.renderer.drawScene(this.camera, this.scene.elements, this.paper, env);
+      this.renderer.setSceneOffset(null, this.camera);
+      this.viewBase = this.camera;
+      this.lastPaintT = performance.now();
       this.sceneDirty = false;
+      this.viewMoved = true;
+    }
+    if (this.viewMoved) {
+      // The painted scene follows the view; the paper shows at the edges until a repaint.
+      if (this.viewBase && this.viewBase !== this.camera) this.renderer.setSceneOffset(this.viewBase, this.camera);
+      const bg = this.renderer.paperBackground(this.camera, this.paper);
+      const hs = this.host.style;
+      hs.backgroundColor = this.paper.color;
+      hs.backgroundImage = bg.image;
+      hs.backgroundSize = bg.size;
+      hs.backgroundPosition = bg.position;
+      this.viewMoved = false;
     }
     if (this.liveDirty) {
       const locked = this.state.selection?.locked ?? false;
@@ -991,14 +1043,28 @@ export class Engine {
     return screenToWorld(this.camera, at.x, at.y);
   }
 
+  /**
+   * Move the view. The painted scene is moved along with a CSS transform, which costs
+   * almost nothing; it is repainted properly once the view rests for a moment, and at
+   * least every so often during a long pan, so the page stays smooth on slow devices.
+   */
   private setCamera(c: Camera): void {
     this.camera = c;
-    this.sceneDirty = true;
+    this.viewMoved = true;
     this.liveDirty = true;
+    clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(this.settleView, VIEW_SETTLE_MS);
+    if (!this.viewBase || performance.now() - this.lastPaintT > VIEW_REPAINT_MS) this.sceneDirty = true;
     this.requestFrame();
     this.syncState();
     if (this.editing) this.layoutEditor();
   }
+
+  private settleView = (): void => {
+    if (!this.viewBase || this.viewBase === this.camera) return;
+    this.sceneDirty = true;
+    this.requestFrame();
+  };
 
   private syncState(): void {
     const els = this.selection.length > 0 ? this.selected() : [];
@@ -2805,11 +2871,16 @@ export class Engine {
       if (e.button !== 0) return;
     }
 
-    if (e.pointerType === 'pen') this.penDown(e);
+    noteInput(e);
+    const pen = looksLikePen(e);
+    if (pen) {
+      this.penIds.add(e.pointerId);
+      this.penDown(e);
+    }
 
     this.capture(e.pointerId);
     this.downIds.add(e.pointerId);
-    const kind = e.pointerType === 'pen' ? 'pen' : e.pointerType === 'mouse' ? 'mouse' : 'touch';
+    const kind = pen ? 'pen' : e.pointerType === 'mouse' ? 'mouse' : 'touch';
     this.arbiter.down({
       id: e.pointerId,
       x,
@@ -2831,7 +2902,7 @@ export class Engine {
       return;
     }
     if (!this.downIds.has(e.pointerId)) {
-      if (e.pointerType === 'pen') this.penHover(e);
+      if (looksLikePen(e) && e.buttons === 0) this.penHover(e);
       return;
     }
 
@@ -2855,7 +2926,7 @@ export class Engine {
     if (!this.downIds.delete(e.pointerId)) return;
     const { x, y } = this.local(e);
     this.arbiter.up({ id: e.pointerId, x, y, t: e.timeStamp, pressure: realPressure(e) });
-    if (e.pointerType === 'pen') this.penUp();
+    if (this.penIds.delete(e.pointerId)) this.penUp();
     this.reportDebug(e, 0);
   };
 
@@ -2867,7 +2938,7 @@ export class Engine {
     if (!this.downIds.delete(e.pointerId)) return;
     this.lastEvent = 'touch taken by system';
     this.arbiter.cancel(e.pointerId, e.timeStamp);
-    if (e.pointerType === 'pen') this.penUp();
+    if (this.penIds.delete(e.pointerId)) this.penUp();
     this.reportDebug(e, 0);
   };
 
@@ -2884,10 +2955,7 @@ export class Engine {
   private penDown(e: PointerEvent): void {
     this.clearHover();
     this.penButtons = e.buttons;
-    if (this.stylus.auto && !this.arbiter.config.penOnly) {
-      this.arbiter.config.penOnly = true;
-      this.request('pen-detected');
-    }
+    this.notePen();
     if (this.heldTool || this.arbiter.mode === 'stroke') return;
     const eraserEnd = (e.buttons & 32) !== 0 || e.button === 5;
     const barrel = (e.buttons & 2) !== 0;
@@ -2921,6 +2989,8 @@ export class Engine {
 
   /** The pen hovers: show where its ink would land; the side button may undo. */
   private penHover(e: PointerEvent): void {
+    // Surface pens hover before they touch: that is enough to know a pen is here.
+    this.notePen();
     this.arbiter.penHover(e.timeStamp);
     const pressed = (e.buttons & 2) !== 0 && (this.penButtons & 2) === 0;
     this.penButtons = e.buttons;
@@ -3025,5 +3095,5 @@ export class Engine {
 
 /** Only active pens report meaningful pressure; touch reports a constant or noise. */
 function realPressure(e: PointerEvent): number | undefined {
-  return e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : undefined;
+  return looksLikePen(e) && e.pressure > 0 && !(e.pointerType !== 'pen' && e.pressure === 0.5) ? e.pressure : undefined;
 }
