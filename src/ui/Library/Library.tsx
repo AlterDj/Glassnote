@@ -1,7 +1,7 @@
 import { PenTest } from '../stylus/PenTest';
 import { LIFT_MAX } from '../../engine/input/pen';
-import { PAGE_SIZE_OPTIONS } from '../pages/options';
-import type { PageSize } from '../../engine/pageSetup';
+import { FLOW_OPTIONS, ORIENTATION_OPTIONS, PAGE_SIZE_OPTIONS, STYLE_OPTIONS, TEMPLATE_OPTIONS } from '../pages/options';
+import { activePages, type Orientation, type PageFlow, type PageSize, type PageTemplate } from '../../engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
@@ -9,6 +9,7 @@ import {
   createNote,
   deleteFolder,
   deleteNote,
+  copyNoteAs,
   duplicateNote,
   listFolders,
   listNotes,
@@ -38,7 +39,9 @@ import { SPRING } from '../controls/controls';
 import {
   CheckIcon,
   CloseIcon,
+  CanvasIcon,
   DuplicateIcon,
+  PagesIcon,
   FolderIcon,
   ImportIcon,
   LettersIcon,
@@ -79,6 +82,7 @@ type Menu =
   | { kind: 'settings' }
   | { kind: 'handwriting' }
   | { kind: 'tutorial' }
+  | { kind: 'new-note'; from: DOMRect }
   | null;
 
 export function Library({
@@ -152,9 +156,16 @@ export function Library({
     [notes, folderId, search, prefs.sort],
   );
 
+  /** A note is a canvas or pages for good, so New note asks which (unless Settings says). */
   const newNote = async (from: DOMRect) => {
     const s = useSettings.getState();
-    const note = await createNote(DEFAULT_TITLE, folderId, s.newNotes === 'pages' ? { size: s.newPageSize } : undefined);
+    if (s.newNotes === 'ask') return setMenu({ kind: 'new-note', from });
+    await createAs(s.newNotes, from);
+  };
+
+  const createAs = async (kind: 'canvas' | 'pages', from?: DOMRect) => {
+    const note = await createNote(DEFAULT_TITLE, folderId, kind === 'pages' ? newPageOptions() : undefined);
+    setMenu(null);
     onOpen(note.meta.id, from);
   };
 
@@ -484,6 +495,11 @@ export function Library({
         {menu?.kind === 'handwriting' && (
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
+        {menu?.kind === 'new-note' && (
+          <Sheet key="new-note" title="New note" onClose={() => setMenu(null)}>
+            <NewNotePanel onCreate={(kind) => void createAs(kind, menu.from)} />
+          </Sheet>
+        )}
         {menuNote && (
           <NoteMenu
             key="note"
@@ -493,6 +509,7 @@ export function Library({
             onRename={(title) => act(updateNote(menuNote.id, { title }))}
             onPin={() => act(updateNote(menuNote.id, { pinned: !menuNote.pinned }))}
             onDuplicate={() => act(duplicateNote(menuNote.id))}
+            onCopyAs={(kind) => act(copyNoteAs(menuNote.id, kind, newPageOptions()))}
             onMove={(to) => act(updateNote(menuNote.id, { folderId: to }))}
             onNewFolder={() => setMenu({ kind: 'new-folder', moveNoteId: menuNote.id })}
             onDelete={() => void remove(menuNote)}
@@ -598,11 +615,12 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
   return (
     <>
       <p className="sheet__label">New notes</p>
-      <Segmented<'canvas' | 'pages'>
+      <Segmented<'ask' | 'canvas' | 'pages'>
         label="New notes start as"
         value={s.newNotes}
         options={[
-          { value: 'canvas', label: 'Endless canvas' },
+          { value: 'ask', label: 'Ask each time' },
+          { value: 'canvas', label: 'Canvas' },
           { value: 'pages', label: 'Pages' },
         ]}
         onChange={(newNotes) => s.set({ newNotes })}
@@ -616,8 +634,9 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         />
       )}
       <p className="sheet__note">
-        Pages suit lessons and study: A4 or A3 sheets with school paper, page numbers and a
-        PDF that prints true to size. Any note can switch in its Paper menu.
+        A note is an endless canvas or a set of pages for good. Pages suit lessons and study:
+        A4 or A3 sheets with school paper, page numbers and a PDF that prints true to size.
+        To change a note's kind, use Copy as pages or Copy as canvas in its menu.
       </p>
       <div className="rows">
         <Toggle
@@ -1035,6 +1054,7 @@ function NoteMenu({
   onRename,
   onPin,
   onDuplicate,
+  onCopyAs,
   onMove,
   onNewFolder,
   onDelete,
@@ -1045,6 +1065,8 @@ function NoteMenu({
   onRename(title: string): void;
   onPin(): void;
   onDuplicate(): void;
+  /** A copy as the other kind of note: pages from a canvas, or a canvas from pages. */
+  onCopyAs(kind: 'pages' | 'canvas'): void;
   onMove(folderId: string | null): void;
   onNewFolder(): void;
   onDelete(): void;
@@ -1104,6 +1126,11 @@ function NoteMenu({
         <Row icon={<RenameIcon />} label="Rename" onPress={() => setMode('rename')} />
         <Row icon={<PinIcon />} label={note.pinned ? 'Unpin' : 'Pin to top'} onPress={onPin} />
         <Row icon={<DuplicateIcon />} label="Duplicate" onPress={onDuplicate} />
+        {activePages(note.paper) ? (
+          <Row icon={<CanvasIcon />} label="Copy as canvas" onPress={() => onCopyAs('canvas')} />
+        ) : (
+          <Row icon={<PagesIcon />} label="Copy as pages" onPress={() => onCopyAs('pages')} />
+        )}
         <Row icon={<FolderIcon />} label="Move to folder" onPress={() => setMode('move')} />
         <Row icon={<ShareIcon />} label="Share or export" onPress={() => setMode('export')} />
         <Row icon={<TrashIcon />} label="Delete" danger onPress={onDelete} />
@@ -1141,5 +1168,67 @@ function FolderMenu({
       </div>
       <p className="sheet__note">Deleting a folder keeps its notes; they move to All notes.</p>
     </Sheet>
+  );
+}
+
+/** The page choices for a new note (or a copy as pages), as last chosen. */
+function newPageOptions() {
+  const s = useSettings.getState();
+  return {
+    size: s.newPageSize,
+    orientation: s.newPageOrientation,
+    pattern: s.newPagePattern,
+    template: s.newPageTemplate,
+    flow: s.newPageFlow,
+  };
+}
+
+/** Choosing what kind of note to start: an endless canvas, or pages set up as wanted. */
+function NewNotePanel({ onCreate }: { onCreate(kind: 'canvas' | 'pages'): void }) {
+  const s = useSettings();
+  const [kind, setKind] = useState<'canvas' | 'pages'>(s.newNotes === 'canvas' ? 'canvas' : 'pages');
+  return (
+    <div className="new-note">
+      <div className="new-note__kinds" role="radiogroup" aria-label="Kind of note">
+        <button type="button" role="radio" aria-checked={kind === 'canvas'} className="new-note__kind" onClick={() => setKind('canvas')}>
+          <CanvasIcon />
+          <span className="new-note__name">Endless canvas</span>
+          <span className="new-note__about">Room in every direction, for ideas, maps and sketches.</span>
+        </button>
+        <button type="button" role="radio" aria-checked={kind === 'pages'} className="new-note__kind" onClick={() => setKind('pages')}>
+          <PagesIcon />
+          <span className="new-note__name">Pages</span>
+          <span className="new-note__about">Real sheets with school paper, for lessons and study.</span>
+        </button>
+      </div>
+      {kind === 'pages' && (
+        <div className="new-note__pages">
+          <Segmented<PageSize> label="Page size" value={s.newPageSize} options={PAGE_SIZE_OPTIONS} onChange={(newPageSize) => s.set({ newPageSize })} />
+          <Segmented<Orientation>
+            label="Orientation"
+            value={s.newPageOrientation}
+            options={ORIENTATION_OPTIONS}
+            onChange={(newPageOrientation) => s.set({ newPageOrientation })}
+          />
+          <Segmented<'ruled' | 'grid' | 'dots' | 'blank'>
+            label="Paper"
+            value={s.newPagePattern}
+            options={STYLE_OPTIONS}
+            onChange={(newPagePattern) => s.set({ newPagePattern })}
+          />
+          <Segmented<PageTemplate>
+            label="Layout of each page"
+            value={s.newPageTemplate}
+            options={TEMPLATE_OPTIONS}
+            onChange={(newPageTemplate) => s.set({ newPageTemplate })}
+          />
+          <Segmented<PageFlow> label="Turning pages" value={s.newPageFlow} options={FLOW_OPTIONS} onChange={(newPageFlow) => s.set({ newPageFlow })} />
+        </div>
+      )}
+      <p className="sheet__note">A note stays the kind you choose. You can make a copy as the other kind later.</p>
+      <button type="button" className="solid-button new-note__create" onClick={() => onCreate(kind)}>
+        Create {kind === 'pages' ? 'pages' : 'canvas'}
+      </button>
+    </div>
   );
 }

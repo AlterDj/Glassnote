@@ -434,6 +434,11 @@ export interface PolishOptions {
   level: NeatLevel;
   /** On ruled paper, words settle onto the rules. */
   ruled: boolean;
+  /**
+   * Where the rules are, when they are not the canvas's even ruling (a page's own lines):
+   * the rule nearest a height. Takes the place of `ruled`.
+   */
+  rule?: (y: number) => number;
 }
 
 /**
@@ -472,12 +477,15 @@ export function polishLine(line: WordMetrics[], opts: PolishOptions): WordTransf
   // Level: the baseline moves towards the line's (or its rule's), never too far at once.
   const baselineAfter = word.cy + (word.baseline - word.cy) * t.s;
   const lineBaseline = before.length ? median(before.map((w) => w.baseline)) : word.baseline;
-  const targetBaseline = opts.ruled
-    ? Math.round(lineBaseline / NEAT.ruleStep) * NEAT.ruleStep
-    : lineBaseline;
+  const ruled = !!opts.rule || opts.ruled;
+  const targetBaseline = opts.rule
+    ? opts.rule(lineBaseline)
+    : opts.ruled
+      ? Math.round(lineBaseline / NEAT.ruleStep) * NEAT.ruleStep
+      : lineBaseline;
   const shiftCap = level.maxMove * lineX;
   // The first word on a rule sets the line, so it goes all the way to its rule.
-  const pull = opts.ruled && before.length === 0 ? 1 : k;
+  const pull = ruled && before.length === 0 ? 1 : k;
   t.ty = clamp(pull * (targetBaseline - baselineAfter), -shiftCap * (pull === 1 ? 1.5 : 1), shiftCap * (pull === 1 ? 1.5 : 1));
 
   // Spacing: the gap to the previous word moves towards the line's usual gap.
