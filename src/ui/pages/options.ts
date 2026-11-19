@@ -1,4 +1,4 @@
-import type { LineSpacing, Orientation, PageSize, PageTemplate } from '../../engine/pageSetup';
+import type { LineSpacing, Orientation, PageFlow, PageSize, PageTemplate } from '../../engine/pageSetup';
 
 export const PAGE_SIZE_OPTIONS: { value: PageSize; label: string }[] = [
   { value: 'A5', label: 'A5' },
@@ -21,4 +21,16 @@ export const SPACING_OPTIONS: { value: LineSpacing; label: string }[] = [
 export const TEMPLATE_OPTIONS: { value: PageTemplate; label: string }[] = [
   { value: 'plain', label: 'Plain' },
   { value: 'cornell', label: 'Cornell' },
+];
+
+export const FLOW_OPTIONS: { value: PageFlow; label: string }[] = [
+  { value: 'scroll', label: 'Scroll' },
+  { value: 'flip', label: 'Flip' },
+];
+
+export const STYLE_OPTIONS: { value: 'ruled' | 'grid' | 'dots' | 'blank'; label: string }[] = [
+  { value: 'ruled', label: 'Ruled' },
+  { value: 'grid', label: 'Grid' },
+  { value: 'dots', label: 'Dots' },
+  { value: 'blank', label: 'Blank' },
 ];

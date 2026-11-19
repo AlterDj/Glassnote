@@ -1160,3 +1160,66 @@
   height: 32px;
   padding: 0 12px;
 }
+
+/* ── New note: canvas or pages ──────────────────────────────────────────── */
+
+.new-note {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.new-note__kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.new-note__kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 132px;
+  padding: 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.new-note__kind[aria-checked='true'] {
+  background: var(--well-strong);
+  box-shadow: inset 0 0 0 2px var(--solid);
+}
+
+.new-note__kind svg {
+  width: 28px;
+  height: 28px;
+}
+
+.new-note__name {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+
+.new-note__about {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.new-note__pages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.new-note__create {
+  width: 100%;
+}

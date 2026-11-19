@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_GAP } from './pages';
-import { activePages, defaultSetup, ghostRect, pageAt, pageCount, pageGuides, pageIndexAt, pageRect, pageSize, setupAround } from './pageSetup';
+import { activePages, defaultSetup, fitOnto, ghostRect, pageAt, pageCount, pageGuides, pageIndexAt, pageOf, pageRect, pageSize, ruleNear, setupAround } from './pageSetup';
 
 const A4 = { ...defaultSetup(), x: 0, y: 0 };
 
@@ -18,7 +18,7 @@ describe('class mode pages', () => {
     const r = pageRect(A4, 2);
     const h = pageSize(A4).h;
     expect(r.minY).toBeCloseTo(2 * (h + PAGE_GAP));
-    expect(pageIndexAt(A4, r.minY + 10)).toBe(2);
+    expect(pageIndexAt(A4, 10, r.minY + 10)).toBe(2);
     expect(pageAt(A4, 3, 10, r.minY + 10)).toBe(2);
     expect(pageAt(A4, 3, -5, r.minY + 10)).toBeNull();
     expect(pageAt(A4, 2, 10, r.minY + 10)).toBeNull();
@@ -55,5 +55,57 @@ describe('class mode pages', () => {
     expect(activePages({ color: '#fff', pattern: 'dots' })).toBeNull();
     expect(activePages({ color: '#fff', pattern: 'dots', pages: { ...A4, off: true } })).toBeNull();
     expect(activePages({ color: '#fff', pattern: 'dots', pages: A4 })).toBe(A4);
+  });
+});
+
+describe('pages side by side (flip)', () => {
+  const row = { ...A4, flow: 'flip' as const };
+  it('lie in a row, and are found by where a point is across', () => {
+    const { w } = pageSize(row);
+    const r = pageRect(row, 2);
+    expect(r.minY).toBe(0);
+    expect(r.minX).toBeCloseTo(2 * (w + PAGE_GAP));
+    expect(pageIndexAt(row, r.minX + 5, 10)).toBe(2);
+    expect(pageAt(row, 3, r.minX + 5, 10)).toBe(2);
+    expect(ghostRect(row, 3).minX).toBeGreaterThan(r.maxX);
+    expect(pageCount(row, { minX: 0, minY: 0, maxX: r.minX + 5, maxY: 10 })).toBe(3);
+  });
+});
+
+describe('keeping things on their page', () => {
+  const r = pageRect(A4, 0);
+  it('leaves what fits alone and slides back what sticks out', () => {
+    expect(fitOnto({ minX: 100, minY: 100, maxX: 200, maxY: 200 }, r)).toMatchObject({ scale: 1, dx: 0, dy: 0 });
+    const out = fitOnto({ minX: r.maxX - 50, minY: 100, maxX: r.maxX + 50, maxY: 200 }, r);
+    expect(out.scale).toBe(1);
+    expect(out.dx).toBeCloseTo(-50);
+  });
+
+  it('shrinks what is larger than the page, inside its edges', () => {
+    const f = fitOnto({ minX: -100, minY: 0, maxX: 2000, maxY: 300 }, r);
+    expect(f.scale).toBeLessThan(1);
+    const left = f.ox + f.dx;
+    expect(left).toBeGreaterThanOrEqual(r.minX);
+    expect(left + 2100 * f.scale).toBeLessThanOrEqual(r.maxX);
+  });
+
+  it('belongs to the page that holds its centre', () => {
+    const h = pageSize(A4).h;
+    expect(pageOf(A4, 3, { minX: 0, minY: h + 40, maxX: 10, maxY: h + 60 })).toBe(1);
+    expect(pageOf(A4, 2, { minX: 0, minY: h * 5, maxX: 10, maxY: h * 5 + 10 })).toBe(1);
+  });
+});
+
+describe('a page\'s rules', () => {
+  const ruled = { color: '#fff', pattern: 'ruled' as const };
+  it('are found near a height, and only in the ruled area', () => {
+    const g = pageGuides(A4);
+    const first = g.top;
+    expect(ruleNear(A4, ruled, 0, first + 2)).toBeCloseTo(first);
+    expect(ruleNear(A4, ruled, 0, first + g.step * 3 - 3)).toBeCloseTo(first + g.step * 3);
+    expect(ruleNear(A4, ruled, 0, 5)).toBeNull();
+    expect(ruleNear(A4, { color: '#fff', pattern: 'dots' }, 0, first)).toBeNull();
+    const second = pageRect(A4, 1).minY;
+    expect(ruleNear(A4, ruled, 1, second + first + 1)).toBeCloseTo(second + first);
   });
 });

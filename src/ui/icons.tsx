@@ -473,3 +473,20 @@ export const PagesIcon = () => (
     <path d="M5.5 7v12.2c0 .7.6 1.3 1.3 1.3H15" />
   </Icon>
 );
+
+/** An open, unbounded sheet: the endless canvas. */
+export const CanvasIcon = () => (
+  <Icon>
+    <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+    <path d="M8.5 13.5c1.2-2.4 2.6-3.6 4-3.2 1.6.5.6 3 2 3.2.8.1 1.4-.5 2-1.4" />
+  </Icon>
+);
+
+/** A magnified strip with a pen line in it: the zoom writing box. */
+export const ZoomBoxIcon = () => (
+  <Icon>
+    <rect x="3.5" y="12.5" width="17" height="7" rx="2" />
+    <path d="M6.5 16.5c1-1.4 1.8-1.4 2.4 0s1.5 1.4 2.4 0 1.6-1.4 2.4 0" />
+    <path d="M8 9.5 10.5 5h3L16 9.5" />
+  </Icon>
+);

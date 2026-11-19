@@ -23,6 +23,10 @@ export interface PagesPaint {
   dark: boolean;
   /** Show the "Add page" place below the last page. */
   ghost: boolean;
+  /** The note's title, for headers that fill themselves. */
+  title?: string;
+  /** Pages whose header line has been written on by hand: their own text stays out of the way. */
+  headerInk?: Set<number>;
 }
 
 const SANS = TEXT_FONTS.sans.family;
@@ -30,8 +34,8 @@ const SANS = TEXT_FONTS.sans.family;
 export function drawPages(ctx: CanvasRenderingContext2D, o: PagesPaint): void {
   const { setup, view, zoom, amount, dark } = o;
   const px = 1 / zoom;
-  const first = Math.max(0, pageIndexAt(setup, view.minY));
-  const last = Math.min(o.count - 1, pageIndexAt(setup, view.maxY));
+  const first = Math.max(0, pageIndexAt(setup, view.minX, view.minY));
+  const last = Math.min(o.count - 1, pageIndexAt(setup, view.maxX, view.maxY));
 
   for (let i = first; i <= last; i++) {
     const r = pageRect(setup, i);
@@ -157,6 +161,28 @@ function printPage(ctx: CanvasRenderingContext2D, o: PagesPaint, index: number, 
     rule(left + topicW + 2 * MM, dateX - 6 * MM, g.headerY, o.dark ? 0.3 : 0.32);
     const dateW = label('Date', dateX, g.headerY - 1.6 * MM, size);
     rule(dateX + dateW + 2 * MM, g.w - 12 * MM, g.headerY, o.dark ? 0.3 : 0.32);
+    // Filled in: the title and the day the page was started, unless written by hand.
+    if (o.setup.autoHeader !== false && !o.headerInk?.has(index)) {
+      const h = o.setup.headers?.[index];
+      const topic = h?.topic ?? o.title ?? '';
+      const date = h?.date ?? '';
+      const lineY = g.headerY;
+      const fill = (text: string, x1: number, x2: number) => {
+        if (!text || 4.2 * MM * zoom < 5) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x1, lineY - 8 * MM, x2 - x1, 9 * MM);
+        ctx.clip();
+        ctx.font = `500 ${4.2 * MM}px ${SANS}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = `rgba(${tint}, ${o.dark ? 0.78 : 0.72})`;
+        ctx.fillText(text, x1 + 1.5 * MM, lineY - 1.4 * MM);
+        ctx.restore();
+      };
+      fill(topic, left + topicW + 2 * MM, dateX - 6 * MM);
+      fill(date, dateX + dateW + 2 * MM, g.w - 12 * MM);
+    }
   }
 
   // Cornell: cues on the left, notes on the right, a summary across the foot.
