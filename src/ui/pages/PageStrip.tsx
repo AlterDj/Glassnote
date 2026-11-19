@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Engine } from '../../engine/engine';
 import { renderPageThumb } from '../../engine/render/thumbnail';
 import { SPRING } from '../controls/controls';
-import { DuplicateIcon, MoreIcon, PlusIcon, TrashIcon } from '../icons';
+import { DuplicateIcon, MoreIcon, PlusIcon, RenameIcon, TrashIcon } from '../icons';
 
 const THUMB_W = 132;
 
@@ -11,7 +11,7 @@ const THUMB_W = 132;
  * Class mode's page strip: every page as a small picture. Tap one to go to it; its menu
  * moves it up or down, duplicates or deletes it. Each change is one step to undo.
  */
-export function PageStrip({ engine, onClose }: { engine: Engine; onClose(): void }) {
+export function PageStrip({ engine, onClose, onHeader }: { engine: Engine; onClose(): void; onHeader?(page: number): void }) {
   // Pictures are drawn again whenever the note changes.
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -101,6 +101,12 @@ export function PageStrip({ engine, onClose }: { engine: Engine; onClose(): void
             <DuplicateIcon />
             <span>Copy</span>
           </button>
+          {onHeader && engine.currentPaper().pages?.header && (
+            <button type="button" className="action" onClick={() => act(() => onHeader(menu))}>
+              <RenameIcon />
+              <span>Header</span>
+            </button>
+          )}
           <button
             type="button"
             className="action action--danger"
@@ -117,9 +123,21 @@ export function PageStrip({ engine, onClose }: { engine: Engine; onClose(): void
   );
 }
 
-function Thumb({ engine, index, aspect, version }: { engine: Engine; index: number; aspect: number; version: number }) {
+export function Thumb({
+  engine,
+  index,
+  aspect,
+  version,
+  width = THUMB_W,
+}: {
+  engine: Engine;
+  index: number;
+  aspect: number;
+  version: number;
+  width?: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const w = THUMB_W;
+  const w = width;
   const h = Math.round(THUMB_W * aspect);
   useEffect(() => {
     const host = ref.current;

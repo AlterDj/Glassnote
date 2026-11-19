@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
-import { activePages, backdropColor } from '../../engine/pageSetup';
+import { activePages, backdropColor, headerDate } from '../../engine/pageSetup';
 import { createAutosave } from '../../store/autosave';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '../../store/db';
 import { backupBlob, describeImport, importNoteFile } from '../../store/backup';
@@ -26,6 +26,7 @@ import {
   ImportIcon,
   NoteFileIcon,
   PaperIcon,
+  CloseIcon,
   PasteIcon,
   PdfIcon,
   RedoIcon,
@@ -38,6 +39,7 @@ import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '.
 import { describePdf, importPdf } from '../pdfImport';
 import { SheetFor, type SheetId } from '../sheets/Sheets';
 import { PageStrip } from '../pages/PageStrip';
+import { PagePanel, useWideScreen } from '../pages/PagePanel';
 import { useHandwriting } from '../state/handwriting';
 import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
@@ -135,6 +137,7 @@ export function Editor({
     setTitle(clean);
     autosaveRef.current?.update({ title: clean });
   }, []);
+  useEffect(() => engine?.setNoteTitle(title), [engine, title]);
 
   /** The note as an importable file, with everything written so far. */
   const noteFile = useCallback(async () => {
@@ -220,6 +223,10 @@ function Chrome({
     return () => clearTimeout(t);
   }, [onPages, state.zoom]);
 
+  const wide = useWideScreen();
+  const panelOpen = useSettings((s) => s.pagePanel ?? true);
+  const showPanel = onPages && wide;
+
   // Pages settle clear of the controls: tell the engine how much of the screen they cover.
   useLayoutEffect(() => {
     const measure = () => {
@@ -227,7 +234,22 @@ function Chrome({
       const bar = document.querySelector('.pages-bar')?.getBoundingClientRect();
       const top = bar ?? document.querySelector('.title-pill, .dock--top-right')?.getBoundingClientRect();
       const tools = document.querySelector('.toolbar')?.getBoundingClientRect();
-      engine.setViewInsets(top ? top.bottom - host.top + (bar ? 8 : 12) : 76, tools ? host.bottom - tools.top + 12 : 84);
+      const panel = showPanel && panelOpen ? document.querySelector('.page-panel')?.getBoundingClientRect() : undefined;
+      // On wide screens the toolbar stands up the side instead of along the bottom.
+      const rail = tools && tools.height > tools.width ? tools : undefined;
+      let left = 0;
+      let right = 0;
+      for (const side of [rail, panel]) {
+        if (!side) continue;
+        if (side.left - host.left < host.width / 2) left = Math.max(left, side.right - host.left + 8);
+        else right = Math.max(right, host.right - side.left + 8);
+      }
+      engine.setViewInsets(
+        top ? top.bottom - host.top + (bar ? 8 : 12) : 76,
+        tools && !rail ? host.bottom - tools.top + 12 : 24,
+        left,
+        right,
+      );
     };
     measure();
     window.addEventListener('resize', measure);
@@ -236,7 +258,7 @@ function Chrome({
       window.removeEventListener('resize', measure);
       window.visualViewport?.removeEventListener('resize', measure);
     };
-  }, [engine, onPages]);
+  }, [engine, onPages, showPanel, panelOpen]);
   const tools = useTools();
   const [sheet, setSheet] = useState<SheetId | 'export' | 'import' | 'pages' | null>(null);
   const toolSheet = sheet === 'export' || sheet === 'import' || sheet === 'pages' ? null : sheet;
@@ -273,6 +295,10 @@ function Chrome({
   pasteAtRef.current = pasteAt;
   /** The clipboard could not be read: a box to paste into with the phone's own menu. */
   const [pasteBox, setPasteBox] = useState(false);
+  /** Writing from before pages were strict lies outside them: offer to bring it on. */
+  const [outside, setOutside] = useState(false);
+  /** The page whose header is being changed. */
+  const [headerPage, setHeaderPage] = useState<number | null>(null);
   const say = (text: string, ms = 3500) => {
     clearTimeout(statusTimer.current);
     setStatus(text);
@@ -534,8 +560,12 @@ function Chrome({
           onPaper(engine.currentPaper());
           return;
         }
-        if (req === 'pages-overflow') {
-          say('Some writing is wider than a page; it stays where it is, beside the page', 5000);
+        if (req === 'pages-outside') {
+          setOutside(true);
+          return;
+        }
+        if (req === 'header-edit') {
+          setHeaderPage(engine.headerToEdit());
           return;
         }
         if (req === 'paste-menu') {
@@ -720,11 +750,24 @@ function Chrome({
         </motion.button>
       </motion.div>
 
-      <Toolbar sheet={toolSheet} onSheet={setSheet} selection={selection} />
+      <Toolbar
+        sheet={toolSheet}
+        onSheet={setSheet}
+        selection={selection}
+        zoomBox={onPages ? { open: state.zoomBox, toggle: () => engine.setZoomBox(!state.zoomBox) } : undefined}
+      />
 
       <AnimatePresence>
         {sheet === 'pages' ? (
-          <PageStrip key="pages" engine={engine} onClose={() => setSheet(null)} />
+          <PageStrip
+            key="pages"
+            engine={engine}
+            onClose={() => setSheet(null)}
+            onHeader={(i) => {
+              setSheet(null);
+              setHeaderPage(i);
+            }}
+          />
         ) : sheet === 'export' ? (
           <motion.div
             key="export"
@@ -912,6 +955,33 @@ function Chrome({
       )}
 
       <PagePill page={state.page} zoom={state.zoom} onOpen={() => setSheet(sheet === 'pages' ? null : 'pages')} />
+
+      {state.zoomBox && <ZoomBoxBar engine={engine} />}
+      {showPanel && <PagePanel engine={engine} />}
+      <AnimatePresence>
+        {headerPage !== null && (
+          <HeaderEditor key="header" engine={engine} page={headerPage} onClose={() => setHeaderPage(null)} />
+        )}
+      </AnimatePresence>
+
+      {outside && (
+        <div className="dock glass notice notice--action" role="status">
+          <span>Some writing is outside the pages</span>
+          <button
+            type="button"
+            className="solid-button notice__button"
+            onClick={() => {
+              engine.bringOntoPage();
+              setOutside(false);
+            }}
+          >
+            Bring onto a page
+          </button>
+          <button type="button" className="icon-button notice__close" aria-label="Leave it" onClick={() => setOutside(false)}>
+            <CloseIcon />
+          </button>
+        </div>
+      )}
 
       {status && (
         <div className="dock glass notice notice--status" role="status">
@@ -1131,5 +1201,93 @@ function PagePill({ page, zoom, onOpen }: { page: { index: number; count: number
         </motion.button>
       )}
     </AnimatePresence>
+  );
+}
+
+/**
+ * The zoom writing box's controls, along its top edge: how much it magnifies, moving
+ * back and on along the line, a new line, and closing it. The box itself belongs to
+ * the canvas.
+ */
+function ZoomBoxBar({ engine }: { engine: Engine }) {
+  const [factor, setFactor] = useState(() => engine.zoomBoxFactor() ?? 3);
+  const zoom = (by: number) => {
+    const next = Math.max(2, Math.min(4, Math.round((factor + by) * 2) / 2));
+    setFactor(next);
+    engine.setZoomBoxFactor(next);
+  };
+  // Pressing a control must not take the pen's place in the box.
+  const keep = (e: React.PointerEvent) => e.stopPropagation();
+  return (
+    <div className="zoom-box-bar glass" role="toolbar" aria-label="Zoom writing box" onPointerDown={keep}>
+      <button type="button" className="icon-button" aria-label="Smaller" disabled={factor <= 2} onClick={() => zoom(-0.5)}>
+        −
+      </button>
+      <span className="zoom-box-bar__factor">{factor}×</span>
+      <button type="button" className="icon-button" aria-label="Bigger" disabled={factor >= 4} onClick={() => zoom(0.5)}>
+        +
+      </button>
+      <span className="zoom-box-bar__rule" />
+      <button type="button" className="icon-button" aria-label="Back along the line" onClick={() => engine.zoomBoxMove('back')}>
+        ←
+      </button>
+      <button type="button" className="icon-button" aria-label="On along the line" onClick={() => engine.zoomBoxMove('on')}>
+        →
+      </button>
+      <button type="button" className="icon-button" aria-label="Next line" onClick={() => engine.zoomBoxMove('line')}>
+        ↵
+      </button>
+      <button type="button" className="icon-button" aria-label="Close the zoom writing box" onClick={() => engine.setZoomBox(false)}>
+        <CloseIcon />
+      </button>
+    </div>
+  );
+}
+
+/** Changing what a page's header says: its topic and its date. */
+function HeaderEditor({ engine, page, onClose }: { engine: Engine; page: number; onClose(): void }) {
+  const start = engine.pageHeader(page);
+  const [topic, setTopic] = useState(start.topic);
+  const [date, setDate] = useState(start.date);
+  const save = () => {
+    engine.setPageHeader(page, { topic: topic.trim(), date: date.trim() });
+    onClose();
+  };
+  return (
+    <motion.form
+      className="sheet sheet--top glass header-editor"
+      role="dialog"
+      aria-label={`Header of page ${page + 1}`}
+      initial={{ opacity: 0, scale: 0.92 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
+      transition={SPRING}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <p className="sheet__label">Page {page + 1} header</p>
+      <label className="header-editor__field">
+        <span>Topic</span>
+        <input value={topic} onChange={(e) => setTopic(e.target.value)} autoFocus />
+      </label>
+      <label className="header-editor__field">
+        <span>Date</span>
+        <input value={date} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      <div className="header-editor__foot">
+        <button type="button" className="soft-button" onClick={() => setDate(headerDate())}>
+          Today
+        </button>
+        <span />
+        <button type="button" className="soft-button" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="solid-button">
+          Done
+        </button>
+      </div>
+    </motion.form>
   );
 }

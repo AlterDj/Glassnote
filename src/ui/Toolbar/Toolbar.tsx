@@ -28,6 +28,7 @@ import {
   SaveIcon,
   TrashIcon,
   UnlockIcon,
+  ZoomBoxIcon,
 } from '../icons';
 import type { SheetId } from '../sheets/Sheets';
 import { useTools, type ActiveTool } from '../state/tools';
@@ -100,10 +101,13 @@ export function Toolbar({
   sheet,
   onSheet,
   selection,
+  zoomBox,
 }: {
   sheet: SheetId | null;
   onSheet(sheet: SheetId | null): void;
   selection: SelectionInfo | null;
+  /** On pages: the zoom writing box, open or not. */
+  zoomBox?: { open: boolean; toggle(): void };
 }) {
   const t = useTools();
   const dark = useContext(SurfaceDark);
@@ -190,6 +194,16 @@ export function Toolbar({
       >
         <AddKindIcon kind={t.addKind} />
       </ToolButton>
+
+      {zoomBox && (
+        <ToolButton
+          label={zoomBox.open ? 'Close the zoom writing box' : 'Zoom writing box'}
+          active={zoomBox.open}
+          onPress={zoomBox.toggle}
+        >
+          <ZoomBoxIcon />
+        </ToolButton>
+      )}
 
       <HandButton />
 

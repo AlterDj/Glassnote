@@ -1,10 +1,12 @@
-import type { SceneElement } from './types';
+import type { Paper, SceneElement } from './types';
 
 export type Patch =
   | { op: 'add'; el: SceneElement; index: number }
   | { op: 'remove'; el: SceneElement; index: number }
   /** Same element (same id), new contents: moved, resized, recoloured, retyped. */
-  | { op: 'update'; before: SceneElement; after: SceneElement };
+  | { op: 'update'; before: SceneElement; after: SceneElement }
+  /** The paper changed with the writing (page size or flow): undo puts both back. */
+  | { op: 'paper'; before: Paper; after: Paper };
 
 /** The ordered list of everything on the canvas. Later elements draw on top. */
 export class Scene {
@@ -48,13 +50,13 @@ export class Scene {
   apply(p: Patch): void {
     if (p.op === 'add') this.elements.splice(p.index, 0, p.el);
     else if (p.op === 'remove') this.removeById(p.el.id);
-    else this.swap(p.before.id, p.after);
+    else if (p.op === 'update') this.swap(p.before.id, p.after);
   }
 
   revert(p: Patch): void {
     if (p.op === 'add') this.removeById(p.el.id);
     else if (p.op === 'remove') this.elements.splice(p.index, 0, p.el);
-    else this.swap(p.after.id, p.before);
+    else if (p.op === 'update') this.swap(p.after.id, p.before);
   }
 
   private indexOfId(id: string): number {
@@ -95,18 +97,26 @@ export class History {
     this.redoStack.length = 0;
   }
 
-  undo(scene: Scene): boolean {
+  /** Undo the last action; a paper change in it is handed to `paper`. */
+  undo(scene: Scene, paper?: (p: Paper) => void): boolean {
     const group = this.undoStack.pop();
     if (!group) return false;
-    for (let i = group.length - 1; i >= 0; i--) scene.revert(group[i]);
+    for (let i = group.length - 1; i >= 0; i--) {
+      const p = group[i];
+      if (p.op === 'paper') paper?.(p.before);
+      else scene.revert(p);
+    }
     this.redoStack.push(group);
     return true;
   }
 
-  redo(scene: Scene): boolean {
+  redo(scene: Scene, paper?: (p: Paper) => void): boolean {
     const group = this.redoStack.pop();
     if (!group) return false;
-    for (const p of group) scene.apply(p);
+    for (const p of group) {
+      if (p.op === 'paper') paper?.(p.after);
+      else scene.apply(p);
+    }
     this.undoStack.push(group);
     return true;
   }

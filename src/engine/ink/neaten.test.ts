@@ -300,3 +300,12 @@ function median(v: number[]): number {
   const s = v.slice().sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)];
 }
+
+describe('settling onto a page\'s own rules', () => {
+  it('puts the first word of a line on the nearest rule given', () => {
+    const rule = (y: number) => 90 + Math.round((y - 90) / 27) * 27;
+    const t = polishLine([wordMetrics([word(0, 120, 18)])], { level: 'gentle', ruled: false, rule });
+    // From a baseline of 120 to the rule at 117.
+    expect(t.ty).toBeCloseTo(-3, 0);
+  });
+});

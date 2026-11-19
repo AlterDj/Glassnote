@@ -1,7 +1,8 @@
-import { defaultSetup, type PageSetup } from '../engine/pageSetup';
+import { defaultSetup, headerDate, type PageSetup } from '../engine/pageSetup';
+import { layOntoPages } from '../engine/pageConvert';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { AUTO_INK, defaultPaper } from '../engine/pens';
-import { newId, type Paper, type SceneElement } from '../engine/types';
+import { newId, type Paper, type PaperPattern, type SceneElement } from '../engine/types';
 import type { Camera } from '../engine/viewport';
 
 export interface NoteMeta {
@@ -98,17 +99,20 @@ export async function listNotes(): Promise<NoteMeta[]> {
 export function blankNote(
   title = DEFAULT_TITLE,
   folderId: string | null = null,
-  pages?: Partial<PageSetup>,
+  pages?: Partial<PageSetup> & { pattern?: PaperPattern },
 ): LoadedNote {
   const now = Date.now();
   const base = defaultPaper();
+  const { pattern, ...setup } = pages ?? {};
   const meta: NoteMeta = {
     id: newId(),
     title,
     createdAt: now,
     updatedAt: now,
     // Class mode starts on ruled school paper.
-    paper: pages ? { ...base, pattern: 'ruled', pages: { ...defaultSetup(), ...pages } } : base,
+    paper: pages
+      ? { ...base, pattern: pattern ?? 'ruled', pages: { ...defaultSetup(), ...setup, headers: [{ date: headerDate() }] } }
+      : base,
     camera: { x: 0, y: 0, zoom: 1 },
     folderId,
     pinned: false,
@@ -119,7 +123,7 @@ export function blankNote(
 export async function createNote(
   title = DEFAULT_TITLE,
   folderId: string | null = null,
-  pages?: Partial<PageSetup>,
+  pages?: Partial<PageSetup> & { pattern?: PaperPattern },
 ): Promise<LoadedNote> {
   const note = blankNote(title, folderId, pages);
   await saveNote(note.meta, []);
@@ -211,6 +215,44 @@ export async function duplicateNote(id: string): Promise<NoteMeta | null> {
   await saveNote(meta, source.elements);
   const thumb = await d.get('thumbs', id);
   if (thumb) await d.put('thumbs', { id: meta.id, blob: thumb.blob });
+  return meta;
+}
+
+/**
+ * A copy of a note as the other kind: a canvas laid out onto pages, or pages poured onto
+ * an endless canvas. The original is left as it is.
+ */
+export async function copyNoteAs(
+  id: string,
+  kind: 'pages' | 'canvas',
+  pages?: Partial<PageSetup> & { pattern?: PaperPattern },
+): Promise<NoteMeta | null> {
+  const source = await loadNote(id);
+  if (!source) return null;
+  const now = Date.now();
+  let paper: Paper;
+  let elements = source.elements;
+  if (kind === 'pages') {
+    const { pattern, ...rest } = pages ?? {};
+    const setup: PageSetup = { ...defaultSetup(), ...rest, headers: [{ date: headerDate() }] };
+    const laid = layOntoPages(source.elements, setup);
+    elements = laid.elements;
+    paper = { ...source.meta.paper, pattern: pattern ?? source.meta.paper.pattern, pages: { ...setup, minPages: laid.pages } };
+  } else {
+    const { pages: _pages, ...plain } = source.meta.paper;
+    paper = plain;
+  }
+  const meta: NoteMeta = {
+    ...source.meta,
+    id: newId(),
+    title: `${source.meta.title} (${kind === 'pages' ? 'pages' : 'canvas'})`,
+    createdAt: now,
+    updatedAt: now,
+    pinned: false,
+    paper,
+    camera: { x: 0, y: 0, zoom: 1 },
+  };
+  await saveNote(meta, elements);
   return meta;
 }
 

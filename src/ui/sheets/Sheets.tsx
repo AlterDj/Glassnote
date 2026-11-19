@@ -20,8 +20,8 @@ import {
   type AddKind,
 } from '../state/tools';
 import { SurfaceDark } from '../surface';
-import { activePages, type LineSpacing, type Orientation, type PageSetup, type PageSize, type PageTemplate } from '../../engine/pageSetup';
-import { ORIENTATION_OPTIONS, PAGE_SIZE_OPTIONS, SPACING_OPTIONS, TEMPLATE_OPTIONS } from '../pages/options';
+import { activePages, flowOf, type LineSpacing, type Orientation, type PageFlow, type PageSetup, type PageSize, type PageTemplate } from '../../engine/pageSetup';
+import { FLOW_OPTIONS, ORIENTATION_OPTIONS, PAGE_SIZE_OPTIONS, SPACING_OPTIONS, TEMPLATE_OPTIONS } from '../pages/options';
 
 export type SheetId = 'pen' | 'highlighter' | 'eraser' | 'add' | 'color' | 'paper';
 
@@ -506,27 +506,17 @@ function ColorSheet({ engine, selection }: { engine: Engine; selection: Selectio
 function PaperSheet({
   paper,
   onChange,
-  engine,
   onPages,
 }: {
   paper: Paper;
   onChange(paper: Paper): void;
-  engine: Engine;
   onPages(): void;
 }) {
+  // A note is a canvas or pages for good: here only its paper and page options change.
   const setup = activePages(paper);
   const set = (patch: Partial<PageSetup>) => setup && onChange({ ...paper, pages: { ...setup, ...patch } });
   return (
-    <Sheet anchor="top" label="Paper and pages">
-      <Segmented<'canvas' | 'pages'>
-        label="Layout"
-        value={setup ? 'pages' : 'canvas'}
-        options={[
-          { value: 'canvas', label: 'Endless canvas' },
-          { value: 'pages', label: 'Pages' },
-        ]}
-        onChange={(v) => onChange(engine.paperWithPages(v === 'pages'))}
-      />
+    <Sheet anchor="top" label={setup ? 'Paper and pages' : 'Paper'}>
       <div className="paper-grid" role="radiogroup" aria-label="Paper colour">
         {PAPER_COLORS.map((p) => (
           <button
@@ -571,6 +561,7 @@ function PaperSheet({
             options={ORIENTATION_OPTIONS}
             onChange={(orientation) => set({ orientation })}
           />
+          <Segmented<PageFlow> label="Turning pages" value={flowOf(setup)} options={FLOW_OPTIONS} onChange={(flow) => set({ flow })} />
           {paper.pattern === 'ruled' && (
             <Segmented<LineSpacing>
               label="Line spacing"
@@ -590,6 +581,20 @@ function PaperSheet({
               <SheetSwitch label="Margin line" value={setup.margin} onChange={(margin) => set({ margin })} />
             )}
             <SheetSwitch label="Topic and date" value={setup.header} onChange={(header) => set({ header })} />
+            {setup.header && (
+              <SheetSwitch
+                label="Fill in title and date"
+                value={setup.autoHeader !== false}
+                onChange={(autoHeader) => set({ autoHeader })}
+              />
+            )}
+            {paper.pattern === 'ruled' && (
+              <SheetSwitch
+                label="Writing sits on the lines"
+                value={setup.lines !== false}
+                onChange={(lines) => set({ lines })}
+              />
+            )}
             <SheetSwitch label="Page numbers" value={setup.numbers} onChange={(numbers) => set({ numbers })} />
             <SheetSwitch label="Add pages as I write" value={setup.auto} onChange={(auto) => set({ auto })} />
           </div>
@@ -643,6 +648,6 @@ export function SheetFor({
     case 'color':
       return <ColorSheet engine={engine} selection={selection} />;
     case 'paper':
-      return <PaperSheet paper={paper} onChange={onPaper} engine={engine} onPages={onPages} />;
+      return <PaperSheet paper={paper} onChange={onPaper} onPages={onPages} />;
   }
 }
