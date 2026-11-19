@@ -1,10 +1,10 @@
 import { boundsOf, intersects, unionBounds } from '../geometry';
-import { activePages, deskColor, pageCount } from '../pageSetup';
+import { activePages, deskColor, pageCount, pageIndexAt, pageOf, pageRect, type PageSetup } from '../pageSetup';
 import { strokePathData } from '../ink/outline';
 import { PENS, resolveColor } from '../pens';
 import { frameOnScreen } from '../select';
 import { RULER_HALF, rulerDegrees, type Ruler } from '../tools/ruler';
-import { isDarkColor, type Box, type Paper, type SceneElement, type StrokeElement } from '../types';
+import { isDarkColor, type Bounds, type Box, type Paper, type SceneElement, type StrokeElement } from '../types';
 import { visibleBounds, type Camera } from '../viewport';
 import { paintBox, paintStroke, type PaintEnv } from './paint';
 import { drawPages, mixHex } from './pagesPaint';
@@ -34,6 +34,8 @@ export interface LiveLayer {
   ruler?: Ruler | null;
   /** Where a hovering pen would put its ink: centre and radius in world units. */
   hover?: { x: number; y: number; r: number; color: string } | null;
+  /** Where the zoom writing box writes on the page, in world units. */
+  zoomTarget?: { x: number; y: number; w: number; h: number } | null;
 }
 
 /**
@@ -110,6 +112,8 @@ export class Renderer {
         amount,
         dark: paperDark,
         ghost: env.pageGhost ?? false,
+        title: env.noteTitle,
+        headerInk: setup.header && setup.autoHeader !== false ? headerInk(setup, elements) : undefined,
       });
     } else {
       ctx.fillStyle = paper.color;
@@ -119,13 +123,39 @@ export class Renderer {
 
     this.applyCamera(ctx, cam);
     const full: PaintEnv = { ...env, paperDark };
+    const paint = (el: SceneElement, b: Bounds) => {
+      // Far zoomed out, ink smaller than a pixel would only cost time.
+      if (el.type === 'stroke' && (b.maxX - b.minX) * cam.zoom < 0.75 && (b.maxY - b.minY) * cam.zoom < 0.75) return;
+      if (el.type === 'stroke') paintStroke(ctx, el, this.pathFor(el), paperDark);
+      else paintBox(ctx, el, full);
+    };
+    if (!setup) {
+      for (const el of elements) {
+        const b = boundsOf(el);
+        if (intersects(b, view)) paint(el, b);
+      }
+      return;
+    }
+    // On pages, each thing is cut at the edges of its own page: nothing shows on the desk
+    // or spills onto the page beside it.
+    const count = env.pageCount ?? pageCount(setup, unionBounds(elements));
+    const byPage = new Map<number, { el: SceneElement; b: Bounds }[]>();
     for (const el of elements) {
       const b = boundsOf(el);
       if (!intersects(b, view)) continue;
-      // Far zoomed out, ink smaller than a pixel would only cost time.
-      if (el.type === 'stroke' && (b.maxX - b.minX) * cam.zoom < 0.75 && (b.maxY - b.minY) * cam.zoom < 0.75) continue;
-      if (el.type === 'stroke') paintStroke(ctx, el, this.pathFor(el), paperDark);
-      else paintBox(ctx, el, full);
+      const i = pageOf(setup, count, b);
+      const list = byPage.get(i) ?? [];
+      list.push({ el, b });
+      byPage.set(i, list);
+    }
+    for (const [i, list] of byPage) {
+      const r = pageRect(setup, i);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+      ctx.clip();
+      for (const { el, b } of list) paint(el, b);
+      ctx.restore();
     }
   }
 
@@ -143,12 +173,34 @@ export class Renderer {
     if (this.liveCanvas.style.mixBlendMode !== blend) this.liveCanvas.style.mixBlendMode = blend;
 
     this.applyCamera(ctx, cam);
+    // What is being drawn is cut at the edges of the page it started on.
+    const setup = activePages(paper);
+    if (live && setup) {
+      const start = live.type === 'stroke' ? { x: live.points[0] ?? 0, y: live.points[1] ?? 0 } : { x: live.cx, y: live.cy };
+      const r = pageRect(setup, pageOf(setup, env.pageCount ?? 1, { minX: start.x, minY: start.y, maxX: start.x, maxY: start.y }));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+      ctx.clip();
+    }
     if (live?.type === 'stroke') {
       if (live.points.length > 0) {
         paintStroke(ctx, live, new Path2D(strokePathData(live, false)), paperDark, false);
       }
     } else if (live) {
       paintBox(ctx, live, { ...env, paperDark });
+    }
+    if (live && setup) ctx.restore();
+
+    if (layer.zoomTarget) {
+      const t = layer.zoomTarget;
+      ctx.beginPath();
+      ctx.roundRect(t.x, t.y, t.w, t.h, 4 / cam.zoom);
+      ctx.fillStyle = paperDark ? 'rgba(120, 170, 255, 0.10)' : 'rgba(40, 100, 230, 0.07)';
+      ctx.fill();
+      ctx.lineWidth = 1.5 / cam.zoom;
+      ctx.strokeStyle = paperDark ? 'rgba(140, 180, 255, 0.7)' : 'rgba(40, 100, 230, 0.6)';
+      ctx.stroke();
     }
 
     if (layer.hover) {
@@ -436,4 +488,19 @@ export class Renderer {
     const end = origin + extent / zoom;
     for (let w = Math.floor(origin / step) * step; w <= end; w += step) fn((w - origin) * zoom);
   }
+}
+
+
+/** The pages whose header line has writing on it, so their own text stays out of the way. */
+function headerInk(setup: PageSetup, elements: readonly SceneElement[]): Set<number> {
+  const out = new Set<number>();
+  const mm = 96 / 25.4;
+  for (const el of elements) {
+    if (el.type !== 'stroke') continue;
+    const b = boundsOf(el);
+    const i = pageIndexAt(setup, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
+    const top = pageRect(setup, i).minY;
+    if (b.minY < top + 25 * mm && b.maxY > top + 10 * mm) out.add(i);
+  }
+  return out;
 }

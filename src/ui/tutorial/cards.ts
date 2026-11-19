@@ -33,6 +33,6 @@ export const CARDS: Card[] = [
   { art: 'letters', title: 'Write as letters', text: 'Words turn into neat letters as you write — even in your own handwriting.' },
   { art: 'text', title: 'Text, notes and fonts', text: 'Swipe three fingers up to type. Text and sticky notes come in Sans, Mono or Hand.' },
   { art: 'tables', title: 'Tables', text: 'Hold on the page to paste a table, text or picture. Import CSV or Excel too.' },
-  { art: 'pages', title: 'Class mode', text: 'Turn a note into pages in Paper: A4 or A3, ruled or Cornell, and a true-size PDF.' },
+  { art: 'pages', title: 'Class mode', text: 'Start a note as pages: A4 or A3, ruled or Cornell. Scroll or flip; writing meets the lines.' },
   { art: 'focus', title: 'Focus, import and export', text: 'Swipe three fingers down for a clean page. Import pictures and PDFs; export or back up.' },
 ];

@@ -96,6 +96,8 @@ export interface PaintEnv {
   pageCount?: number;
   /** Show the "Add page" place below the last page (not in exports). */
   pageGhost?: boolean;
+  /** The note's title, which page headers show as their topic. */
+  noteTitle?: string;
 }
 
 /** Colours for a table on light or dark paper. */

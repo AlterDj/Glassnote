@@ -1,4 +1,4 @@
-import type { PageSize } from '../../engine/pageSetup';
+import type { Orientation, PageFlow, PageSize, PageTemplate } from '../../engine/pageSetup';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { BarrelAction } from '../../engine/engine';
@@ -106,10 +106,16 @@ interface Settings {
   /** The tutorial was opened or its invitation put away. */
   tutorialSeen: boolean;
   /** New notes start as an endless canvas or as pages (class mode), and at what size. */
-  newNotes: 'canvas' | 'pages';
+  newNotes: 'ask' | 'canvas' | 'pages';
   /** A pen pressing less than this (0 to 0.4) counts as lifted. */
   penLift: number;
   newPageSize: PageSize;
+  newPageOrientation: Orientation;
+  newPagePattern: 'ruled' | 'grid' | 'dots' | 'blank';
+  newPageTemplate: PageTemplate;
+  newPageFlow: PageFlow;
+  /** The pages panel beside the pages on wide screens is open. */
+  pagePanel: boolean;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -135,9 +141,14 @@ export const useSettings = create<Settings>()(
       effects: 'auto',
       showReadout: false,
       tutorialSeen: false,
-      newNotes: 'canvas',
+      newNotes: 'ask',
       penLift: 0.02,
       newPageSize: 'A4',
+      newPageOrientation: 'portrait',
+      newPagePattern: 'ruled',
+      newPageTemplate: 'plain',
+      newPageFlow: 'scroll',
+      pagePanel: true,
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),

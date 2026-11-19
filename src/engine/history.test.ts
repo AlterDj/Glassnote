@@ -68,3 +68,19 @@ describe('History', () => {
     expect(ids(scene)).toEqual(['a']);
   });
 });
+
+describe('a paper change in an undo step', () => {
+  it('hands the paper back on undo and forward on redo', () => {
+    const scene = new Scene();
+    const history = new History();
+    const before = { color: '#fff', pattern: 'dots' as const };
+    const after = { color: '#fff', pattern: 'ruled' as const };
+    history.commit([scene.add(stroke('a')), { op: 'paper', before, after }]);
+    const seen: string[] = [];
+    history.undo(scene, (p) => seen.push(p.pattern));
+    expect(scene.elements).toHaveLength(0);
+    history.redo(scene, (p) => seen.push(p.pattern));
+    expect(scene.elements).toHaveLength(1);
+    expect(seen).toEqual(['dots', 'ruled']);
+  });
+});
