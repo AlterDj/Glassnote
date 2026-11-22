@@ -1,0 +1,8 @@
+dist
+dist-share
+node_modules
+package-lock.json
+public
+src/engine/letters/glyphs.json
+src/engine/letters/fonts
+*.md

@@ -13,7 +13,7 @@ import './styles/library.css';
 import './styles/tutorial.css';
 
 // Once installed from a real web address, the app opens with no connection. The worker
-// only exists in a normal build served over HTTPS; the single-file test page has none.
+// only exists in a normal build served over HTTPS, and not in a build with the debug readout.
 if (
   import.meta.env.PROD &&
   import.meta.env.VITE_DEBUG_HUD !== '1' &&

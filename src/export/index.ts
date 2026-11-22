@@ -118,6 +118,8 @@ export async function exportNote(format: ExportFormat, job: ExportJob): Promise<
 /** A title made safe to use as a file name on any system. */
 export function fileName(title: string, extension: string): string {
   const base = title
+    // Characters file systems refuse, control characters among them.
+    // oxlint-disable-next-line no-control-regex
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

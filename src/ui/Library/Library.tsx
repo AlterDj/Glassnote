@@ -184,6 +184,12 @@ export function Library({
     onLink?.();
   }, [link]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const say = (text: string) => {
+    clearTimeout(messageTimer.current);
+    setMessage(text);
+    messageTimer.current = setTimeout(() => setMessage(''), 4500);
+  };
+
   // Taken out of a live board that ended: say why, once.
   const farewell = useLive((s) => s.farewell);
   useEffect(() => {
@@ -234,12 +240,6 @@ export function Library({
     await restoreNote(deleted.id);
     setDeleted(null);
     await refresh();
-  };
-
-  const say = (text: string) => {
-    clearTimeout(messageTimer.current);
-    setMessage(text);
-    messageTimer.current = setTimeout(() => setMessage(''), 4500);
   };
 
   const backUp = async () => {
