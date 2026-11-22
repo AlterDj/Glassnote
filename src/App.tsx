@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHandwriting } from '@/features/handwriting/state';
 import { useSettings } from '@/features/settings/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from './store/db';
-import { Editor } from './ui/Editor/Editor';
-import { Library } from './ui/Library/Library';
-import { handoffLink, type OpenedLink } from './handoff/seal';
+import { Editor } from '@/features/editor/components/Editor';
+import { Library } from '@/features/library/components/Library';
+import { handoffLink, type OpenedLink } from '@/features/handoff/seal';
 
 type View =
   | { kind: 'loading' }
