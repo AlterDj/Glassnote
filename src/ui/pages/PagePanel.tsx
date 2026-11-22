@@ -32,20 +32,43 @@ export function PagePanel({ engine }: { engine: Engine }) {
           exit={{ opacity: 0, x: 12, transition: { duration: 0.14 } }}
           transition={SPRING}
         >
-          <button type="button" className="icon-button page-panel__fold" aria-label="Hide the pages" data-tip="Hide the pages" onClick={() => set({ pagePanel: false })}>
+          <button
+            type="button"
+            className="icon-button page-panel__fold"
+            aria-label="Hide the pages"
+            data-tip="Hide the pages"
+            onClick={() => set({ pagePanel: false })}
+          >
             <PagesIcon />
           </button>
           <ol className="page-panel__list">
             {rects.map((r, i) => (
               <li key={i} data-current={i === current}>
-                <button type="button" className="page-panel__thumb" aria-label={`Go to page ${i + 1}`} onClick={() => engine.goToPage(i)}>
-                  <Thumb engine={engine} index={i} aspect={(r.maxY - r.minY) / (r.maxX - r.minX)} version={version} width={88} />
+                <button
+                  type="button"
+                  className="page-panel__thumb"
+                  aria-label={`Go to page ${i + 1}`}
+                  onClick={() => engine.goToPage(i)}
+                >
+                  <Thumb
+                    engine={engine}
+                    index={i}
+                    aspect={(r.maxY - r.minY) / (r.maxX - r.minX)}
+                    version={version}
+                    width={88}
+                  />
                 </button>
                 <span className="page-panel__number">{i + 1}</span>
               </li>
             ))}
           </ol>
-          <button type="button" className="icon-button page-panel__add" aria-label="Add a page" data-tip="Add a page" onClick={() => engine.addPage()}>
+          <button
+            type="button"
+            className="icon-button page-panel__add"
+            aria-label="Add a page"
+            data-tip="Add a page"
+            onClick={() => engine.addPage()}
+          >
             <PlusIcon />
           </button>
         </motion.nav>

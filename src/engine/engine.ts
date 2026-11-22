@@ -1,11 +1,4 @@
-import {
-  flipElement,
-  hitElement,
-  lassoHits,
-  transformBox,
-  transformElement,
-  type Similarity,
-} from './elements';
+import { flipElement, hitElement, lassoHits, transformBox, transformElement, type Similarity } from './elements';
 import { boundsOf, boxCorners, intersects, unionBounds } from './geometry';
 import { History, Scene, type Patch } from './history';
 import { layoutPages, PAGE_GAP } from './pages';
@@ -19,7 +12,15 @@ import {
   type SwipeDirection,
 } from './input/arbiter';
 import { isScribble, scribbleTargets } from './ink/scribble';
-import { LIFT_DEFAULT, looksLikePen, noteInput, penContact, penOnlyFor, penPressure, type FingerMode } from './input/pen';
+import {
+  LIFT_DEFAULT,
+  looksLikePen,
+  noteInput,
+  penContact,
+  penOnlyFor,
+  penPressure,
+  type FingerMode,
+} from './input/pen';
 import {
   deleteCol,
   emptyTable,
@@ -64,7 +65,17 @@ import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
 import { Renderer, type ChangeOutlines, type Cursor, type OtherPerson } from './render/renderer';
 import { applyChange, type Change } from '../live/sync';
-import { frameFor, tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
+import {
+  frameFor,
+  tightBounds,
+  HANDLE_REACH,
+  HANDLE_REACH_FINE,
+  handleAt,
+  resizeCursor,
+  snapAngle,
+  stepAngle,
+  type Handle,
+} from './select';
 import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from './resize';
 import { clipboardText, cloneElements, copyMarker, stashCopy } from './clipboard';
 import { shortcutFor } from './input/shortcuts';
@@ -85,14 +96,7 @@ import {
   wrapText,
 } from './text';
 import { erasePartial, strokeHit } from './tools/eraser';
-import {
-  rulerSide,
-  rulerZone,
-  settleAngle,
-  snapToEdge,
-  turnRuler,
-  type Ruler,
-} from './tools/ruler';
+import { rulerSide, rulerZone, settleAngle, snapToEdge, turnRuler, type Ruler } from './tools/ruler';
 import {
   isDarkColor,
   newId,
@@ -166,7 +170,15 @@ export interface SelectionInfo {
   /** Text boxes (not only notes) are selected, so size and weight can be changed too. */
   hasTextBoxes: boolean;
   /** One table is selected: its size, header, and the cell last tapped. */
-  table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string; typing: boolean } | null;
+  table: {
+    rows: number;
+    cols: number;
+    header: boolean;
+    row: number;
+    col: number;
+    fill: string;
+    typing: boolean;
+  } | null;
   /** What the selection has in common, so its options can show their current values. */
   style: SelectionStyle;
   /** How many things move as one (a group counts once); whether any of them is a group. */
@@ -316,8 +328,7 @@ const PRESS_MS = 500;
 const PRESS_SLOP = 8;
 /** A lasso shorter than this (px) is a tap. */
 /** A turning arrow, the cursor over the rotate handle. */
-const ROTATE_CURSOR =
-  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2.1-5' stroke='white' stroke-width='4'/%3E%3Cpath d='M19 4v4h-4' stroke='white' stroke-width='4'/%3E%3Cpath d='M19 12a7 7 0 1 1-2.1-5' stroke='%231b1b1f' stroke-width='1.8'/%3E%3Cpath d='M19 4v4h-4' stroke='%231b1b1f' stroke-width='1.8'/%3E%3C/svg%3E") 10 10, grab`;
+const ROTATE_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2.1-5' stroke='white' stroke-width='4'/%3E%3Cpath d='M19 4v4h-4' stroke='white' stroke-width='4'/%3E%3Cpath d='M19 12a7 7 0 1 1-2.1-5' stroke='%231b1b1f' stroke-width='1.8'/%3E%3Cpath d='M19 4v4h-4' stroke='%231b1b1f' stroke-width='1.8'/%3E%3C/svg%3E") 10 10, grab`;
 
 /** Whether one box lies wholly inside another. */
 const within = (a: Bounds, b: Bounds) => a.minX >= b.minX && a.minY >= b.minY && a.maxX <= b.maxX && a.maxY <= b.maxY;
@@ -348,9 +359,7 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
  * when the tip passes under them.
  */
 export type TouchReport =
-  | { kind: 'start'; x: number; y: number }
-  | { kind: 'move'; x: number; y: number }
-  | { kind: 'end' };
+  { kind: 'start'; x: number; y: number } | { kind: 'move'; x: number; y: number } | { kind: 'end' };
 
 interface Transforming {
   mode: Handle;
@@ -390,7 +399,8 @@ export class Engine {
   private noteTitle = '';
   private headerEdit: number | null = null;
   /** The zoom writing box, while it is open. */
-  private box: { el: HTMLDivElement; renderer: Renderer; rect: BoxRect; target: ZoomTarget; factor: number } | null = null;
+  private box: { el: HTMLDivElement; renderer: Renderer; rect: BoxRect; target: ZoomTarget; factor: number } | null =
+    null;
   private boxIds = new Set<number>();
   private boxStroke = false;
   private boxInkRight = -Infinity;
@@ -432,10 +442,7 @@ export class Engine {
   private words = new WordFinder();
   private wordTimer: ReturnType<typeof setTimeout> | undefined;
   /** `from` null: the stroke draws itself in, start to end, instead of moving. */
-  private tweens = new Map<
-    string,
-    { from: number[] | null; to: StrokeElement; start: number; ms: number }
-  >();
+  private tweens = new Map<string, { from: number[] | null; to: StrokeElement; start: number; ms: number }>();
   private letters: LettersConfig = {
     on: false,
     langs: ['en', 'de'],
@@ -698,9 +705,9 @@ export class Engine {
     const fonts = document.fonts;
     if (fonts) {
       fonts.addEventListener('loadingdone', this.onFontsLoaded);
-      void Promise.all(
-        Object.values(TEXT_FONTS).map((f) => fonts.load(`400 16px ${f.family}`).catch(() => [])),
-      ).then(this.onFontsLoaded);
+      void Promise.all(Object.values(TEXT_FONTS).map((f) => fonts.load(`400 16px ${f.family}`).catch(() => []))).then(
+        this.onFontsLoaded,
+      );
     }
 
     this.resizeObserver = new ResizeObserver(() => this.measure());
@@ -911,7 +918,9 @@ export class Engine {
     if (frames.length === 0) return this.withTableInk(els);
     const ids = new Set(els.map((el) => el.id));
     const all = this.scene.elements.filter(isFrame);
-    const extra = this.scene.elements.filter((el) => !ids.has(el.id) && frames.some((f) => frameOf(el, all)?.id === f.id));
+    const extra = this.scene.elements.filter(
+      (el) => !ids.has(el.id) && frames.some((f) => frameOf(el, all)?.id === f.id),
+    );
     // Kept in the stacking order, so undo and copies keep it too.
     const want = new Set([...ids, ...extra.map((el) => el.id)]);
     return this.withTableInk(this.scene.elements.filter((el) => want.has(el.id)));
@@ -1025,7 +1034,12 @@ export class Engine {
   /** Bring all content into view, or return to the origin if the note is empty. */
   /** Zoom in (factor > 1) or out about the middle of the view, as the zoom buttons do. */
   zoomBy(factor: number): void {
-    const next = zoomAt(this.camera, this.midX(), this.insets.top + (this.height - this.insets.top - this.insets.bottom) / 2, factor);
+    const next = zoomAt(
+      this.camera,
+      this.midX(),
+      this.insets.top + (this.height - this.insets.top - this.insets.bottom) / 2,
+      factor,
+    );
     const setup = this.pages();
     this.animateTo(setup ? this.pagesView(setup, next) : next, 180);
   }
@@ -1104,7 +1118,13 @@ export class Engine {
     if (!b) return;
     this.marks = { ...m, current: i };
     const pad = Math.max(40, Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.2);
-    const target = fitBounds({ minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad }, this.width, this.height, 24, 1.5);
+    const target = fitBounds(
+      { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad },
+      this.width,
+      this.height,
+      24,
+      1.5,
+    );
     const setup = this.pages();
     this.animateTo(setup ? this.pagesView(setup, target) : target);
     this.liveDirty = true;
@@ -1124,7 +1144,13 @@ export class Engine {
   }
 
   /** Put a picture in the middle of the view and select it, ready to move or resize. */
-  insertImage(assetId: string, picture: CanvasImageSource, width: number, height: number, at?: { x: number; y: number }): void {
+  insertImage(
+    assetId: string,
+    picture: CanvasImageSource,
+    width: number,
+    height: number,
+    at?: { x: number; y: number },
+  ): void {
     this.commitEditing();
     this.assets.set(assetId, picture);
     const viewW = this.width / this.camera.zoom;
@@ -1177,7 +1203,9 @@ export class Engine {
   /** Everything that is not locked (handwriting in tables comes with its table). */
   selectAll(): void {
     this.commitEditing();
-    this.select(this.scene.elements.filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor)).map((el) => el.id));
+    this.select(
+      this.scene.elements.filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor)).map((el) => el.id),
+    );
     if (this.selection.length > 0) this.request('use-lasso');
   }
 
@@ -1203,7 +1231,8 @@ export class Engine {
     if (!el || el.locked) return;
     if (el.type === 'text' || el.type === 'sticky') this.startEditing(el, false);
     else if (el.type === 'table') {
-      const cell: [number, number] = this.activeCell?.id === el.id ? [this.activeCell.row, this.activeCell.col] : [0, 0];
+      const cell: [number, number] =
+        this.activeCell?.id === el.id ? [this.activeCell.row, this.activeCell.col] : [0, 0];
       this.startEditing(el, false, cell);
     }
   }
@@ -1232,7 +1261,13 @@ export class Engine {
     if (!f || f.type !== 'frame') return;
     const r = frameRect(f);
     const pad = Math.max(r.maxX - r.minX, r.maxY - r.minY) * 0.06;
-    this.animateTo(fitBounds({ minX: r.minX - pad, minY: r.minY - pad, maxX: r.maxX + pad, maxY: r.maxY + pad }, this.width, this.height));
+    this.animateTo(
+      fitBounds(
+        { minX: r.minX - pad, minY: r.minY - pad, maxX: r.maxX + pad, maxY: r.maxY + pad },
+        this.width,
+        this.height,
+      ),
+    );
     this.select([id]);
     this.request('use-lasso');
   }
@@ -1323,7 +1358,12 @@ export class Engine {
   /** What things other than these can snap to: the edges and middles of what is in view, and the pages. */
   private snapTargetsBesides(moving: readonly SceneElement[]): SnapTargets {
     const skip = new Set(moving.map((el) => el.id));
-    const view = { minX: this.camera.x, minY: this.camera.y, maxX: this.camera.x + this.width / this.camera.zoom, maxY: this.camera.y + this.height / this.camera.zoom };
+    const view = {
+      minX: this.camera.x,
+      minY: this.camera.y,
+      maxX: this.camera.x + this.width / this.camera.zoom,
+      maxY: this.camera.y + this.height / this.camera.zoom,
+    };
     const others: Bounds[] = [];
     for (const el of this.scene.elements) {
       if (skip.has(el.id) || (el.type === 'stroke' && el.anchor)) continue;
@@ -1336,9 +1376,16 @@ export class Engine {
     if (setup) {
       for (const r of this.pageRects()) {
         if (!intersects(r, view)) continue;
-        const inner = { minX: r.minX + PAGE_INSET, minY: r.minY + PAGE_INSET, maxX: r.maxX - PAGE_INSET, maxY: r.maxY - PAGE_INSET };
-        for (const x of [inner.minX, (r.minX + r.maxX) / 2, inner.maxX]) extra.xs.push({ at: x, lo: r.minY, hi: r.maxY });
-        for (const y of [inner.minY, (r.minY + r.maxY) / 2, inner.maxY]) extra.ys.push({ at: y, lo: r.minX, hi: r.maxX });
+        const inner = {
+          minX: r.minX + PAGE_INSET,
+          minY: r.minY + PAGE_INSET,
+          maxX: r.maxX - PAGE_INSET,
+          maxY: r.maxY - PAGE_INSET,
+        };
+        for (const x of [inner.minX, (r.minX + r.maxX) / 2, inner.maxX])
+          extra.xs.push({ at: x, lo: r.minY, hi: r.maxY });
+        for (const y of [inner.minY, (r.minY + r.maxY) / 2, inner.maxY])
+          extra.ys.push({ at: y, lo: r.minX, hi: r.maxX });
       }
     }
     return snapTargets(others, extra);
@@ -1379,7 +1426,12 @@ export class Engine {
       const setup = this.pages();
       if (!setup) return;
       const r = pageRect(setup, pageOf(setup, this.pageTotal(setup), boxes[0]));
-      within = { minX: r.minX + PAGE_INSET, minY: r.minY + PAGE_INSET, maxX: r.maxX - PAGE_INSET, maxY: r.maxY - PAGE_INSET };
+      within = {
+        minX: r.minX + PAGE_INSET,
+        minY: r.minY + PAGE_INSET,
+        maxX: r.maxX - PAGE_INSET,
+        maxY: r.maxY - PAGE_INSET,
+      };
     }
     this.moveUnits(units, alignMoves(boxes, how, within));
   }
@@ -1389,7 +1441,13 @@ export class Engine {
     if (this.state.selection?.locked) return;
     const units = this.selectedUnits();
     if (units.length < 3) return;
-    this.moveUnits(units, distributeMoves(units.map((u) => tightBounds(u)!), axis));
+    this.moveUnits(
+      units,
+      distributeMoves(
+        units.map((u) => tightBounds(u)!),
+        axis,
+      ),
+    );
   }
 
   /** Tidy the selection into an even grid, in reading order. */
@@ -1397,7 +1455,13 @@ export class Engine {
     if (this.state.selection?.locked) return;
     const units = this.selectedUnits();
     if (units.length < 2) return;
-    this.moveUnits(units, tidyMoves(units.map((u) => tightBounds(u)!), 16 / Math.max(0.25, Math.min(1, this.camera.zoom))));
+    this.moveUnits(
+      units,
+      tidyMoves(
+        units.map((u) => tightBounds(u)!),
+        16 / Math.max(0.25, Math.min(1, this.camera.zoom)),
+      ),
+    );
   }
 
   /** Mirror the selection across or down, about its middle. */
@@ -1461,7 +1525,12 @@ export class Engine {
     if (!b) return;
     this.commitEditing();
     const mid = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
-    const view = { minX: this.camera.x, minY: this.camera.y, maxX: this.camera.x + this.width / this.camera.zoom, maxY: this.camera.y + this.height / this.camera.zoom };
+    const view = {
+      minX: this.camera.x,
+      minY: this.camera.y,
+      maxX: this.camera.x + this.width / this.camera.zoom,
+      maxY: this.camera.y + this.height / this.camera.zoom,
+    };
     const spot = at ?? this.lastMouse ?? (intersects(b, view) ? null : { x: this.midX(), y: this.height / 2 });
     let dx = 24 / this.camera.zoom;
     let dy = dx;
@@ -1558,7 +1627,9 @@ export class Engine {
         const { key, on } = patch.mark;
         return this.fitTable({
           ...next,
-          rows: next.rows.map((row) => row.map((cell) => (cell.text ? { ...cell, marks: setAll(cell.text, cell.marks, key, on) } : cell))),
+          rows: next.rows.map((row) =>
+            row.map((cell) => (cell.text ? { ...cell, marks: setAll(cell.text, cell.marks, key, on) } : cell)),
+          ),
         });
       }
       if (next === el) return el;
@@ -1739,7 +1810,15 @@ export class Engine {
           element: this.snapped ?? this.frameDraft ?? this.shapeDraft ?? this.live,
           cursor: this.cursor,
           lasso: this.lasso,
-          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: locked ? false : this.sideHandles(), rotate: !this.hasFrameSelected() } : null,
+          frame:
+            this.frame && !this.editing
+              ? {
+                  box: this.frame,
+                  handles: !locked,
+                  sides: locked ? false : this.sideHandles(),
+                  rotate: !this.hasFrameSelected(),
+                }
+              : null,
           marquee: this.marquee,
           outline: this.hoverOutline(),
           guides: this.guides,
@@ -1814,24 +1893,17 @@ export class Engine {
     const now = performance.now();
     return this.laser.map((trail) => ({
       points: trail.points,
-      alpha:
-        trail.endedAt === null
-          ? 1
-          : 1 - Math.min(1, Math.max(0, now - trail.endedAt - LASER_HOLD) / LASER_FADE),
+      alpha: trail.endedAt === null ? 1 : 1 - Math.min(1, Math.max(0, now - trail.endedAt - LASER_HOLD) / LASER_FADE),
     }));
   }
 
   /** Keep redrawing while any finished trail is still fading, then forget it. */
   private fadeLaser = (): void => {
     const now = performance.now();
-    this.laser = this.laser.filter(
-      (trail) => trail.endedAt === null || now - trail.endedAt < LASER_HOLD + LASER_FADE,
-    );
+    this.laser = this.laser.filter((trail) => trail.endedAt === null || now - trail.endedAt < LASER_HOLD + LASER_FADE);
     this.liveDirty = true;
     this.requestFrame();
-    this.laserRaf = this.laser.some((trail) => trail.endedAt !== null)
-      ? requestAnimationFrame(this.fadeLaser)
-      : 0;
+    this.laserRaf = this.laser.some((trail) => trail.endedAt !== null) ? requestAnimationFrame(this.fadeLaser) : 0;
   };
 
   /** Where ink goes for a touch at this screen point: on the ruler's edge when drawing along it. */
@@ -1976,7 +2048,12 @@ export class Engine {
     // On pages, the desk around them is not for writing: ink, shapes, text, notes and
     // tables only start on a page. (The eraser, lasso and laser work anywhere.)
     this.offPage = false;
-    const writes = tool.type === 'pen' || tool.type === 'shape' || tool.type === 'text' || tool.type === 'sticky' || tool.type === 'table';
+    const writes =
+      tool.type === 'pen' ||
+      tool.type === 'shape' ||
+      tool.type === 'text' ||
+      tool.type === 'sticky' ||
+      tool.type === 'table';
     if (writes && !this.ruler && !this.onAPage(w.x, w.y)) {
       this.offPage = true;
       this.lastEvent = 'off the page';
@@ -1997,7 +2074,16 @@ export class Engine {
       case 'frame':
         // Frames are for canvas notes: on pages, the pages are the frames.
         if (this.pages()) return;
-        this.frameDraft = { id: newId(), type: 'frame', cx: w.x, cy: w.y, w: 0, h: 0, rotation: 0, name: nextFrameName(this.scene.elements.filter(isFrame)) };
+        this.frameDraft = {
+          id: newId(),
+          type: 'frame',
+          cx: w.x,
+          cy: w.y,
+          w: 0,
+          h: 0,
+          rotation: 0,
+          name: nextFrameName(this.scene.elements.filter(isFrame)),
+        };
         return;
 
       case 'laser':
@@ -2017,7 +2103,14 @@ export class Engine {
         const locked = this.state.selection?.locked ?? false;
         const mouse = p.kind === 'mouse';
         const reach = mouse ? HANDLE_REACH_FINE : HANDLE_REACH;
-        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y, { sides: this.sideHandles(), reach, rotate: !this.hasFrameSelected() }) : null;
+        let handle =
+          this.frame && !locked
+            ? handleAt(this.frame, this.camera, p.x, p.y, {
+                sides: this.sideHandles(),
+                reach,
+                rotate: !this.hasFrameSelected(),
+              })
+            : null;
         // Inside a selected table, its column borders are handles of their own.
         if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
         // Shift-clicking with a mouse adds to the selection or takes from it.
@@ -2031,7 +2124,9 @@ export class Engine {
             const ids = this.pickIds(hit);
             if (mouse && this.keys.shift) {
               const had = this.selection.includes(ids[0]);
-              this.select(had ? this.selection.filter((s) => !ids.includes(s)) : [...new Set([...this.selection, ...ids])]);
+              this.select(
+                had ? this.selection.filter((s) => !ids.includes(s)) : [...new Set([...this.selection, ...ids])],
+              );
               if (had) return;
             } else if (!ids.every((i) => this.selection.includes(i))) {
               this.select(ids);
@@ -2075,7 +2170,10 @@ export class Engine {
       }
 
       case 'shape':
-        this.shapeDraft = { ...this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size, this.keys.shift), ...shapeLook(tool.kind, tool.style) };
+        this.shapeDraft = {
+          ...this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size, this.keys.shift),
+          ...shapeLook(tool.kind, tool.style),
+        };
         this.armLongPress();
         return;
 
@@ -2187,7 +2285,13 @@ export class Engine {
         ex = start.x + Math.sign(ex - start.x || 1) * side;
         ey = start.y + Math.sign(ey - start.y || 1) * side;
       }
-      this.frameDraft = { ...this.frameDraft, cx: (start.x + ex) / 2, cy: (start.y + ey) / 2, w: Math.abs(ex - start.x), h: Math.abs(ey - start.y) };
+      this.frameDraft = {
+        ...this.frameDraft,
+        cx: (start.x + ex) / 2,
+        cy: (start.y + ey) / 2,
+        w: Math.abs(ex - start.x),
+        h: Math.abs(ey - start.y),
+      };
       this.liveDirty = true;
       this.requestFrame();
       return;
@@ -2315,7 +2419,12 @@ export class Engine {
         this.tapSelect(w.x, w.y, p.t);
         return;
       }
-      const r = { minX: Math.min(m.x0, m.x1), minY: Math.min(m.y0, m.y1), maxX: Math.max(m.x0, m.x1), maxY: Math.max(m.y0, m.y1) };
+      const r = {
+        minX: Math.min(m.x0, m.x1),
+        minY: Math.min(m.y0, m.y1),
+        maxX: Math.max(m.x0, m.x1),
+        maxY: Math.max(m.y0, m.y1),
+      };
       const ids = this.scene.elements
         .filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor) && within(boundsOf(el), r))
         .map((el) => el.id);
@@ -2532,9 +2641,7 @@ export class Engine {
       color: first.color,
       size: first.size,
       // As wide as it was written (at the size it is now drawn), leaning the same way.
-      match: this.letters.matchStyle
-        ? { slant: m.slant, width: (m.maxX - m.minX) * (xHeight / m.xHeight) }
-        : undefined,
+      match: this.letters.matchStyle ? { slant: m.slant, width: (m.maxX - m.minX) * (xHeight / m.xHeight) } : undefined,
     });
     if (letters.length === 0) return;
     const patches: Patch[] = [];
@@ -2584,7 +2691,10 @@ export class Engine {
       // Only onto the line: a word written near a rule settles its baseline on it.
       const target = rule ? rule(m.baseline) : m.baseline;
       const dy = target - m.baseline;
-      t = Math.abs(dy) > 0.5 && Math.abs(dy) < m.xHeight * 1.2 ? { ...IDENTITY, cx: m.cx, cy: m.cy, ty: Math.round(dy * 1000) / 1000 } : IDENTITY;
+      t =
+        Math.abs(dy) > 0.5 && Math.abs(dy) < m.xHeight * 1.2
+          ? { ...IDENTITY, cx: m.cx, cy: m.cy, ty: Math.round(dy * 1000) / 1000 }
+          : IDENTITY;
     } else {
       t = polishLine([...word.line, m], {
         level: this.neat,
@@ -2807,7 +2917,9 @@ export class Engine {
   };
 
   private layoutChanged(a: PageSetup, b: PageSetup): boolean {
-    return a.size !== b.size || a.orientation !== b.orientation || flowOf(a) !== flowOf(b) || a.x !== b.x || a.y !== b.y;
+    return (
+      a.size !== b.size || a.orientation !== b.orientation || flowOf(a) !== flowOf(b) || a.x !== b.x || a.y !== b.y
+    );
   }
 
   /**
@@ -2828,7 +2940,14 @@ export class Engine {
     for (let i = 0; i < count; i++) {
       const from = pageRect(was, i);
       const to = pageRect(now, i);
-      const sim: Similarity = { ox: from.minX, oy: from.minY, scale, rotation: 0, dx: to.minX - from.minX, dy: to.minY - from.minY };
+      const sim: Similarity = {
+        ox: from.minX,
+        oy: from.minY,
+        scale,
+        rotation: 0,
+        dx: to.minX - from.minX,
+        dy: to.minY - from.minY,
+      };
       if (scale === 1 && sim.dx === 0 && sim.dy === 0) continue;
       for (const el of this.onPage(was, i)) {
         const p = this.scene.replace(el, transformElement(el, sim));
@@ -2929,7 +3048,9 @@ export class Engine {
     const setup = this.pages();
     const b = this.box;
     if (!b || !setup) return;
-    this.setBoxTarget(to === 'line' ? nextLine(setup, this.paper, b.target) : nudge(setup, b.target, to === 'on' ? 1 : -1));
+    this.setBoxTarget(
+      to === 'line' ? nextLine(setup, this.paper, b.target) : nudge(setup, b.target, to === 'on' ? 1 : -1),
+    );
   }
 
   zoomBoxFactor(): number | null {
@@ -2939,7 +3060,12 @@ export class Engine {
   private measureBox(el: HTMLElement): BoxRect {
     const r = el.getBoundingClientRect();
     const host = this.host.getBoundingClientRect();
-    return { left: r.left - host.left, top: r.top - host.top, width: Math.max(1, r.width), height: Math.max(1, r.height) };
+    return {
+      left: r.left - host.left,
+      top: r.top - host.top,
+      width: Math.max(1, r.width),
+      height: Math.max(1, r.height),
+    };
   }
 
   /** The magnification ink is written at: the box's while writing in it, else the page's. */
@@ -3118,8 +3244,19 @@ export class Engine {
     const count = this.pageTotal(setup);
     const r = pageRect(setup, count);
     const inset = 12 * (96 / 25.4);
-    const scale = Math.min(1, (r.maxX - r.minX - inset * 2) / (b.maxX - b.minX || 1), (r.maxY - r.minY - inset * 2) / (b.maxY - b.minY || 1));
-    const sim: Similarity = { ox: b.minX, oy: b.minY, scale, rotation: 0, dx: r.minX + inset - b.minX, dy: r.minY + inset - b.minY };
+    const scale = Math.min(
+      1,
+      (r.maxX - r.minX - inset * 2) / (b.maxX - b.minX || 1),
+      (r.maxY - r.minY - inset * 2) / (b.maxY - b.minY || 1),
+    );
+    const sim: Similarity = {
+      ox: b.minX,
+      oy: b.minY,
+      scale,
+      rotation: 0,
+      dx: r.minX + inset - b.minX,
+      dy: r.minY + inset - b.minY,
+    };
     const patches: Patch[] = [];
     for (const el of moving) {
       const p = this.scene.replace(el, transformElement(el, sim));
@@ -3151,7 +3288,10 @@ export class Engine {
     if (!setup || !this.width) return null;
     const count = this.pageTotal(setup);
     const mid = this.camera.y + this.height / 2 / this.camera.zoom;
-    return { index: Math.min(count - 1, pageIndexAt(setup, this.camera.x + this.width / 2 / this.camera.zoom, mid)), count };
+    return {
+      index: Math.min(count - 1, pageIndexAt(setup, this.camera.x + this.width / 2 / this.camera.zoom, mid)),
+      count,
+    };
   }
 
   /**
@@ -3184,7 +3324,12 @@ export class Engine {
     const start = this.flipStart(setup, i);
     const a = pageRect(setup, start);
     const b = this.spread(setup) && start + 1 < this.pageTotal(setup) ? pageRect(setup, start + 1) : a;
-    return { minX: a.minX, minY: a.minY, maxX: this.spread(setup) ? a.maxX + (a.maxX - a.minX) + PAGE_GAP : b.maxX, maxY: a.maxY };
+    return {
+      minX: a.minX,
+      minY: a.minY,
+      maxX: this.spread(setup) ? a.maxX + (a.maxX - a.minX) + PAGE_GAP : b.maxX,
+      maxY: a.maxY,
+    };
   }
 
   /** Flipping: page `i` (and its partner) centred in the space between the bars. */
@@ -3237,7 +3382,11 @@ export class Engine {
     if (!setup || !this.width) return;
     const target = this.pagesView(setup, this.camera, snap);
     const c = this.camera;
-    if (Math.abs(target.zoom - c.zoom) / c.zoom > 0.005 || Math.abs(target.x - c.x) * c.zoom > 1 || Math.abs(target.y - c.y) * c.zoom > 1) {
+    if (
+      Math.abs(target.zoom - c.zoom) / c.zoom > 0.005 ||
+      Math.abs(target.x - c.x) * c.zoom > 1 ||
+      Math.abs(target.y - c.y) * c.zoom > 1
+    ) {
       this.animateTo(target, 260);
     }
   }
@@ -3269,7 +3418,10 @@ export class Engine {
       const r = this.flipRect(setup, i);
       const slack = 24 / zoom;
       const x = Math.max(r.minX - slack, Math.min(mid.x - viewW / 2, r.maxX + slack - viewW)) - leftEdge;
-      const y = Math.max(r.minY - this.insets.top / zoom, Math.min(mid.y - viewH / 2, r.maxY + this.insets.bottom / zoom - viewH));
+      const y = Math.max(
+        r.minY - this.insets.top / zoom,
+        Math.min(mid.y - viewH / 2, r.maxY + this.insets.bottom / zoom - viewH),
+      );
       return { x, y, zoom };
     }
 
@@ -3644,7 +3796,11 @@ export class Engine {
     this.commitEditing();
     const d = this.textDefaults;
     const style = { font: d.font, weight: d.weight };
-    const tidy = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(/\n{3,}/g, '\n\n').trim();
+    const tidy = text
+      .replace(/\r\n?/g, '\n')
+      .replace(/\t/g, '    ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
     if (!tidy) return null;
     // Long lines are wrapped to fit the screen; the text box keeps those line breaks.
     const margin = 16;
@@ -3778,7 +3934,11 @@ export class Engine {
       // A double click on empty paper with Select starts a text box there, as in Excalidraw.
       const s = worldToScreen(this.camera, x, y);
       const c = this.lastEmptyClick;
-      const again = this.downKind === 'mouse' && this.tool.type === 'lasso' && t - c.t < DOUBLE_TAP_MS && Math.hypot(s.x - c.x, s.y - c.y) < 12;
+      const again =
+        this.downKind === 'mouse' &&
+        this.tool.type === 'lasso' &&
+        t - c.t < DOUBLE_TAP_MS &&
+        Math.hypot(s.x - c.x, s.y - c.y) < 12;
       this.lastEmptyClick = { x: s.x, y: s.y, t: again ? 0 : t };
       if (again && this.onAPage(x, y)) this.quickText(s.x, s.y);
       return;
@@ -3814,9 +3974,7 @@ export class Engine {
   }
 
   private lassoSelect(loop: number[]): void {
-    const ids = this.scene.elements
-      .filter((el) => !el.locked && lassoHits(el, loop))
-      .map((el) => el.id);
+    const ids = this.scene.elements.filter((el) => !el.locked && lassoHits(el, loop)).map((el) => el.id);
     this.lastEvent = `lasso (${ids.length})`;
     this.select(expandToGroups(ids, this.scene.elements, this.enteredGroup));
   }
@@ -3832,15 +3990,18 @@ export class Engine {
       this.guides = [];
       if (t.snap && t.bounds0 && !this.keys.ctrl) {
         const b = t.bounds0;
-        const snapped = snapBox({ minX: b.minX + dx, minY: b.minY + dy, maxX: b.maxX + dx, maxY: b.maxY + dy }, t.snap, SNAP_PX / this.camera.zoom);
+        const snapped = snapBox(
+          { minX: b.minX + dx, minY: b.minY + dy, maxX: b.maxX + dx, maxY: b.maxY + dy },
+          t.snap,
+          SNAP_PX / this.camera.zoom,
+        );
         dx += snapped.dx;
         dy += snapped.dy;
         this.guides = snapped.guides;
       }
       sim = { ox: 0, oy: 0, scale: 1, rotation: 0, dx, dy };
     } else if (t.mode === 'rotate') {
-      const turned =
-        Math.atan2(y - o.cy, x - o.cx) - Math.atan2(t.startY - o.cy, t.startX - o.cx);
+      const turned = Math.atan2(y - o.cy, x - o.cx) - Math.atan2(t.startY - o.cy, t.startX - o.cx);
       const angle = this.keys.shift ? stepAngle(o.rotation + turned) : snapAngle(o.rotation + turned);
       sim = { ox: o.cx, oy: o.cy, scale: 1, rotation: angle - o.rotation, dx: 0, dy: 0 };
     } else {
@@ -3861,7 +4022,10 @@ export class Engine {
           this.guides = p.guides;
         }
         const nb = resizeBox(o, t.mode, hx, hy, { keepAspect: keep, fromCentre: this.keys.alt });
-        const next = one.type === 'sticky' ? { ...one, scale: stickyScale(one), cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h } : { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
+        const next =
+          one.type === 'sticky'
+            ? { ...one, scale: stickyScale(one), cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h }
+            : { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
         this.scene.replace(t.current[0], next);
         t.current[0] = next;
         t.changed = true;
@@ -3874,7 +4038,10 @@ export class Engine {
       if (one && one.type === 'text' && (t.mode === 'e' || t.mode === 'w')) {
         // A text box's side sets the width its text wraps in; it grows down as it wraps.
         const grab = handlePoint(o, t.mode);
-        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), { keepAspect: false, fromCentre: this.keys.alt });
+        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), {
+          keepAspect: false,
+          fromCentre: this.keys.alt,
+        });
         const width = Math.max(one.fontSize * 1.5, nb.w);
         const lay = layoutText({ ...one, width }, canvasMeasure);
         const down = (lay.h - o.h) / 2;
@@ -4022,7 +4189,7 @@ export class Engine {
       webkitUserSelect: 'text',
       touchAction: 'manipulation',
       whiteSpace: el.type === 'text' && !el.width ? 'pre' : 'pre-wrap',
-      textAlign: el.type === 'text' || el.type === 'sticky' ? el.align ?? 'left' : 'left',
+      textAlign: el.type === 'text' || el.type === 'sticky' ? (el.align ?? 'left') : 'left',
       overflowWrap: 'anywhere',
     });
     ta.addEventListener('input', this.onEditorInput);
@@ -4092,7 +4259,10 @@ export class Engine {
     e.stopPropagation();
     const html = e.clipboardData?.getData('text/html');
     const plain = e.clipboardData?.getData('text/plain') ?? '';
-    let rich: { text: string; marks: TextMark[] | undefined } = { text: plain.replace(/\r\n?/g, '\n'), marks: undefined };
+    let rich: { text: string; marks: TextMark[] | undefined } = {
+      text: plain.replace(/\r\n?/g, '\n'),
+      marks: undefined,
+    };
     if (html) {
       const read = readMarkup(new DOMParser().parseFromString(html, 'text/html').body);
       if (read.text.trim()) rich = read;
@@ -4210,7 +4380,10 @@ export class Engine {
 
     if (el.type === 'sticky') {
       const style = styleOf(el);
-      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style, { scale: stickyScale(el), fontSize: el.fontSize });
+      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style, {
+        scale: stickyScale(el),
+        fontSize: el.fontSize,
+      });
       s.width = `${el.w}px`;
       s.height = `${el.h}px`;
       s.padding = `${fit.pad}px`;
@@ -4255,7 +4428,8 @@ export class Engine {
     // The bottom of what can be seen, in the canvas's own pixels.
     const visible = (vv ? vv.offsetTop + vv.height : window.innerHeight) - hostTop;
     let bottom = -Infinity;
-    for (const [, y] of this.editorCorners(el, ed.cell)) bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
+    for (const [, y] of this.editorCorners(el, ed.cell))
+      bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
     const margin = 24;
     const over = bottom + margin - visible;
     if (over <= 0) return;
@@ -4318,7 +4492,10 @@ export class Engine {
           this.scene.replace(el, ed.original);
           const removed = this.scene.remove(ed.original);
           if (removed) this.history.commit([removed]);
-        } else if (ed.original.type !== 'table' && (el.text !== ed.original.text || JSON.stringify(el.marks) !== JSON.stringify(ed.original.marks))) {
+        } else if (
+          ed.original.type !== 'table' &&
+          (el.text !== ed.original.text || JSON.stringify(el.marks) !== JSON.stringify(ed.original.marks))
+        ) {
           this.history.commit([{ op: 'update', before: ed.original, after: el }]);
         }
       }
@@ -4363,8 +4540,12 @@ export class Engine {
     const viewH = this.height / zoom;
     // On pages, a table starts at the margin and spans the writing width.
     const setup = this.pages();
-    const corner0 = at ? screenToWorld(this.camera, at.x, at.y) : { x: this.camera.x + viewW / 2, y: this.camera.y + viewH * 0.14 };
-    const pageI = setup ? pageOf(setup, this.pageTotal(setup), { minX: corner0.x, minY: corner0.y, maxX: corner0.x, maxY: corner0.y }) : 0;
+    const corner0 = at
+      ? screenToWorld(this.camera, at.x, at.y)
+      : { x: this.camera.x + viewW / 2, y: this.camera.y + viewH * 0.14 };
+    const pageI = setup
+      ? pageOf(setup, this.pageTotal(setup), { minX: corner0.x, minY: corner0.y, maxX: corner0.x, maxY: corner0.y })
+      : 0;
     const pageBox = setup ? pageRect(setup, pageI) : null;
     const across = setup && pageBox ? pageBox.maxX - pageBox.minX - writingLeft(setup) - 12 * (96 / 25.4) : 0;
     if (setup && widths.every((w0) => w0 === 110 / zoom)) widths.fill(across / cols);
@@ -4384,7 +4565,12 @@ export class Engine {
     const colWidths = fitted.map((w) => Math.round(w * 100) / 100);
     const w = colWidths.reduce((a, b) => a + b, 0);
     const corner = at ? screenToWorld(this.camera, at.x, at.y) : null;
-    const left = setup && pageBox ? pageBox.minX + writingLeft(setup) : corner ? corner.x : this.camera.x + Math.min(viewW * 0.06, 24 / zoom);
+    const left =
+      setup && pageBox
+        ? pageBox.minX + writingLeft(setup)
+        : corner
+          ? corner.x
+          : this.camera.x + Math.min(viewW * 0.06, 24 / zoom);
     const top = corner ? corner.y : this.camera.y + viewH * 0.14;
     const draft: TableElement = {
       id: newId(),
@@ -4527,7 +4713,15 @@ export class Engine {
     const t = els[0];
     const { row, col } = this.cellOf(t);
     const typing = this.editing?.id === t.id && !!this.editing.cell;
-    return { rows: t.rows.length, cols: t.colWidths.length, header: t.header, row, col, fill: t.fill ?? 'card', typing };
+    return {
+      rows: t.rows.length,
+      cols: t.colWidths.length,
+      header: t.header,
+      row,
+      col,
+      fill: t.fill ?? 'card',
+      typing,
+    };
   }
 
   /** A table resized to its contents, its top-left corner where it was. */
@@ -4834,7 +5028,9 @@ export class Engine {
       // A steady page: at the fit, scrolling moves only up and down; flipping, only sideways.
       const held = this.pageCamera(setup, this.pageInView()?.index ?? 0);
       const zoomed = Math.abs(g.scale - 1) > 0.002;
-      if (!zoomed) next = flowOf(setup) === 'flip' ? { ...next, y: held.y, zoom: held.zoom } : { ...next, x: held.x, zoom: held.zoom };
+      if (!zoomed)
+        next =
+          flowOf(setup) === 'flip' ? { ...next, y: held.y, zoom: held.zoom } : { ...next, x: held.x, zoom: held.zoom };
     }
     this.setCamera(next);
 
@@ -5280,12 +5476,21 @@ export class Engine {
     if (tool.type === 'hand' || this.spaceHeld) return 'grab';
     if (this.ruler && rulerZone(this.ruler, sx, sy) === 'body') return 'move';
     const w = screenToWorld(this.camera, sx, sy);
-    const writes = tool.type === 'pen' || tool.type === 'shape' || tool.type === 'text' || tool.type === 'sticky' || tool.type === 'table';
+    const writes =
+      tool.type === 'pen' ||
+      tool.type === 'shape' ||
+      tool.type === 'text' ||
+      tool.type === 'sticky' ||
+      tool.type === 'table';
     if (writes && !this.onAPage(w.x, w.y)) return 'default';
     switch (tool.type) {
       case 'lasso': {
         if (this.frame && !this.state.selection?.locked) {
-          const h = handleAt(this.frame, this.camera, sx, sy, { sides: this.sideHandles(), reach: HANDLE_REACH_FINE, rotate: !this.hasFrameSelected() });
+          const h = handleAt(this.frame, this.camera, sx, sy, {
+            sides: this.sideHandles(),
+            reach: HANDLE_REACH_FINE,
+            rotate: !this.hasFrameSelected(),
+          });
           if (h === 'rotate') return ROTATE_CURSOR;
           if (h === 'move') return 'move';
           if (h) return resizeCursor(h, this.frame.rotation);
@@ -5355,11 +5560,24 @@ export class Engine {
     const outer = outerGroupOf(el);
     if (outer && outer !== this.enteredGroup) {
       const b = tightBounds(this.scene.elements.filter((e) => e.groupIds?.includes(outer)));
-      if (b) return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX, h: b.maxY - b.minY, rotation: 0 };
+      if (b)
+        return {
+          cx: (b.minX + b.maxX) / 2,
+          cy: (b.minY + b.maxY) / 2,
+          w: b.maxX - b.minX,
+          h: b.maxY - b.minY,
+          rotation: 0,
+        };
     }
     if (el.type !== 'stroke') return { cx: el.cx, cy: el.cy, w: el.w, h: el.h, rotation: el.rotation };
     const b = boundsOf(el);
-    return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX, h: b.maxY - b.minY, rotation: 0 };
+    return {
+      cx: (b.minX + b.maxX) / 2,
+      cy: (b.minY + b.maxY) / 2,
+      w: b.maxX - b.minX,
+      h: b.maxY - b.minY,
+      rotation: 0,
+    };
   }
 
   // ── Active pens ───────────────────────────────────────────────────────────
@@ -5667,7 +5885,6 @@ export class Engine {
 function realPressure(e: PointerEvent): number | undefined {
   return looksLikePen(e) && e.pressure > 0 && !(e.pointerType !== 'pen' && e.pressure === 0.5) ? e.pressure : undefined;
 }
-
 
 /** A new shape's look from its tool: fill and corners for closed shapes, ends for lines. */
 function shapeLook(kind: ShapeElement['kind'], style: ShapeStyle | undefined): Partial<ShapeElement> {

@@ -19,7 +19,10 @@ export function lowPowerDevice(): boolean {
 
 function systemPrefersLight(): boolean {
   if (typeof matchMedia !== 'function') return false;
-  return matchMedia('(prefers-reduced-transparency: reduce)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return (
+    matchMedia('(prefers-reduced-transparency: reduce)').matches ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 function probedSlow(): boolean {

@@ -137,8 +137,8 @@
   inset: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: calc(var(--safe-top) + 20px) calc(var(--safe-right) + 20px)
-    calc(var(--safe-bottom) + 112px) calc(var(--safe-left) + 20px);
+  padding: calc(var(--safe-top) + 20px) calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 112px)
+    calc(var(--safe-left) + 20px);
 }
 
 .library__scroll > * {
@@ -483,8 +483,7 @@
   display: grid;
   align-items: end;
   justify-items: center;
-  padding: 12px calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 12px)
-    calc(var(--safe-left) + 12px);
+  padding: 12px calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 12px);
 }
 
 .modal__scrim {
@@ -1187,7 +1186,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: box-shadow 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  transition:
+    box-shadow 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
 }
 
 .new-note__kind[aria-checked='true'] {

@@ -20,7 +20,11 @@ export type MergeChoice = 'add' | 'replace' | 'keep' | 'both';
  * - Only this copy changed since: this one is kept.
  * - Both changed (or no handoff to tell by): both are kept.
  */
-export function mergeChoice(here: { updatedAt: number } | undefined, incoming: { updatedAt: number }, agreed: number | undefined): MergeChoice {
+export function mergeChoice(
+  here: { updatedAt: number } | undefined,
+  incoming: { updatedAt: number },
+  agreed: number | undefined,
+): MergeChoice {
   if (!here) return 'add';
   if (here.updatedAt === incoming.updatedAt) return 'keep';
   const hereChanged = agreed === undefined || here.updatedAt > agreed;
@@ -200,7 +204,10 @@ export async function applyHandoff(
       // This device's version is kept as a note of its own, beside the arriving one.
       const local = await loadNote(meta.id);
       if (local) {
-        await saveNote({ ...local.meta, id: newId(), pinned: false, title: `${local.meta.title} (from this ${device})` }, local.elements);
+        await saveNote(
+          { ...local.meta, id: newId(), pinned: false, title: `${local.meta.title} (from this ${device})` },
+          local.elements,
+        );
         mark(meta.id, local.elements, note.elements);
       }
       await saveNote(meta, note.elements);

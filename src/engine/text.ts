@@ -81,13 +81,7 @@ export function forgetMeasurements(): void {
 }
 
 /** Break text into lines no wider than `maxWidth`, splitting words only when one cannot fit. */
-export function wrapText(
-  text: string,
-  maxWidth: number,
-  fontSize: number,
-  measure: Measure,
-  style?: TextStyle,
-) {
+export function wrapText(text: string, maxWidth: number, fontSize: number, measure: Measure, style?: TextStyle) {
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {
     let line = '';
@@ -119,7 +113,8 @@ export function wrapText(
 export const stickyScale = (el: { w: number; scale?: number }) => el.scale ?? el.w / STICKY_SIZE;
 
 /** The text colour that reads on a note's paper. */
-export const stickyInk = (paper: string) => (isDarkColor(paper) ? 'rgba(244, 244, 246, 0.94)' : 'rgba(27, 27, 31, 0.9)');
+export const stickyInk = (paper: string) =>
+  isDarkColor(paper) ? 'rgba(244, 244, 246, 0.94)' : 'rgba(27, 27, 31, 0.9)';
 
 /** The sizes a note's text can be set to (before its scale); absent is "shrink to fit". */
 export const STICKY_TEXT_SIZES = [14, 18, 24];
@@ -141,7 +136,8 @@ export function fitSticky(
   const pad = Math.min(STICKY_PAD * k, w / 4, h / 4);
   const innerW = Math.max(1, w - pad * 2);
   const innerH = h - pad * 2;
-  const lay = (size: number): RichLine[] => layoutRich(text, opts.marks, size, measure, style ?? DEFAULT_TEXT_STYLE, innerW);
+  const lay = (size: number): RichLine[] =>
+    layoutRich(text, opts.marks, size, measure, style ?? DEFAULT_TEXT_STYLE, innerW);
   let fontSize = opts.fontSize ? opts.fontSize * k : STICKY_FONT_MAX * k;
   let rich = lay(fontSize);
   while (!opts.fontSize && fontSize > STICKY_FONT_MIN * k && rich.length * fontSize * LINE_HEIGHT > innerH) {
@@ -153,10 +149,23 @@ export function fitSticky(
 
 /** A note's text as drawn: `fitSticky` with the note's own settings. */
 export function stickyLayout(
-  el: { text: string; w: number; h: number; scale?: number; fontSize?: number; font?: TextFont; weight?: number; marks?: TextMark[] },
+  el: {
+    text: string;
+    w: number;
+    h: number;
+    scale?: number;
+    fontSize?: number;
+    font?: TextFont;
+    weight?: number;
+    marks?: TextMark[];
+  },
   measure: Measure,
 ) {
-  return fitSticky(el.text, el.w, el.h, measure, styleOf(el), { scale: stickyScale(el), fontSize: el.fontSize, marks: el.marks });
+  return fitSticky(el.text, el.w, el.h, measure, styleOf(el), {
+    scale: stickyScale(el),
+    fontSize: el.fontSize,
+    marks: el.marks,
+  });
 }
 
 /**

@@ -33,7 +33,10 @@ function units(elements: readonly SceneElement[]): SceneElement[][] {
  * moves on with it, so nothing is cut and nothing overlaps more than it did. Something
  * taller than a page is shrunk to fit one.
  */
-export function layOntoPages(elements: readonly SceneElement[], setup: PageSetup): { elements: SceneElement[]; pages: number } {
+export function layOntoPages(
+  elements: readonly SceneElement[],
+  setup: PageSetup,
+): { elements: SceneElement[]; pages: number } {
   const all = unionBounds(elements);
   if (!all) return { elements: [], pages: Math.max(1, setup.minPages) };
   const g = pageGuides(setup);

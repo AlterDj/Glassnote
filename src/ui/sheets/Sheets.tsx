@@ -4,8 +4,23 @@ import { PAPER_COLORS, PAPER_PATTERNS } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { Segmented, SPRING } from '../controls/controls';
 import { PagesIcon } from '../icons';
-import { activePages, flowOf, type LineSpacing, type Orientation, type PageFlow, type PageSetup, type PageSize, type PageTemplate } from '../../engine/pageSetup';
-import { FLOW_OPTIONS, ORIENTATION_OPTIONS, PAGE_SIZE_OPTIONS, SPACING_OPTIONS, TEMPLATE_OPTIONS } from '../pages/options';
+import {
+  activePages,
+  flowOf,
+  type LineSpacing,
+  type Orientation,
+  type PageFlow,
+  type PageSetup,
+  type PageSize,
+  type PageTemplate,
+} from '../../engine/pageSetup';
+import {
+  FLOW_OPTIONS,
+  ORIENTATION_OPTIONS,
+  PAGE_SIZE_OPTIONS,
+  SPACING_OPTIONS,
+  TEMPLATE_OPTIONS,
+} from '../pages/options';
 
 /** A glass panel that grows out of the control that opened it. */
 export function Sheet({
@@ -35,7 +50,15 @@ export function Sheet({
 const PICK_MAX = 8;
 
 /** Choose a new table's size by tapping a cell of a small grid: rows down, columns across. */
-export function TableSizePicker({ rows, cols, onPick }: { rows: number; cols: number; onPick(rows: number, cols: number): void }) {
+export function TableSizePicker({
+  rows,
+  cols,
+  onPick,
+}: {
+  rows: number;
+  cols: number;
+  onPick(rows: number, cols: number): void;
+}) {
   return (
     <div className="table-pick">
       <div className="table-pick__grid" role="grid" aria-label="Table size">
@@ -114,14 +137,24 @@ export function PaperSheet({
       {setup && (
         <>
           <p className="sheet__label">Page</p>
-          <Segmented<PageSize> label="Page size" value={setup.size} options={PAGE_SIZE_OPTIONS} onChange={(size) => set({ size })} />
+          <Segmented<PageSize>
+            label="Page size"
+            value={setup.size}
+            options={PAGE_SIZE_OPTIONS}
+            onChange={(size) => set({ size })}
+          />
           <Segmented<Orientation>
             label="Orientation"
             value={setup.orientation}
             options={ORIENTATION_OPTIONS}
             onChange={(orientation) => set({ orientation })}
           />
-          <Segmented<PageFlow> label="Turning pages" value={flowOf(setup)} options={FLOW_OPTIONS} onChange={(flow) => set({ flow })} />
+          <Segmented<PageFlow>
+            label="Turning pages"
+            value={flowOf(setup)}
+            options={FLOW_OPTIONS}
+            onChange={(flow) => set({ flow })}
+          />
           {paper.pattern === 'ruled' && (
             <Segmented<LineSpacing>
               label="Line spacing"
@@ -170,7 +203,13 @@ export function PaperSheet({
 
 function SheetSwitch({ label, value, onChange }: { label: string; value: boolean; onChange(value: boolean): void }) {
   return (
-    <button type="button" role="switch" className="row row--switch row--compact" aria-checked={value} onClick={() => onChange(!value)}>
+    <button
+      type="button"
+      role="switch"
+      className="row row--switch row--compact"
+      aria-checked={value}
+      onClick={() => onChange(!value)}
+    >
       <span className="row__label">{label}</span>
       <span className="switch" aria-hidden="true" />
     </button>

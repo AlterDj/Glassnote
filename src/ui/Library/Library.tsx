@@ -1,6 +1,12 @@
 import { PenTest } from '../stylus/PenTest';
 import { LIFT_MAX } from '../../engine/input/pen';
-import { FLOW_OPTIONS, ORIENTATION_OPTIONS, PAGE_SIZE_OPTIONS, STYLE_OPTIONS, TEMPLATE_OPTIONS } from '../pages/options';
+import {
+  FLOW_OPTIONS,
+  ORIENTATION_OPTIONS,
+  PAGE_SIZE_OPTIONS,
+  STYLE_OPTIONS,
+  TEMPLATE_OPTIONS,
+} from '../pages/options';
 import { activePages, type Orientation, type PageFlow, type PageSize, type PageTemplate } from '../../engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -25,12 +31,7 @@ import {
   type NoteMeta,
   type LoadedNote,
 } from '../../store/db';
-import {
-  BACKUP_EXTENSION,
-  backupBlob,
-  describeImport,
-  importNoteFile,
-} from '../../store/backup';
+import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '../../store/backup';
 import { arrangeNotes, formatWhen, SORTS } from '../../store/library';
 import { layoutPages } from '../../engine/pages';
 import { fileName } from '../../export';
@@ -59,7 +60,19 @@ import {
   TutorialIcon,
 } from '../icons';
 import { useLibraryPrefs } from '../state/library';
-import { PALM_LEVELS, useSettings, type PalmLevel, NEAT_LEVELS, type NeatSetting, LETTER_LANGS, LETTER_STYLES, BARREL_ACTIONS, type LetterLangSetting, EFFECTS, type EffectsSetting } from '../state/settings';
+import {
+  PALM_LEVELS,
+  useSettings,
+  type PalmLevel,
+  NEAT_LEVELS,
+  type NeatSetting,
+  LETTER_LANGS,
+  LETTER_STYLES,
+  BARREL_ACTIONS,
+  type LetterLangSetting,
+  EFFECTS,
+  type EffectsSetting,
+} from '../state/settings';
 import { Segmented, SizeSlider } from '../controls/controls';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
@@ -246,10 +259,7 @@ export function Library({
     setMenu(null);
     try {
       const stamp = new Date().toISOString().slice(0, 10);
-      const how = await saveFile(
-        fileName(`Glassnote backup ${stamp}`, BACKUP_EXTENSION),
-        await backupBlob(),
-      );
+      const how = await saveFile(fileName(`Glassnote backup ${stamp}`, BACKUP_EXTENSION), await backupBlob());
       if (how !== 'cancelled') say(total === 1 ? 'Backed up 1 note' : `Backed up ${total} notes`);
     } catch (err) {
       console.error('Backup failed', err);
@@ -261,9 +271,7 @@ export function Library({
   const importPdfFile = async (file: File) => {
     try {
       say('Opening the PDF…');
-      const result = await importPdf(file, (done, n) =>
-        say(`Reading page ${Math.min(done + 1, n)} of ${n}`),
-      );
+      const result = await importPdf(file, (done, n) => say(`Reading page ${Math.min(done + 1, n)} of ${n}`));
       const title = file.name.replace(/\.pdf$/i, '').trim() || DEFAULT_TITLE;
       const note = await createNote(title, folderId);
       const margin = 16;
@@ -317,13 +325,7 @@ export function Library({
         <header className="library__head">
           <div className="library__titles">
             <h1>{folder ? folder.name : 'Notes'}</h1>
-            <p>
-              {notes === null
-                ? ' '
-                : shown.length === 1
-                  ? '1 note'
-                  : `${shown.length} notes`}
-            </p>
+            <p>{notes === null ? ' ' : shown.length === 1 ? '1 note' : `${shown.length} notes`}</p>
           </div>
           <div className="library__actions glass pill">
             <button
@@ -419,9 +421,7 @@ export function Library({
               {searching ? 'Nothing found' : total === 0 ? 'No notes yet' : 'This folder is empty'}
             </p>
             <p className="hint__body">
-              {searching
-                ? `No title contains “${search.trim()}”.`
-                : 'Tap New note to start writing.'}
+              {searching ? `No title contains “${search.trim()}”.` : 'Tap New note to start writing.'}
             </p>
           </div>
         ) : (
@@ -504,9 +504,21 @@ export function Library({
         {menu?.kind === 'more' && (
           <Sheet key="more" title="Library" onClose={() => setMenu(null)}>
             <div className="rows">
-              <Row icon={<TutorialIcon />} label="Tutorial: what you can do" onPress={() => setMenu({ kind: 'tutorial' })} />
-              <Row icon={<HandoffIcon />} label="Hand off notes to another device" onPress={() => setMenu({ kind: 'handoff', ids: null })} />
-              <Row icon={<ReceiveIcon />} label="Receive notes from another device" onPress={() => setMenu({ kind: 'receive' })} />
+              <Row
+                icon={<TutorialIcon />}
+                label="Tutorial: what you can do"
+                onPress={() => setMenu({ kind: 'tutorial' })}
+              />
+              <Row
+                icon={<HandoffIcon />}
+                label="Hand off notes to another device"
+                onPress={() => setMenu({ kind: 'handoff', ids: null })}
+              />
+              <Row
+                icon={<ReceiveIcon />}
+                label="Receive notes from another device"
+                onPress={() => setMenu({ kind: 'receive' })}
+              />
               <Row icon={<SaveIcon />} label="Back up all notes" onPress={() => void backUp()} />
               <Row
                 icon={<ImportIcon />}
@@ -516,11 +528,7 @@ export function Library({
                   fileRef.current?.click();
                 }}
               />
-              <Row
-                icon={<SettingsIcon />}
-                label="Settings"
-                onPress={() => setMenu({ kind: 'settings' })}
-              />
+              <Row icon={<SettingsIcon />} label="Settings" onPress={() => setMenu({ kind: 'settings' })} />
               {folder && (
                 <Row
                   icon={<FolderIcon />}
@@ -530,9 +538,8 @@ export function Library({
               )}
             </div>
             <p className="sheet__note">
-              A PDF opens as a new note to write on. A backup is one file holding every
-              note, folder and picture. Importing never
-              removes anything: it adds notes and replaces only older copies of the same note.
+              A PDF opens as a new note to write on. A backup is one file holding every note, folder and picture.
+              Importing never removes anything: it adds notes and replaces only older copies of the same note.
             </p>
           </Sheet>
         )}
@@ -557,8 +564,17 @@ export function Library({
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
         {menu?.kind === 'handoff' && (
-          <Sheet key={`handoff-${menu.to ?? ''}`} title={menu.to ? 'Send to your other device' : 'Hand off to another device'} onClose={() => setMenu(null)}>
-            <HandoffPanel noteIds={menu.ids} to={menu.to} notes={(notes ?? []).filter((n) => !n.deletedAt)} onClose={() => setMenu(null)} />
+          <Sheet
+            key={`handoff-${menu.to ?? ''}`}
+            title={menu.to ? 'Send to your other device' : 'Hand off to another device'}
+            onClose={() => setMenu(null)}
+          >
+            <HandoffPanel
+              noteIds={menu.ids}
+              to={menu.to}
+              notes={(notes ?? []).filter((n) => !n.deletedAt)}
+              onClose={() => setMenu(null)}
+            />
           </Sheet>
         )}
         {menu?.kind === 'join' && (
@@ -693,8 +709,15 @@ function InputCheck() {
   const last = useSyncExternalStore(lastInput.subscribe, lastInput.get);
   if (!last) return <>Last input: none yet. Touch the screen with a finger or the pen to check it.</>;
   const what = last.pen ? 'pen' : last.type === 'touch' ? 'finger' : last.type;
-  const detail = last.pen ? ` (reported as ${last.type}, pressure ${last.pressure}, tilt ${last.tilt}°)` : ` (reported as ${last.type})`;
-  return <>Last input: {what}{detail}.</>;
+  const detail = last.pen
+    ? ` (reported as ${last.type}, pressure ${last.pressure}, tilt ${last.tilt}°)`
+    : ` (reported as ${last.type})`;
+  return (
+    <>
+      Last input: {what}
+      {detail}.
+    </>
+  );
 }
 
 function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; onTutorial(): void }) {
@@ -722,9 +745,9 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         />
       )}
       <p className="sheet__note">
-        A note is an endless canvas or a set of pages for good. Pages suit lessons and study:
-        A4 or A3 sheets with school paper, page numbers and a PDF that prints true to size.
-        To change a note's kind, use Copy as pages or Copy as canvas in its menu.
+        A note is an endless canvas or a set of pages for good. Pages suit lessons and study: A4 or A3 sheets with
+        school paper, page numbers and a PDF that prints true to size. To change a note's kind, use Copy as pages or
+        Copy as canvas in its menu.
       </p>
       <div className="rows">
         <Toggle
@@ -742,9 +765,9 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         onChange={(neat) => s.set({ neat })}
       />
       <p className="sheet__note">
-        Tidies your own writing as you go: shaky lines smooth out, and each word settles onto
-        the line at an even size, slant and spacing. Nothing is read or sent anywhere. With
-        Write as letters on too, the letters line up the same way.
+        Tidies your own writing as you go: shaky lines smooth out, and each word settles onto the line at an even size,
+        slant and spacing. Nothing is read or sent anywhere. With Write as letters on too, the letters line up the same
+        way.
       </p>
       <div className="rows">
         <Toggle
@@ -783,8 +806,8 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
           </div>
           {!mineReady && (
             <p className="sheet__note">
-              Write each letter once, and Mine draws words with your own letters. It is
-              offered once the lowercase letters are done.
+              Write each letter once, and Mine draws words with your own letters. It is offered once the lowercase
+              letters are done.
             </p>
           )}
           <p className="sheet__label">My words</p>
@@ -798,16 +821,15 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
             onChange={(e) => s.set({ myWords: e.target.value })}
           />
           <p className="sheet__note">
-            Names and words no dictionary knows, separated by commas. When your writing
-            looks like one of them, in English or German, it is kept exactly as spelled here.
-            Both reads every word in English and German and keeps the reading that fits best.
+            Names and words no dictionary knows, separated by commas. When your writing looks like one of them, in
+            English or German, it is kept exactly as spelled here. Both reads every word in English and German and keeps
+            the reading that fits best.
           </p>
         </>
       )}
       <p className="sheet__note">
-        To read your writing, the shape of each word (its pen lines only, nothing else from
-        the note) is sent to Google's handwriting service. Needs a connection; offline, your
-        writing simply stays as ink.
+        To read your writing, the shape of each word (its pen lines only, nothing else from the note) is sent to
+        Google's handwriting service. Needs a connection; offline, your writing simply stays as ink.
       </p>
       <p className="sheet__label">Gestures</p>
       <div className="rows">
@@ -833,13 +855,15 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         <dt>Two fingers</dt>
         <dd>Move and zoom · tap to undo · double-tap to fit the page, again to go back</dd>
         <dt>Three fingers</dt>
-        <dd>Tap to redo · swipe up for a text box · swipe left / right to undo / redo · swipe down to hide the controls</dd>
+        <dd>
+          Tap to redo · swipe up for a text box · swipe left / right to undo / redo · swipe down to hide the controls
+        </dd>
         <dt>Scribble</dt>
         <dd>A quick scratch over writing erases it</dd>
       </dl>
       <p className="sheet__note">
-        Some phones use three-finger swipes themselves (OnePlus takes a screenshot on a swipe
-        down; iPad undoes). Turn that off in the device's settings, or switch these off here.
+        Some phones use three-finger swipes themselves (OnePlus takes a screenshot on a swipe down; iPad undoes). Turn
+        that off in the device's settings, or switch these off here.
       </p>
       <p className="sheet__label">Visual effects</p>
       <Segmented<EffectsSetting>
@@ -849,8 +873,8 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         onChange={(effects) => s.set({ effects })}
       />
       <p className="sheet__note">
-        Light drops the frosted glass and keeps animations short, for smoother menus on
-        slower tablets. Auto chooses for you.
+        Light drops the frosted glass and keeps animations short, for smoother menus on slower tablets. Auto chooses for
+        you.
       </p>
       <div className="rows">
         <Toggle
@@ -886,9 +910,9 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         onChange={(v) => s.set({ penLift: v / 100 })}
       />
       <p className="sheet__note">
-        The pen writes only when it presses at least this hard (in % of full pressure). If ink
-        keeps drawing when you lift the pen a little between letters, raise it until the
-        line breaks in the pad below; lower it if light strokes go missing.
+        The pen writes only when it presses at least this hard (in % of full pressure). If ink keeps drawing when you
+        lift the pen a little between letters, raise it until the line breaks in the pad below; lower it if light
+        strokes go missing.
       </p>
       <PenTest liftAt={s.penLift ?? 0.02} />
       {s.penSeen && (
@@ -910,9 +934,8 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
             onChange={(barrelAction) => s.set({ barrelAction })}
           />
           <p className="sheet__note">
-            Hold the button while writing to erase or lasso; with Undo, press it while the pen
-            hovers. The eraser end of a Surface Pen always erases. Apple Pencil double-tap and
-            squeeze are not available to web pages.
+            Hold the button while writing to erase or lasso; with Undo, press it while the pen hovers. The eraser end of
+            a Surface Pen always erases. Apple Pencil double-tap and squeeze are not available to web pages.
           </p>
         </>
       )}
@@ -1017,12 +1040,7 @@ function Card({
           <span className="card__when">{formatWhen(note.updatedAt)}</span>
         )}
       </motion.button>
-      <button
-        type="button"
-        className="card__more"
-        aria-label={`Options for ${note.title}`}
-        onClick={onMenu}
-      >
+      <button type="button" className="card__more" aria-label={`Options for ${note.title}`} onClick={onMenu}>
         <MoreIcon />
       </button>
     </motion.li>
@@ -1292,12 +1310,24 @@ function NewNotePanel({ onCreate }: { onCreate(kind: 'canvas' | 'pages'): void }
   return (
     <div className="new-note">
       <div className="new-note__kinds" role="radiogroup" aria-label="Kind of note">
-        <button type="button" role="radio" aria-checked={kind === 'canvas'} className="new-note__kind" onClick={() => setKind('canvas')}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={kind === 'canvas'}
+          className="new-note__kind"
+          onClick={() => setKind('canvas')}
+        >
           <CanvasIcon />
           <span className="new-note__name">Endless canvas</span>
           <span className="new-note__about">Room in every direction, for ideas, maps and sketches.</span>
         </button>
-        <button type="button" role="radio" aria-checked={kind === 'pages'} className="new-note__kind" onClick={() => setKind('pages')}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={kind === 'pages'}
+          className="new-note__kind"
+          onClick={() => setKind('pages')}
+        >
           <PagesIcon />
           <span className="new-note__name">Pages</span>
           <span className="new-note__about">Real sheets with school paper, for lessons and study.</span>
@@ -1305,7 +1335,12 @@ function NewNotePanel({ onCreate }: { onCreate(kind: 'canvas' | 'pages'): void }
       </div>
       {kind === 'pages' && (
         <div className="new-note__pages">
-          <Segmented<PageSize> label="Page size" value={s.newPageSize} options={PAGE_SIZE_OPTIONS} onChange={(newPageSize) => s.set({ newPageSize })} />
+          <Segmented<PageSize>
+            label="Page size"
+            value={s.newPageSize}
+            options={PAGE_SIZE_OPTIONS}
+            onChange={(newPageSize) => s.set({ newPageSize })}
+          />
           <Segmented<Orientation>
             label="Orientation"
             value={s.newPageOrientation}
@@ -1324,7 +1359,12 @@ function NewNotePanel({ onCreate }: { onCreate(kind: 'canvas' | 'pages'): void }
             options={TEMPLATE_OPTIONS}
             onChange={(newPageTemplate) => s.set({ newPageTemplate })}
           />
-          <Segmented<PageFlow> label="Turning pages" value={s.newPageFlow} options={FLOW_OPTIONS} onChange={(newPageFlow) => s.set({ newPageFlow })} />
+          <Segmented<PageFlow>
+            label="Turning pages"
+            value={s.newPageFlow}
+            options={FLOW_OPTIONS}
+            onChange={(newPageFlow) => s.set({ newPageFlow })}
+          />
         </div>
       )}
       <p className="sheet__note">A note stays the kind you choose. You can make a copy as the other kind later.</p>

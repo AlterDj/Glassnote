@@ -1,6 +1,25 @@
 import { PENS, resolveColor } from '../pens';
-import { canvasMeasure, fontFor, layoutText, LINE_HEIGHT, stickyInk, stickyLayout, stickyScale, styleOf, type TextStyle } from '../text';
-import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData, SOFT_FILL, withAlpha } from '../shapeGeometry';
+import {
+  canvasMeasure,
+  fontFor,
+  layoutText,
+  LINE_HEIGHT,
+  stickyInk,
+  stickyLayout,
+  stickyScale,
+  styleOf,
+  type TextStyle,
+} from '../text';
+import {
+  cornerRadius,
+  dashPattern,
+  headsData,
+  isLineKind,
+  outlineData,
+  shaftData,
+  SOFT_FILL,
+  withAlpha,
+} from '../shapeGeometry';
 import type { TextAlign } from '../types';
 import { hasFlag, pieceStyle, type RichLine } from '../richText';
 import { drawnSize } from '../text';
@@ -110,8 +129,18 @@ export interface PaintEnv {
 /** Colours for a table on light or dark paper. */
 export function tableColors(paperDark: boolean) {
   return paperDark
-    ? { grid: 'rgba(255, 255, 255, 0.2)', edge: 'rgba(255, 255, 255, 0.3)', header: 'rgba(255, 255, 255, 0.07)', link: '#8db4ff' }
-    : { grid: 'rgba(20, 22, 34, 0.18)', edge: 'rgba(20, 22, 34, 0.3)', header: 'rgba(20, 22, 34, 0.05)', link: '#2557d6' };
+    ? {
+        grid: 'rgba(255, 255, 255, 0.2)',
+        edge: 'rgba(255, 255, 255, 0.3)',
+        header: 'rgba(255, 255, 255, 0.07)',
+        link: '#8db4ff',
+      }
+    : {
+        grid: 'rgba(20, 22, 34, 0.18)',
+        edge: 'rgba(20, 22, 34, 0.3)',
+        header: 'rgba(20, 22, 34, 0.05)',
+        link: '#2557d6',
+      };
 }
 
 function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintEnv): void {

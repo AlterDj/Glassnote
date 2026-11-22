@@ -67,7 +67,12 @@ export function Tutorial({ onClose }: { onClose(): void }) {
         </button>
       </header>
 
-      <div className="tut__stage" onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => (start.current = null)}>
+      <div
+        className="tut__stage"
+        onPointerDown={onDown}
+        onPointerUp={onUp}
+        onPointerCancel={() => (start.current = null)}
+      >
         <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.section
             key={card.art}

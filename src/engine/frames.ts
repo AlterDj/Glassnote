@@ -53,7 +53,12 @@ export const LABEL_GAP = 4;
 export function labelRect(f: FrameElement, zoom: number): Bounds {
   const r = frameRect(f);
   const w = Math.min(r.maxX - r.minX, (f.name.length * 7 + 8) / zoom);
-  return { minX: r.minX, minY: r.minY - (LABEL_H + LABEL_GAP) / zoom, maxX: r.minX + w, maxY: r.minY - LABEL_GAP / zoom };
+  return {
+    minX: r.minX,
+    minY: r.minY - (LABEL_H + LABEL_GAP) / zoom,
+    maxX: r.minX + w,
+    maxY: r.minY - LABEL_GAP / zoom,
+  };
 }
 
 /**

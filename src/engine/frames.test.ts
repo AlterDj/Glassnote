@@ -2,8 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { frameOf, hitFrame, labelRect, membersOf, nextFrameName } from './frames';
 import type { FrameElement, SceneElement, StrokeElement } from './types';
 
-const frame = (id: string, cx: number, cy: number, w: number, h: number, name = id): FrameElement => ({ id, type: 'frame', cx, cy, w, h, rotation: 0, name });
-const note = (id: string, cx: number, cy: number): SceneElement => ({ id, type: 'sticky', cx, cy, w: 40, h: 40, rotation: 0, text: '', color: '#ffe27a' });
+const frame = (id: string, cx: number, cy: number, w: number, h: number, name = id): FrameElement => ({
+  id,
+  type: 'frame',
+  cx,
+  cy,
+  w,
+  h,
+  rotation: 0,
+  name,
+});
+const note = (id: string, cx: number, cy: number): SceneElement => ({
+  id,
+  type: 'sticky',
+  cx,
+  cy,
+  w: 40,
+  h: 40,
+  rotation: 0,
+  text: '',
+  color: '#ffe27a',
+});
 
 describe('frames', () => {
   const big = frame('big', 100, 100, 200, 200);
@@ -17,7 +36,14 @@ describe('frames', () => {
   });
 
   it('judge ink by the middle of its line', () => {
-    const ink: StrokeElement = { id: 's', type: 'stroke', pen: 'fineliner', color: 'ink', size: 2, points: [10, 10, 0.5, 30, 30, 0.5] };
+    const ink: StrokeElement = {
+      id: 's',
+      type: 'stroke',
+      pen: 'fineliner',
+      color: 'ink',
+      size: 2,
+      points: [10, 10, 0.5, 30, 30, 0.5],
+    };
     expect(membersOf(big, [big, ink, note('far', 900, 900)]).map((e) => e.id)).toEqual(['s']);
   });
 

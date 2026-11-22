@@ -24,7 +24,15 @@ import { FlipIcon, GroupIcon, StyleIcon, UngroupIcon } from '../props/styleIcons
 
 /** A scissors: cut. */
 const CutIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <circle cx="6.5" cy="17" r="2.7" />
     <circle cx="17.5" cy="17" r="2.7" />
     <path d="M8.6 15.2 18 4M15.4 15.2 6 4" />
@@ -33,7 +41,15 @@ const CutIcon = () => (
 
 /** A dashed box round everything: select all. */
 const SelectAllIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <rect x="4" y="4" width="16" height="16" rx="2.5" strokeDasharray="3 2.6" />
     <path d="M8.5 12.5 11 15l4.5-5.5" />
   </svg>
@@ -115,7 +131,11 @@ export function ContextMenu({
         <>
           <Item icon={<RenameIcon />} label="Rename frame" onClick={run(() => onRename(selection.frame!))} />
           <Item icon={<ShareIcon />} label="Export frame" onClick={run(onExport)} />
-          <Item icon={<UngroupIcon />} label="Remove frame, keep contents" onClick={run(() => engine.removeFramesKeepContents())} />
+          <Item
+            icon={<UngroupIcon />}
+            label="Remove frame, keep contents"
+            onClick={run(() => engine.removeFramesKeepContents())}
+          />
           <Rule />
         </>
       )}
@@ -126,30 +146,75 @@ export function ContextMenu({
           <Item icon={<PasteIcon />} label="Paste" keys={`${MOD} V`} onClick={run(onPaste)} />
           {!locked && (
             <>
-              <Item icon={<DuplicateIcon />} label="Duplicate" keys={`${MOD} D`} onClick={run(() => engine.duplicateSelection())} />
+              <Item
+                icon={<DuplicateIcon />}
+                label="Duplicate"
+                keys={`${MOD} D`}
+                onClick={run(() => engine.duplicateSelection())}
+              />
               <Rule />
-              <Item icon={<ForwardIcon />} label="Forward one" keys={`${MOD} ]`} onClick={run(() => engine.bringForward())} />
-              <Item icon={<BackwardIcon />} label="Back one" keys={`${MOD} [`} onClick={run(() => engine.sendBackward())} />
-              <Item icon={<FrontIcon />} label="To the front" keys={`${MOD} Shift ]`} onClick={run(() => engine.bringToFront())} />
-              <Item icon={<BackIcon />} label="To the back" keys={`${MOD} Shift [`} onClick={run(() => engine.sendToBack())} />
+              <Item
+                icon={<ForwardIcon />}
+                label="Forward one"
+                keys={`${MOD} ]`}
+                onClick={run(() => engine.bringForward())}
+              />
+              <Item
+                icon={<BackwardIcon />}
+                label="Back one"
+                keys={`${MOD} [`}
+                onClick={run(() => engine.sendBackward())}
+              />
+              <Item
+                icon={<FrontIcon />}
+                label="To the front"
+                keys={`${MOD} Shift ]`}
+                onClick={run(() => engine.bringToFront())}
+              />
+              <Item
+                icon={<BackIcon />}
+                label="To the back"
+                keys={`${MOD} Shift [`}
+                onClick={run(() => engine.sendToBack())}
+              />
             </>
           )}
           {!locked && selection && selection.units > 1 && (
             <Item icon={<GroupIcon />} label="Group" keys={`${MOD} G`} onClick={run(() => engine.groupSelection())} />
           )}
           {!locked && selection?.grouped && (
-            <Item icon={<UngroupIcon />} label="Ungroup" keys={`${MOD} Shift G`} onClick={run(() => engine.ungroupSelection())} />
+            <Item
+              icon={<UngroupIcon />}
+              label="Ungroup"
+              keys={`${MOD} Shift G`}
+              onClick={run(() => engine.ungroupSelection())}
+            />
           )}
           {!locked && (
             <>
-              <Item icon={<FlipIcon axis="x" />} label="Flip across" keys="Shift H" onClick={run(() => engine.flipSelection('x'))} />
-              <Item icon={<FlipIcon axis="y" />} label="Flip down" keys="Shift V" onClick={run(() => engine.flipSelection('y'))} />
+              <Item
+                icon={<FlipIcon axis="x" />}
+                label="Flip across"
+                keys="Shift H"
+                onClick={run(() => engine.flipSelection('x'))}
+              />
+              <Item
+                icon={<FlipIcon axis="y" />}
+                label="Flip down"
+                keys="Shift V"
+                onClick={run(() => engine.flipSelection('y'))}
+              />
             </>
           )}
           <Rule />
           <Item icon={<StyleIcon />} label="Copy style" keys={`${MOD} Alt C`} onClick={run(() => engine.copyStyle())} />
           {!locked && engine.hasCopiedStyle() && (
-            <Item icon={<StyleIcon />} label="Paste style" keys={`${MOD} Alt V`} onClick={run(() => engine.pasteStyle())} />
+            <Item
+              icon={<StyleIcon />}
+              label="Paste style"
+              keys={`${MOD} Alt V`}
+              onClick={run(() => engine.pasteStyle())}
+            />
           )}
           <Item icon={<ImageIcon />} label="Copy as picture" onClick={run(onCopyPicture)} />
           <Item
@@ -158,15 +223,32 @@ export function ContextMenu({
             keys={`${MOD} Shift L`}
             onClick={run(() => engine.toggleLock())}
           />
-          {!locked && <Item icon={<TrashIcon />} label="Delete" keys="Delete" danger onClick={run(() => engine.deleteSelection())} />}
+          {!locked && (
+            <Item
+              icon={<TrashIcon />}
+              label="Delete"
+              keys="Delete"
+              danger
+              onClick={run(() => engine.deleteSelection())}
+            />
+          )}
         </>
       ) : (
         <>
           <Item icon={<PasteIcon />} label="Paste" keys={`${MOD} V`} onClick={run(onPaste)} />
           <Item icon={<SelectAllIcon />} label="Select all" keys={`${MOD} A`} onClick={run(() => engine.selectAll())} />
           <Rule />
-          <Item icon={<PagesIcon />} label={pages ? 'Fit the page' : 'Fit everything'} keys="Shift 1" onClick={run(() => engine.fitContent())} />
-          <Item icon={<PaperIcon />} label={pages ? 'Background and pages' : 'Background and paper'} onClick={run(onPaper)} />
+          <Item
+            icon={<PagesIcon />}
+            label={pages ? 'Fit the page' : 'Fit everything'}
+            keys="Shift 1"
+            onClick={run(() => engine.fitContent())}
+          />
+          <Item
+            icon={<PaperIcon />}
+            label={pages ? 'Background and pages' : 'Background and paper'}
+            onClick={run(onPaper)}
+          />
         </>
       )}
     </motion.div>
@@ -187,7 +269,12 @@ function Item({
   onClick(): void;
 }) {
   return (
-    <button type="button" role="menuitem" className={danger ? 'context-menu__item context-menu__item--danger' : 'context-menu__item'} onClick={onClick}>
+    <button
+      type="button"
+      role="menuitem"
+      className={danger ? 'context-menu__item context-menu__item--danger' : 'context-menu__item'}
+      onClick={onClick}
+    >
       {icon}
       <span>{label}</span>
       {keys && <kbd>{keys}</kbd>}

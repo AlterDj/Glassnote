@@ -3,7 +3,16 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import type { Engine, SelectionInfo } from '../../engine/engine';
 import { PENS } from '../../engine/pens';
 import { STICKY_TEXT_SIZES, TEXT_FONTS, type TextFont } from '../../engine/text';
-import type { Arrowhead, Dash, FillStyle, PenKind, SceneElement, ShapeStyle, StickySize, TextAlign } from '../../engine/types';
+import type {
+  Arrowhead,
+  Dash,
+  FillStyle,
+  PenKind,
+  SceneElement,
+  ShapeStyle,
+  StickySize,
+  TextAlign,
+} from '../../engine/types';
 import {
   FontGlyph,
   IconAction,
@@ -137,7 +146,11 @@ const WEIGHT_OPTIONS: IconOption<string>[] = TEXT_WEIGHTS.map((o) => ({
   icon: <FontGlyph family="inherit" weight={Number(o.value)} text="B" />,
 }));
 
-const SHAPE_OPTIONS: IconOption<AddKind>[] = SHAPE_KINDS.map((k) => ({ value: k, label: ADD_LABELS[k], icon: <AddKindIcon kind={k} /> }));
+const SHAPE_OPTIONS: IconOption<AddKind>[] = SHAPE_KINDS.map((k) => ({
+  value: k,
+  label: ADD_LABELS[k],
+  icon: <AddKindIcon kind={k} />,
+}));
 
 /**
  * What the panel is about: the selection when there is one, else the tool in hand.
@@ -200,7 +213,11 @@ function SizeRow({
       <IconChoice
         label={label}
         value={at >= 0 ? String(at) : ''}
-        options={presets.map((_, i) => ({ value: String(i), label: SIZE_NAMES[i], icon: <SizeGlyph width={GLYPH_WIDTHS[i]} /> }))}
+        options={presets.map((_, i) => ({
+          value: String(i),
+          label: SIZE_NAMES[i],
+          icon: <SizeGlyph width={GLYPH_WIDTHS[i]} />,
+        }))}
         onChange={(v) => onChange(presets[Number(v)])}
       />
       <SizeSlider label={label} hideLabel value={value} min={min} max={max} step={step} onChange={onChange} />
@@ -299,7 +316,12 @@ function Favourites() {
           </button>
         ))}
         {saved && (
-          <IconToggle label="Replace a favourite with the pen in hand" icon={<RenameIcon />} on={replacing} onChange={setReplacing} />
+          <IconToggle
+            label="Replace a favourite with the pen in hand"
+            icon={<RenameIcon />}
+            on={replacing}
+            onChange={setReplacing}
+          />
         )}
       </div>
     </Section>
@@ -313,12 +335,27 @@ function WritingAids({ engine }: { engine: Engine }) {
   return (
     <Section label="Writing aids">
       <div className="icon-choice">
-        <IconToggle label="Neat writing" icon={<NeatIcon />} on={neat !== 'off'} onChange={(on) => set({ neat: on ? neatLast : 'off' })} />
-        <IconToggle label="Write as letters" icon={<LettersIcon />} on={letters} onChange={(on) => set({ letters: on })} />
+        <IconToggle
+          label="Neat writing"
+          icon={<NeatIcon />}
+          on={neat !== 'off'}
+          onChange={(on) => set({ neat: on ? neatLast : 'off' })}
+        />
+        <IconToggle
+          label="Write as letters"
+          icon={<LettersIcon />}
+          on={letters}
+          onChange={(on) => set({ letters: on })}
+        />
         <IconToggle label="Ruler" icon={<RulerIcon />} on={ruler} onChange={() => engine.toggleRuler()} />
       </div>
       {letters && (
-        <Segmented label="Language for letters" value={lettersLang} options={LETTER_LANGS} onChange={(lettersLang) => set({ lettersLang })} />
+        <Segmented
+          label="Language for letters"
+          value={lettersLang}
+          options={LETTER_LANGS}
+          onChange={(lettersLang) => set({ lettersLang })}
+        />
       )}
     </Section>
   );
@@ -392,7 +429,15 @@ function EraserProps() {
           onChange={t.setEraserMode}
         />
       </Section>
-      <SizeRow label="Size" presets={ERASER_SIZES} value={t.eraserRadius} min={ERASER_MIN} max={ERASER_MAX} step={1} onChange={t.setEraserRadius} />
+      <SizeRow
+        label="Size"
+        presets={ERASER_SIZES}
+        value={t.eraserRadius}
+        min={ERASER_MIN}
+        max={ERASER_MAX}
+        step={1}
+        onChange={t.setEraserRadius}
+      />
     </>
   );
 }
@@ -450,7 +495,13 @@ const ALIGNS: [AlignHow, string][] = [
   ['centerY', 'Centre down'],
   ['bottom', 'Align bottom'],
 ];
-const HEAD_NAMES: Record<Arrowhead, string> = { none: 'No end', arrow: 'Arrow', triangle: 'Triangle', dot: 'Dot', bar: 'Bar' };
+const HEAD_NAMES: Record<Arrowhead, string> = {
+  none: 'No end',
+  arrow: 'Arrow',
+  triangle: 'Triangle',
+  dot: 'Dot',
+  bar: 'Bar',
+};
 const OPACITIES = [100, 80, 60, 40, 20];
 const TABLE_SIZES = [
   { value: '12', label: 'S' },
@@ -482,9 +533,23 @@ const letters = <T extends string>(o: { value: T; label: string }, name: string)
 function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply(p: StylePatch): void }) {
   return (
     <>
-      {parts.color && <ColourRow label={parts.color} colors={INK_COLORS} value={look.color ?? ''} onPick={(color) => apply({ color })} mixed />}
+      {parts.color && (
+        <ColourRow
+          label={parts.color}
+          colors={INK_COLORS}
+          value={look.color ?? ''}
+          onPick={(color) => apply({ color })}
+          mixed
+        />
+      )}
       {parts.noteColor && (
-        <ColourRow label="Note colour" colors={STICKY_COLORS} value={look.noteColor ?? ''} onPick={(noteColor) => apply({ noteColor })} mixed />
+        <ColourRow
+          label="Note colour"
+          colors={STICKY_COLORS}
+          value={look.noteColor ?? ''}
+          onPick={(noteColor) => apply({ noteColor })}
+          mixed
+        />
       )}
       {parts.fill && (
         <ColourRow
@@ -559,7 +624,11 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
           <IconChoice
             label="Start"
             value={look.startHead ?? ''}
-            options={HEADS.map((h) => ({ value: h, label: `Start: ${HEAD_NAMES[h]}`, icon: <HeadIcon kind={h} end={false} /> }))}
+            options={HEADS.map((h) => ({
+              value: h,
+              label: `Start: ${HEAD_NAMES[h]}`,
+              icon: <HeadIcon kind={h} end={false} />,
+            }))}
             onChange={(startHead) => apply({ startHead })}
           />
           <IconChoice
@@ -572,7 +641,12 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
       )}
       {parts.font && (
         <Section label="Font">
-          <IconChoice label="Font" value={look.font ?? ''} options={FONT_OPTIONS} onChange={(font) => apply({ font })} />
+          <IconChoice
+            label="Font"
+            value={look.font ?? ''}
+            options={FONT_OPTIONS}
+            onChange={(font) => apply({ font })}
+          />
         </Section>
       )}
       {parts.textSize === 'text' && (
@@ -599,7 +673,9 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
         <Section label="Text size">
           <IconChoice
             label="Text size"
-            value={look.noteFontSize === undefined ? '' : look.noteFontSize === null ? 'auto' : String(look.noteFontSize)}
+            value={
+              look.noteFontSize === undefined ? '' : look.noteFontSize === null ? 'auto' : String(look.noteFontSize)
+            }
             options={NOTE_TEXT.map((o) => letters(o, o.value === 'auto' ? 'Shrink to' : 'Size'))}
             onChange={(v) => apply({ fontSize: v === 'auto' ? null : Number(v) })}
           />
@@ -686,7 +762,15 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
 }
 
 /** A frame: its name, exporting it, and taking it away (with or without what is in it). */
-function FrameProps({ engine, frame, onExport }: { engine: Engine; frame: { id: string; name: string }; onExport?: () => void }) {
+function FrameProps({
+  engine,
+  frame,
+  onExport,
+}: {
+  engine: Engine;
+  frame: { id: string; name: string };
+  onExport?: () => void;
+}) {
   const [name, setName] = useState(frame.name);
   useEffect(() => setName(frame.name), [frame.name]);
   return (
@@ -707,10 +791,23 @@ function FrameProps({ engine, frame, onExport }: { engine: Engine; frame: { id: 
       <Section label="Actions">
         <div className="icon-choice">
           {onExport && <IconAction label="Export this frame" icon={<ShareIcon />} onPress={onExport} />}
-          <IconAction label="Duplicate with its contents" icon={<DuplicateIcon />} onPress={() => engine.duplicateSelection()} />
-          <IconAction label="Remove the frame, keep its contents" icon={<UngroupIcon />} onPress={() => engine.removeFramesKeepContents()} />
+          <IconAction
+            label="Duplicate with its contents"
+            icon={<DuplicateIcon />}
+            onPress={() => engine.duplicateSelection()}
+          />
+          <IconAction
+            label="Remove the frame, keep its contents"
+            icon={<UngroupIcon />}
+            onPress={() => engine.removeFramesKeepContents()}
+          />
           <IconAction label="Lock" icon={<LockIcon />} onPress={() => engine.setSelectionLocked(true)} />
-          <IconAction label="Delete with its contents" icon={<TrashIcon />} danger onPress={() => engine.deleteSelection()} />
+          <IconAction
+            label="Delete with its contents"
+            icon={<TrashIcon />}
+            danger
+            onPress={() => engine.deleteSelection()}
+          />
         </div>
       </Section>
     </>
@@ -718,14 +815,28 @@ function FrameProps({ engine, frame, onExport }: { engine: Engine; frame: { id: 
 }
 
 /** Quick sizes only: for a selection, where each choice is one undo step. */
-function PresetRow({ label, presets, value, onChange }: { label: string; presets: number[]; value?: number; onChange(v: number): void }) {
+function PresetRow({
+  label,
+  presets,
+  value,
+  onChange,
+}: {
+  label: string;
+  presets: number[];
+  value?: number;
+  onChange(v: number): void;
+}) {
   const at = value === undefined ? -1 : presets.findIndex((p) => Math.abs(p - value) < 0.01);
   return (
     <Section label={label}>
       <IconChoice
         label={label}
         value={at >= 0 ? String(at) : ''}
-        options={presets.map((_, i) => ({ value: String(i), label: SIZE_NAMES[i], icon: <SizeGlyph width={GLYPH_WIDTHS[i]} /> }))}
+        options={presets.map((_, i) => ({
+          value: String(i),
+          label: SIZE_NAMES[i],
+          icon: <SizeGlyph width={GLYPH_WIDTHS[i]} />,
+        }))}
         onChange={(v) => onChange(presets[Number(v)])}
       />
     </Section>
@@ -748,7 +859,14 @@ function AddProps() {
     );
     return (
       <StyleSections
-        look={{ noteColor: t.stickyColor, font: t.stickyFont, noteSize: n.size, noteFontSize: n.fontSize, weight: n.weight, align: n.align }}
+        look={{
+          noteColor: t.stickyColor,
+          font: t.stickyFont,
+          noteSize: n.size,
+          noteFontSize: n.fontSize,
+          weight: n.weight,
+          align: n.align,
+        }}
         parts={{ noteColor: true, font: true, noteSize: true, textSize: 'note', weight: true, align: true }}
         apply={(p) => {
           if (p.noteColor) t.setStickyColor(p.noteColor);
@@ -766,7 +884,13 @@ function AddProps() {
   if (t.addKind === 'text') {
     return (
       <StyleSections
-        look={{ color: t.penColor, font: t.textFont, fontSize: t.textSize, weight: t.textWeight, align: t.textAlign ?? 'left' }}
+        look={{
+          color: t.penColor,
+          font: t.textFont,
+          fontSize: t.textSize,
+          weight: t.textWeight,
+          align: t.textAlign ?? 'left',
+        }}
         parts={{ color: 'Colour', font: true, textSize: 'text', weight: true, align: true }}
         apply={(p) => {
           if (p.color) t.setPenColor(p.color);
@@ -784,7 +908,12 @@ function AddProps() {
   return (
     <>
       <Section label="Shape">
-        <IconChoice label="Shape" value={isShapeKind(t.addKind) ? t.addKind : ''} options={SHAPE_OPTIONS} onChange={t.setAddKind} />
+        <IconChoice
+          label="Shape"
+          value={isShapeKind(t.addKind) ? t.addKind : ''}
+          options={SHAPE_OPTIONS}
+          onChange={t.setAddKind}
+        />
       </Section>
       <StyleSections
         look={{
@@ -798,7 +927,14 @@ function AddProps() {
           size: t.shapeSize,
           opacity: s.opacity ?? 1,
         }}
-        parts={{ color: 'Stroke', fill: !line, dash: true, edges: !line && kind !== 'ellipse', heads: line, opacity: true }}
+        parts={{
+          color: 'Stroke',
+          fill: !line,
+          dash: true,
+          edges: !line && kind !== 'ellipse',
+          heads: line,
+          opacity: true,
+        }}
         apply={(p) => {
           if (p.color) t.setPenColor(p.color);
           if (p.size) t.setShapeSize(p.size);
@@ -813,9 +949,18 @@ function AddProps() {
   );
 }
 
-function SelectionProps({ engine, selection, onExport }: { engine: Engine; selection: SelectionInfo; onExport?: () => void }) {
+function SelectionProps({
+  engine,
+  selection,
+  onExport,
+}: {
+  engine: Engine;
+  selection: SelectionInfo;
+  onExport?: () => void;
+}) {
   const { style } = selection;
-  if (selection.frame && !selection.locked) return <FrameProps engine={engine} frame={selection.frame} onExport={onExport} />;
+  if (selection.frame && !selection.locked)
+    return <FrameProps engine={engine} frame={selection.frame} onExport={onExport} />;
   if (selection.locked) {
     return (
       <Section label="Actions">
@@ -836,7 +981,12 @@ function SelectionProps({ engine, selection, onExport }: { engine: Engine; selec
       <StyleSections
         look={style}
         parts={{
-          color: has('stroke') || has('shape') || has('text') || has('table') ? (onlyShapes ? 'Stroke' : 'Colour') : undefined,
+          color:
+            has('stroke') || has('shape') || has('text') || has('table')
+              ? onlyShapes
+                ? 'Stroke'
+                : 'Colour'
+              : undefined,
           noteColor: has('sticky'),
           fill: closed,
           shapeWidth: has('shape') && !has('stroke'),
@@ -845,7 +995,10 @@ function SelectionProps({ engine, selection, onExport }: { engine: Engine; selec
           edges: roundable,
           heads: lines,
           font: textual,
-          textSize: style.types.length === 1 ? ({ text: 'text', sticky: 'note', table: 'table' } as Record<string, Parts['textSize']>)[style.types[0]] : undefined,
+          textSize:
+            style.types.length === 1
+              ? ({ text: 'text', sticky: 'note', table: 'table' } as Record<string, Parts['textSize']>)[style.types[0]]
+              : undefined,
           weight: (has('text') || has('sticky')) && !has('table'),
           marks: textual,
           align: (has('text') || has('sticky')) && !has('table'),
@@ -859,7 +1012,12 @@ function SelectionProps({ engine, selection, onExport }: { engine: Engine; selec
         <Section label="Align">
           <div className="icon-choice">
             {ALIGNS.map(([how, label]) => (
-              <IconAction key={how} label={label} icon={<AlignIcon how={how} />} onPress={() => engine.alignSelection(how)} />
+              <IconAction
+                key={how}
+                label={label}
+                icon={<AlignIcon how={how} />}
+                onPress={() => engine.alignSelection(how)}
+              />
             ))}
           </div>
         </Section>
@@ -867,8 +1025,16 @@ function SelectionProps({ engine, selection, onExport }: { engine: Engine; selec
       {selection.units > 2 && (
         <Section label="Spacing">
           <div className="icon-choice">
-            <IconAction label="Even gaps across" icon={<DistributeIcon axis="x" />} onPress={() => engine.distributeSelection('x')} />
-            <IconAction label="Even gaps down" icon={<DistributeIcon axis="y" />} onPress={() => engine.distributeSelection('y')} />
+            <IconAction
+              label="Even gaps across"
+              icon={<DistributeIcon axis="x" />}
+              onPress={() => engine.distributeSelection('x')}
+            />
+            <IconAction
+              label="Even gaps down"
+              icon={<DistributeIcon axis="y" />}
+              onPress={() => engine.distributeSelection('y')}
+            />
             <IconAction label="Tidy into a grid" icon={<TidyIcon />} onPress={() => engine.tidySelection()} />
           </div>
         </Section>
@@ -884,12 +1050,21 @@ function SelectionProps({ engine, selection, onExport }: { engine: Engine; selec
       <Section label="Actions">
         <div className="icon-choice">
           <IconAction label="Duplicate" icon={<DuplicateIcon />} onPress={() => engine.duplicateSelection()} />
-          {selection.units > 1 && <IconAction label="Group" icon={<GroupIcon />} onPress={() => engine.groupSelection()} />}
-          {selection.grouped && <IconAction label="Ungroup" icon={<UngroupIcon />} onPress={() => engine.ungroupSelection()} />}
+          {selection.units > 1 && (
+            <IconAction label="Group" icon={<GroupIcon />} onPress={() => engine.groupSelection()} />
+          )}
+          {selection.grouped && (
+            <IconAction label="Ungroup" icon={<UngroupIcon />} onPress={() => engine.ungroupSelection()} />
+          )}
           <IconAction label="Flip across" icon={<FlipIcon axis="x" />} onPress={() => engine.flipSelection('x')} />
           <IconAction label="Flip down" icon={<FlipIcon axis="y" />} onPress={() => engine.flipSelection('y')} />
           <IconAction label="Copy style" icon={<StyleIcon />} onPress={() => engine.copyStyle()} />
-          <IconAction label="Paste style" icon={<PasteIcon />} disabled={!engine.hasCopiedStyle()} onPress={() => engine.pasteStyle()} />
+          <IconAction
+            label="Paste style"
+            icon={<PasteIcon />}
+            disabled={!engine.hasCopiedStyle()}
+            onPress={() => engine.pasteStyle()}
+          />
           <IconAction label="Lock" icon={<LockIcon />} onPress={() => engine.setSelectionLocked(true)} />
           <IconAction label="Delete" icon={<TrashIcon />} danger onPress={() => engine.deleteSelection()} />
         </div>
@@ -927,9 +1102,14 @@ export function PropertiesPanel({
   else if (t.active === 'highlighter') body = <HighlighterProps engine={engine} />;
   else if (t.active === 'eraser') body = <EraserProps />;
   else if (t.active === 'add') body = <AddProps />;
-  else if (t.active === 'laser') body = <p className="props__note">Points without writing: the trail fades and is never saved.</p>;
+  else if (t.active === 'laser')
+    body = <p className="props__note">Points without writing: the trail fades and is never saved.</p>;
   else if (t.active === 'frame')
-    body = <p className="props__note">Drag out a frame. What lies in it moves with it, is cut at its edge, and can be exported on its own.</p>;
+    body = (
+      <p className="props__note">
+        Drag out a frame. What lies in it moves with it, is cut at its edge, and can be exported on its own.
+      </p>
+    );
 
   return (
     <motion.aside

@@ -194,9 +194,7 @@ export function resolveReading(
     // Ties go to the language the line is in.
     if (s.lang === opts.prefer) s.score -= 0.01;
   }
-  const ranked = [...scores.entries()]
-    .filter(([text]) => accept(text))
-    .sort((a, b) => a[1].score - b[1].score);
+  const ranked = [...scores.entries()].filter(([text]) => accept(text)).sort((a, b) => a[1].score - b[1].score);
   if (ranked.length === 0) return null;
 
   // 1. My words, exactly, anywhere in the readings, best scored first.

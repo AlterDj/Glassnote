@@ -615,8 +615,7 @@ input:focus-visible,
 
 .pattern--grid {
   background-image:
-    linear-gradient(var(--mark) 1px, transparent 1px),
-    linear-gradient(90deg, var(--mark) 1px, transparent 1px);
+    linear-gradient(var(--mark) 1px, transparent 1px), linear-gradient(90deg, var(--mark) 1px, transparent 1px);
   background-size: 9px 9px;
   background-position: 4px 4px;
 }
@@ -900,7 +899,9 @@ input:focus-visible,
   border-radius: 50%;
   background: var(--text);
   opacity: 0.55;
-  transition: translate 200ms var(--ease-out), opacity 160ms var(--ease-out);
+  transition:
+    translate 200ms var(--ease-out),
+    opacity 160ms var(--ease-out);
 }
 
 .table-pop__check[data-on='true'] {
@@ -1070,13 +1071,17 @@ input:focus-visible,
   border: 0;
   border-radius: 6px;
   background: transparent;
-  box-shadow: 0 0 0 1px var(--rule), 0 2px 8px rgb(0 0 0 / 0.12);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 2px 8px rgb(0 0 0 / 0.12);
   overflow: hidden;
   cursor: pointer;
 }
 
 .page-strip__item[data-current='true'] .page-strip__thumb {
-  box-shadow: 0 0 0 2px var(--solid), 0 2px 8px rgb(0 0 0 / 0.12);
+  box-shadow:
+    0 0 0 2px var(--solid),
+    0 2px 8px rgb(0 0 0 / 0.12);
 }
 
 .page-strip__picture {
@@ -1330,12 +1335,16 @@ input:focus-visible,
   border-radius: 4px;
   overflow: hidden;
   background: transparent;
-  box-shadow: 0 0 0 1px var(--rule), 0 2px 6px rgb(0 0 0 / 0.12);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 2px 6px rgb(0 0 0 / 0.12);
   cursor: pointer;
 }
 
 .page-panel__list li[data-current='true'] .page-panel__thumb {
-  box-shadow: 0 0 0 2px var(--solid), 0 2px 6px rgb(0 0 0 / 0.12);
+  box-shadow:
+    0 0 0 2px var(--solid),
+    0 2px 6px rgb(0 0 0 / 0.12);
 }
 
 .page-panel__number {

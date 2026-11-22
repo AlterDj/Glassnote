@@ -11,7 +11,15 @@ const THUMB_W = 132;
  * Class mode's page strip: every page as a small picture. Tap one to go to it; its menu
  * moves it up or down, duplicates or deletes it. Each change is one step to undo.
  */
-export function PageStrip({ engine, onClose, onHeader }: { engine: Engine; onClose(): void; onHeader?(page: number): void }) {
+export function PageStrip({
+  engine,
+  onClose,
+  onHeader,
+}: {
+  engine: Engine;
+  onClose(): void;
+  onHeader?(page: number): void;
+}) {
   // Pictures are drawn again whenever the note changes.
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -84,8 +92,15 @@ export function PageStrip({ engine, onClose, onHeader }: { engine: Engine; onClo
       {menu !== null && menu < rects.length && (
         <div className="page-strip__actions" role="toolbar" aria-label={`Page ${menu + 1}`}>
           <span className="page-strip__which">Page {menu + 1}</span>
-          <button type="button" className="action" disabled={menu === 0} onClick={() => act(() => engine.movePage(menu, menu - 1))}>
-            <span aria-hidden="true" className="page-strip__arrow">↑</span>
+          <button
+            type="button"
+            className="action"
+            disabled={menu === 0}
+            onClick={() => act(() => engine.movePage(menu, menu - 1))}
+          >
+            <span aria-hidden="true" className="page-strip__arrow">
+              ↑
+            </span>
             <span>Up</span>
           </button>
           <button
@@ -94,7 +109,9 @@ export function PageStrip({ engine, onClose, onHeader }: { engine: Engine; onClo
             disabled={menu === rects.length - 1}
             onClick={() => act(() => engine.movePage(menu, menu + 1))}
           >
-            <span aria-hidden="true" className="page-strip__arrow">↓</span>
+            <span aria-hidden="true" className="page-strip__arrow">
+              ↓
+            </span>
             <span>Down</span>
           </button>
           <button type="button" className="action" onClick={() => act(() => engine.duplicatePage(menu))}>
@@ -145,7 +162,14 @@ export function Thumb({
     // Drawn a moment later, so opening the strip never waits for the pictures.
     const id = requestAnimationFrame(() => {
       const snap = engine.snapshot();
-      const canvas = renderPageThumb(engine.pageElements(index), snap.paper, engine.pageRects()[index], engine.loadedImage, w, h);
+      const canvas = renderPageThumb(
+        engine.pageElements(index),
+        snap.paper,
+        engine.pageRects()[index],
+        engine.loadedImage,
+        w,
+        h,
+      );
       canvas.className = 'page-strip__canvas';
       host.replaceChildren(canvas);
     });

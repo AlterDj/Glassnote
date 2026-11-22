@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { ImageElement, Paper, SceneElement } from '../engine/types';
 import { applyChange, assetsIn, diff } from './sync';
 
-const pic = (id: string, cx = 0, asset = 'a'): ImageElement => ({ id, type: 'image', cx, cy: 0, w: 10, h: 10, rotation: 0, assetId: asset });
+const pic = (id: string, cx = 0, asset = 'a'): ImageElement => ({
+  id,
+  type: 'image',
+  cx,
+  cy: 0,
+  w: 10,
+  h: 10,
+  rotation: 0,
+  assetId: asset,
+});
 const ids = (els: SceneElement[]) => els.map((e) => e.id);
 
 describe('live sync', () => {
@@ -66,6 +75,14 @@ describe('live sync', () => {
     const next = { ...paper, color: '#000' } as Paper;
     expect(diff([], [], paper, next)?.paper).toBe(next);
     expect(diff([], [], paper, paper)).toBeNull();
-    expect(assetsIn({ upserts: [{ el: pic('x', 0, 'p1'), after: null }, { el: pic('y', 0, 'p1'), after: 'x' }], removes: [] })).toEqual(['p1']);
+    expect(
+      assetsIn({
+        upserts: [
+          { el: pic('x', 0, 'p1'), after: null },
+          { el: pic('y', 0, 'p1'), after: 'x' },
+        ],
+        removes: [],
+      }),
+    ).toEqual(['p1']);
   });
 });

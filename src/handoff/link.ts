@@ -10,7 +10,17 @@
 
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
-import { agreedTimes, applyHandoff, clearMarks, describeHandoff, deviceName, packNotes, payloadBytes, payloadFrom, rememberAgreed } from './payload';
+import {
+  agreedTimes,
+  applyHandoff,
+  clearMarks,
+  describeHandoff,
+  deviceName,
+  packNotes,
+  payloadBytes,
+  payloadFrom,
+  rememberAgreed,
+} from './payload';
 import { appAddress, codeOf, keyOf, meetingIdOf, newSecret, open, qrTextOf, seal, secretFromCode } from './seal';
 
 export type Stage = 'preparing' | 'waiting' | 'connecting' | 'sending' | 'receiving' | 'saving' | 'done' | 'error';
@@ -92,7 +102,13 @@ type Handler = (conn: DataConnection, ctx: Ctx) => void;
  * Bring two devices together under the code's meeting place, then hand the connection
  * to `prepare`'s handler. Returns a way to stop.
  */
-function meet(secret: Uint8Array, how: 'host' | 'join', sending: boolean, onStatus: (s: Status) => void, prepare: () => Promise<Handler>): () => void {
+function meet(
+  secret: Uint8Array,
+  how: 'host' | 'join',
+  sending: boolean,
+  onStatus: (s: Status) => void,
+  prepare: () => Promise<Handler>,
+): () => void {
   let peer: Peer | null = null;
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -203,7 +219,8 @@ function sender(secret: Uint8Array, noteIds: string[], onStatus: (s: Status) => 
         ctx.status({ stage: 'sending', progress: 0 });
         const n = Math.max(1, Math.ceil(sealed.length / PIECE));
         conn.send({ t: 'start', n, size: sealed.length, from: deviceName() } satisfies Message);
-        for (let i = 0; i < n; i++) conn.send({ t: 'part', i, b: sealed.slice(i * PIECE, (i + 1) * PIECE) } satisfies Message);
+        for (let i = 0; i < n; i++)
+          conn.send({ t: 'part', i, b: sealed.slice(i * PIECE, (i + 1) * PIECE) } satisfies Message);
         conn.send({ t: 'end' } satisfies Message);
       });
       conn.on('data', (raw) => {
@@ -265,7 +282,10 @@ function receiver(secret: Uint8Array): () => Promise<Handler> {
               ctx.finish({ stage: 'done', message: describeHandoff(result) }, 800);
             } catch (err) {
               console.error('Handoff could not be opened', err);
-              conn.send({ t: 'fail', message: "The other device couldn't open the notes. Try again." } satisfies Message);
+              conn.send({
+                t: 'fail',
+                message: "The other device couldn't open the notes. Try again.",
+              } satisfies Message);
               setTimeout(() => ctx.fail("The notes couldn't be opened. Try again."), 300);
             }
           })();

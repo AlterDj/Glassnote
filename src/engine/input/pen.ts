@@ -46,8 +46,20 @@ const listeners = new Set<() => void>();
 
 export function noteInput(e: PointerLike): void {
   const tilt = Math.round(Math.hypot(e.tiltX ?? 0, e.tiltY ?? 0));
-  const next = { type: e.pointerType || 'unknown', pen: looksLikePen(e), pressure: Math.round(e.pressure * 100) / 100, tilt };
-  if (last && last.type === next.type && last.pen === next.pen && last.pressure === next.pressure && last.tilt === next.tilt) return;
+  const next = {
+    type: e.pointerType || 'unknown',
+    pen: looksLikePen(e),
+    pressure: Math.round(e.pressure * 100) / 100,
+    tilt,
+  };
+  if (
+    last &&
+    last.type === next.type &&
+    last.pen === next.pen &&
+    last.pressure === next.pressure &&
+    last.tilt === next.tilt
+  )
+    return;
   last = next;
   for (const fn of listeners) fn();
 }

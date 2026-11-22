@@ -16,8 +16,14 @@ const cross = (ax: number, ay: number, bx: number, by: number, cx: number, cy: n
 
 /** Squared distance between segments a–b and c–d (0 when they cross). */
 function segSegDist2(
-  ax: number, ay: number, bx: number, by: number,
-  cx: number, cy: number, dx: number, dy: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
 ): number {
   const d1 = cross(cx, cy, dx, dy, ax, ay);
   const d2 = cross(cx, cy, dx, dy, bx, by);
@@ -37,11 +43,7 @@ function segSegDist2(
  * stroke's ink? Tests against the stroke's segments, not just its points, so strokes
  * drawn zoomed far out (sparse points) are still caught.
  */
-export function strokeHit(
-  el: StrokeElement,
-  ax: number, ay: number, bx: number, by: number,
-  r: number,
-): boolean {
+export function strokeHit(el: StrokeElement, ax: number, ay: number, bx: number, by: number, r: number): boolean {
   const reach = r + el.size / 2;
   const reach2 = reach * reach;
   const p = el.points;
@@ -53,10 +55,7 @@ export function strokeHit(
 }
 
 /** Where segment a–b crosses the circle, as fractions along the segment, ascending. */
-function circleCrossings(
-  ax: number, ay: number, bx: number, by: number,
-  cx: number, cy: number, r: number,
-): number[] {
+function circleCrossings(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, r: number): number[] {
   const dx = bx - ax;
   const dy = by - ay;
   const fx = ax - cx;
@@ -80,12 +79,7 @@ function circleCrossings(
  * left as separate strokes, cut exactly at the circle's edge. Returns null when the
  * circle does not touch the stroke, and [] when nothing is left.
  */
-export function erasePartial(
-  el: StrokeElement,
-  cx: number,
-  cy: number,
-  r: number,
-): StrokeElement[] | null {
+export function erasePartial(el: StrokeElement, cx: number, cy: number, r: number): StrokeElement[] | null {
   const p = el.points;
   const n = p.length / 3;
   const r2 = r * r;

@@ -46,7 +46,8 @@ export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500
       timer = setTimeout(later, 300);
       return;
     }
-    const idle = (globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const idle = (globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number })
+      .requestIdleCallback;
     if (idle) idle(() => void write(), { timeout: 1000 });
     else void write();
   }

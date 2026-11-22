@@ -39,8 +39,7 @@ export interface SvgSource {
   measure: Measure;
 }
 
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const n = (v: number) => String(+v.toFixed(2));
 
@@ -100,7 +99,9 @@ function richLines(
     const y = top + lh * (i + 0.5);
     for (const p of line.pieces) {
       const st = pieceStyle(base, p.flags);
-      const deco = [hasFlag(p.flags, 'u') && 'underline', hasFlag(p.flags, 's') && 'line-through'].filter(Boolean).join(' ');
+      const deco = [hasFlag(p.flags, 'u') && 'underline', hasFlag(p.flags, 's') && 'line-through']
+        .filter(Boolean)
+        .join(' ');
       spans +=
         `<tspan x="${n(start + p.x)}" y="${n(y)}"` +
         (st.weight !== base.weight ? ` font-weight="${st.weight}"` : '') +
@@ -140,7 +141,16 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
         inner +=
           `<clipPath id="${esc(clip)}"><rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}"/></clipPath>` +
           `<g clip-path="url(#${esc(clip)})">` +
-          richLines(fit.rich, fit.fontSize, x + fit.pad, top, stickyInk(el.color), style, el.align, el.w - fit.pad * 2) +
+          richLines(
+            fit.rich,
+            fit.fontSize,
+            x + fit.pad,
+            top,
+            stickyInk(el.color),
+            style,
+            el.align,
+            el.w - fit.pad * 2,
+          ) +
           '</g>';
       }
       return `${open}${inner}</g>`;
@@ -244,7 +254,9 @@ export function buildSvg(src: SvgSource, bounds: Bounds): string {
   const frames = src.elements.filter(isFrame);
   for (const f of frames) {
     const r = frameRect(f);
-    out.push(`<clipPath id="frame-${esc(f.id)}"><rect x="${n(r.minX)}" y="${n(r.minY)}" width="${n(r.maxX - r.minX)}" height="${n(r.maxY - r.minY)}"/></clipPath>`);
+    out.push(
+      `<clipPath id="frame-${esc(f.id)}"><rect x="${n(r.minX)}" y="${n(r.minY)}" width="${n(r.maxX - r.minX)}" height="${n(r.maxY - r.minY)}"/></clipPath>`,
+    );
   }
   for (const el of src.elements) {
     const f = frames.length ? frameOf(el, frames) : null;
@@ -259,9 +271,7 @@ export function buildSvg(src: SvgSource, bounds: Bounds): string {
     // Pencil grain is a texture and cannot be carried over; it becomes a slightly lighter line.
     const opacity = (spec.grain ? spec.opacity * 0.8 : spec.opacity) * (el.opacity ?? 1);
     const alpha = opacity < 1 ? ` fill-opacity="${n(opacity)}"` : '';
-    out.push(
-      `<path d="${strokePathData(el, true)}" fill="${resolveColor(el.color, paperDark)}"${alpha}${blend}/>`,
-    );
+    out.push(`<path d="${strokePathData(el, true)}" fill="${resolveColor(el.color, paperDark)}"${alpha}${blend}/>`);
     if (f) out.push('</g>');
   }
   out.push('</g>', '</svg>');

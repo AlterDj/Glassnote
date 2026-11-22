@@ -17,7 +17,14 @@ function zigzag(x: number, y: number, w: number, n: number, drift = 3): number[]
   return pts;
 }
 
-const stroke = (id: string, points: number[]): StrokeElement => ({ id, type: 'stroke', pen: 'fountain', color: 'ink', size: 2, points });
+const stroke = (id: string, points: number[]): StrokeElement => ({
+  id,
+  type: 'stroke',
+  pen: 'fountain',
+  color: 'ink',
+  size: 2,
+  points,
+});
 const word = (text: string, x: number, y: number) =>
   typesetWord(text, { x, baseline: y, xHeight: 16, style: 'print', pen: 'fountain', color: 'ink', size: 2 });
 

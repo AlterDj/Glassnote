@@ -2,8 +2,30 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '../store/db';
 import type { ImageElement } from '../engine/types';
-import { applyHandoff, changedAreas, clearMarks, joinAreas, marksFor, mergeChoice, packNotes, payloadBytes, payloadFrom } from './payload';
-import { codeOf, formatCode, handoffLink, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
+import {
+  applyHandoff,
+  changedAreas,
+  clearMarks,
+  joinAreas,
+  marksFor,
+  mergeChoice,
+  packNotes,
+  payloadBytes,
+  payloadFrom,
+} from './payload';
+import {
+  codeOf,
+  formatCode,
+  handoffLink,
+  keyOf,
+  meetingIdOf,
+  newSecret,
+  open,
+  qrTextOf,
+  receiveCodeFrom,
+  seal,
+  secretFromCode,
+} from './seal';
 
 describe('the handoff code', () => {
   it('reads back the same secret, typed or scanned, in any case and with spaces', async () => {
@@ -122,7 +144,10 @@ describe('merging handed notes', () => {
 
     // As if arriving on a device where the note was also changed since the last handoff.
     await saveNote({ ...meta, title: 'Biology', updatedAt: 150 }, []);
-    const arriving = { ...roundTrip, notes: [{ ...roundTrip.notes[0], meta: { ...roundTrip.notes[0].meta, updatedAt: 160 } }] };
+    const arriving = {
+      ...roundTrip,
+      notes: [{ ...roundTrip.notes[0], meta: { ...roundTrip.notes[0].meta, updatedAt: 160 } }],
+    };
     const r = await applyHandoff(arriving, { [meta.id]: 120 }, 'phone');
     expect(r.both).toBe(1);
     const titles = (await listNotes()).map((n) => n.title);
@@ -133,12 +158,31 @@ describe('merging handed notes', () => {
   });
 
   it('refuses a backup that was not sent as a handoff', () => {
-    const bytes = new TextEncoder().encode(JSON.stringify({ app: 'glassnote', version: 1, kind: 'library', notes: [], folders: [], assets: {}, exportedAt: 0 }));
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        app: 'glassnote',
+        version: 1,
+        kind: 'library',
+        notes: [],
+        folders: [],
+        assets: {},
+        exportedAt: 0,
+      }),
+    );
     expect(() => payloadFrom(bytes)).toThrow();
   });
 });
 
-const pic = (id: string, cx: number, cy: number, w = 10): ImageElement => ({ id, type: 'image', cx, cy, w, h: w, rotation: 0, assetId: 'a' });
+const pic = (id: string, cx: number, cy: number, w = 10): ImageElement => ({
+  id,
+  type: 'image',
+  cx,
+  cy,
+  w,
+  h: w,
+  rotation: 0,
+  assetId: 'a',
+});
 
 describe('marking what another device changed', () => {
   it('finds what was added, changed and taken away, and nothing when unchanged', () => {
@@ -156,7 +200,10 @@ describe('marking what another device changed', () => {
   it('joins nearby areas into one mark, top to bottom, and never more than the limit', () => {
     const words = [0, 1, 2, 3].map((i) => ({ minX: i * 40, minY: 0, maxX: i * 40 + 30, maxY: 20 }));
     expect(joinAreas(words)).toEqual([{ minX: 0, minY: 0, maxX: 150, maxY: 20 }]);
-    const far = [{ minX: 0, minY: 900, maxX: 10, maxY: 910 }, { minX: 0, minY: 0, maxX: 10, maxY: 10 }];
+    const far = [
+      { minX: 0, minY: 900, maxX: 10, maxY: 910 },
+      { minX: 0, minY: 0, maxX: 10, maxY: 10 },
+    ];
     expect(joinAreas(far).map((b) => b.minY)).toEqual([0, 900]);
     const many = Array.from({ length: 50 }, (_, i) => ({ minX: i * 100, minY: 0, maxX: i * 100 + 10, maxY: 10 }));
     expect(joinAreas(many, 24, 20).length).toBeLessThanOrEqual(20);
@@ -182,7 +229,15 @@ describe('marking what another device changed', () => {
     expect(await marksFor(meta.id)).toBeNull();
 
     const fresh = 'brand-new-note';
-    await applyHandoff({ ...arriving([pic('z', 0, 0)], 50), notes: [{ meta: { ...meta, id: fresh, updatedAt: 50 }, elements: [pic('z', 0, 0)] }] }, {}, 'computer', 'phone');
+    await applyHandoff(
+      {
+        ...arriving([pic('z', 0, 0)], 50),
+        notes: [{ meta: { ...meta, id: fresh, updatedAt: 50 }, elements: [pic('z', 0, 0)] }],
+      },
+      {},
+      'computer',
+      'phone',
+    );
     expect(await marksFor(fresh)).toBeNull();
   });
 });

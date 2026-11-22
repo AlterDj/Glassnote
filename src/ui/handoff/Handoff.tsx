@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import jsQR from 'jsqr';
-import { startReceiving, startSending, startSendingTo, startShowingToReceive, type Showing, type Status } from '../../handoff/link';
+import {
+  startReceiving,
+  startSending,
+  startSendingTo,
+  startShowingToReceive,
+  type Showing,
+  type Status,
+} from '../../handoff/link';
 import { handoffLink, secretFromCode } from '../../handoff/seal';
 import type { NoteMeta } from '../../store/db';
 import { Segmented } from '../controls/controls';
@@ -31,7 +38,13 @@ function statusLine(s: Status | null): string {
 function Progress({ status }: { status: Status | null }) {
   if (!status || (status.stage !== 'sending' && status.stage !== 'receiving')) return null;
   return (
-    <div className="handoff__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((status.progress ?? 0) * 100)}>
+    <div
+      className="handoff__bar"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((status.progress ?? 0) * 100)}
+    >
       <span style={{ width: `${Math.round((status.progress ?? 0) * 100)}%` }} />
     </div>
   );
@@ -40,7 +53,10 @@ function Progress({ status }: { status: Status | null }) {
 function StatusLine({ status }: { status: Status | null }) {
   return (
     <>
-      <p className={status?.stage === 'error' ? 'handoff__status handoff__status--error' : 'handoff__status'} role="status">
+      <p
+        className={status?.stage === 'error' ? 'handoff__status handoff__status--error' : 'handoff__status'}
+        role="status"
+      >
         {statusLine(status)}
       </p>
       <Progress status={status} />
@@ -61,7 +77,13 @@ function Foot({ status, onClose }: { status: Status | null; onClose(): void }) {
 }
 
 /** A code to scan, and the same code in letters, while it is still waiting for the other device. */
-export function ShowCode({ showing, note }: { showing: Pick<Showing, 'code' | 'qrText'> | null | undefined; note: string }) {
+export function ShowCode({
+  showing,
+  note,
+}: {
+  showing: Pick<Showing, 'code' | 'qrText'> | null | undefined;
+  note: string;
+}) {
   const svg = useMemo(() => {
     if (!showing) return '';
     const qr = qrcode(0, 'M');
@@ -117,7 +139,17 @@ const moving = (s: Status | null) => !!s && s.stage !== 'waiting' && s.stage !==
  * code for the other device to scan, or, with `to` (the other device showed its code and
  * this one scanned it), send them straight there.
  */
-export function HandoffPanel({ noteIds, notes, to, onClose }: { noteIds: string[] | null; notes?: NoteMeta[]; to?: string; onClose(): void }) {
+export function HandoffPanel({
+  noteIds,
+  notes,
+  to,
+  onClose,
+}: {
+  noteIds: string[] | null;
+  notes?: NoteMeta[];
+  to?: string;
+  onClose(): void;
+}) {
   const [chosen, setChosen] = useState<string[] | null>(noteIds);
   /** Null until changed: the three most recently changed notes. */
   const [picked, setPicked] = useState<Set<string> | null>(null);
@@ -185,7 +217,10 @@ export function HandoffPanel({ noteIds, notes, to, onClose }: { noteIds: string[
   return (
     <div className="handoff">
       {!target && !over && !moving(status) && (
-        <ShowCode showing={showing} note="Scan this with your other device’s camera, or type the code there under Receive." />
+        <ShowCode
+          showing={showing}
+          note="Scan this with your other device’s camera, or type the code there under Receive."
+        />
       )}
       <StatusLine status={status} />
       {!to && status?.stage !== 'done' && !moving(status) && (
@@ -204,7 +239,8 @@ export function HandoffPanel({ noteIds, notes, to, onClose }: { noteIds: string[
 interface Detector {
   detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>;
 }
-const BarcodeDetectorCtor = (globalThis as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+const BarcodeDetectorCtor = (globalThis as { BarcodeDetector?: new (o: { formats: string[] }) => Detector })
+  .BarcodeDetector;
 
 /** A laptop or tablet shows a code by default; a phone scans one. */
 function showsByDefault(): boolean {
@@ -264,7 +300,14 @@ export function ReceivePanel({
         />
       )}
       {code ? (
-        <ScanToReceive key={`code-${typed?.n ?? 0}`} status={status} onStatus={report} initialCode={code} onSendTo={onSendTo} onJoin={onJoin} />
+        <ScanToReceive
+          key={`code-${typed?.n ?? 0}`}
+          status={status}
+          onStatus={report}
+          initialCode={code}
+          onSendTo={onSendTo}
+          onJoin={onJoin}
+        />
       ) : mode === 'show' ? (
         <ShowToReceive key="show" status={status} onStatus={report} />
       ) : (
@@ -369,7 +412,8 @@ function ScanToReceive({
           canvas.height = v.videoHeight;
           const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
           ctx.drawImage(v, 0, 0);
-          text = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data ?? null;
+          text =
+            jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data ?? null;
         }
       } catch {
         text = null;
@@ -408,8 +452,12 @@ function ScanToReceive({
   if (started || initialCode) return null;
   return (
     <>
-      <p className="sheet__note">On the other device, choose “Hand off” (or Receive → Show a code), then point this camera at the code.</p>
-      {camera !== 'off' && !initialCode && <video ref={video} className="handoff__video" muted playsInline aria-label="Camera, looking for the code" />}
+      <p className="sheet__note">
+        On the other device, choose “Hand off” (or Receive → Show a code), then point this camera at the code.
+      </p>
+      {camera !== 'off' && !initialCode && (
+        <video ref={video} className="handoff__video" muted playsInline aria-label="Camera, looking for the code" />
+      )}
       {camera === 'off' && <p className="sheet__note">The camera isn't available here: type the code below.</p>}
     </>
   );

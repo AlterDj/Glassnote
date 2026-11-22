@@ -24,10 +24,7 @@ export interface ImportedPdf {
  * Draw each page of a PDF to a picture and store it. The reader is loaded only when a PDF
  * is first opened, and runs on the main thread so the app stays a single file.
  */
-export async function importPdf(
-  file: Blob,
-  onProgress?: (done: number, total: number) => void,
-): Promise<ImportedPdf> {
+export async function importPdf(file: Blob, onProgress?: (done: number, total: number) => void): Promise<ImportedPdf> {
   const pdfjs = await import('pdfjs-dist');
   const scope = globalThis as { pdfjsWorker?: unknown };
   scope.pdfjsWorker ??= await import('pdfjs-dist/build/pdf.worker.mjs');
@@ -56,9 +53,7 @@ export async function importPdf(
       await page.render({ canvas, canvasContext: ctx, viewport }).promise;
       page.cleanup();
 
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', 0.88),
-      );
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
       // Free the pixels now rather than whenever the collector gets round to it.
       canvas.width = 0;
       canvas.height = 0;

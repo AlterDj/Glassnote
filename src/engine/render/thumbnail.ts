@@ -9,11 +9,7 @@ export const THUMB_WIDTH = 360;
 export const THUMB_HEIGHT = 450;
 
 /** The view a thumbnail shows: everything on the note, never enlarged past life size. */
-export function thumbnailCamera(
-  elements: readonly SceneElement[],
-  width: number,
-  height: number,
-): Camera {
+export function thumbnailCamera(elements: readonly SceneElement[], width: number, height: number): Camera {
   const all = unionBounds(elements);
   if (!all) return { x: 0, y: 0, zoom: 1 };
   const pad = Math.round(width * 0.08);

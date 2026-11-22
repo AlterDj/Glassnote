@@ -81,12 +81,7 @@ export function lineEnds(b: Box): [number, number, number, number] {
 /** Is the world point on the element, within `tol` world units? */
 export function hitElement(el: SceneElement, x: number, y: number, tol: number): boolean {
   const bounds = boundsOf(el);
-  if (
-    x < bounds.minX - tol ||
-    x > bounds.maxX + tol ||
-    y < bounds.minY - tol ||
-    y > bounds.maxY + tol
-  ) {
+  if (x < bounds.minX - tol || x > bounds.maxX + tol || y < bounds.minY - tol || y > bounds.maxY + tol) {
     return false;
   }
 

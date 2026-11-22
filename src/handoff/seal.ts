@@ -148,7 +148,10 @@ export function formatCode(input: string): { text: string; complete: boolean; va
     const valid = secretFromCode(input) !== null;
     return { text: input.trim(), complete: valid, valid };
   }
-  const chars = [...input.toUpperCase().replace(/O/g, '0')].filter((c) => ALPHABET.includes(c)).slice(0, 17).join('');
+  const chars = [...input.toUpperCase().replace(/O/g, '0')]
+    .filter((c) => ALPHABET.includes(c))
+    .slice(0, 17)
+    .join('');
   const groups = chars.slice(0, 16).match(/.{1,4}/g) ?? [];
   let text = groups.join('-');
   if (chars.length === 17) text += `-${chars[16]}`;
@@ -175,7 +178,9 @@ const enc = new TextEncoder();
 
 /** The id the two devices meet under: from the secret, revealing nothing of the key. */
 export async function meetingIdOf(secret: Uint8Array): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...enc.encode('glassnote meeting'), ...secret])));
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new Uint8Array([...enc.encode('glassnote meeting'), ...secret])),
+  );
   return 'glassnote-' + [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -210,6 +215,8 @@ export async function seal(key: CryptoKey, bytes: Uint8Array): Promise<Uint8Arra
 /** Opened and decompressed. Throws when the key is not the one it was sealed with. */
 export async function open(key: CryptoKey, sealed: Uint8Array): Promise<Uint8Array> {
   const iv = sealed.slice(0, 12);
-  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, sealed.slice(12) as BufferSource));
+  const plain = new Uint8Array(
+    await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, sealed.slice(12) as BufferSource),
+  );
   return through(plain, new DecompressionStream('gzip'));
 }
