@@ -87,14 +87,20 @@ type Menu =
   | { kind: 'new-note'; from: DOMRect }
   /** Handing notes to another device: these, or pick them. */
   | { kind: 'handoff'; ids: string[] | null }
-  | { kind: 'receive' }
+  | { kind: 'receive'; code?: string }
   | null;
 
 export function Library({
   onOpen,
+  receiveCode,
+  onReceiveCode,
 }: {
   /** Open a note; `from` is where its card sits on screen, for the opening animation. */
   onOpen(id: string, from?: DOMRect): void;
+  /** A handoff code from a link the app was opened with: received at once. */
+  receiveCode?: string | null;
+  /** The code has been taken up. */
+  onReceiveCode?(): void;
 }) {
   const dark = useSystemDark();
   const tutorialSeen = useSettings((s) => s.tutorialSeen);
@@ -151,6 +157,13 @@ export function Library({
       held.clear();
     };
   }, [refresh]);
+
+  // Opened by a handoff link: receive straight away.
+  useEffect(() => {
+    if (!receiveCode) return;
+    setMenu({ kind: 'receive', code: receiveCode });
+    onReceiveCode?.();
+  }, [receiveCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A remembered folder may have been deleted since.
   const folder = folders.find((f) => f.id === prefs.folderId) ?? null;
@@ -282,6 +295,15 @@ export function Library({
             </p>
           </div>
           <div className="library__actions glass pill">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Receive notes from another device"
+              aria-expanded={menu?.kind === 'receive'}
+              onClick={() => setMenu({ kind: 'receive' })}
+            >
+              <ReceiveIcon />
+            </button>
             <button
               type="button"
               className="icon-button"
@@ -508,8 +530,8 @@ export function Library({
           </Sheet>
         )}
         {menu?.kind === 'receive' && (
-          <Sheet key="receive" title="Receive from another device" onClose={() => setMenu(null)}>
-            <ReceivePanel onReceived={() => void refresh()} onClose={() => setMenu(null)} />
+          <Sheet key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
+            <ReceivePanel initialCode={menu.code} onReceived={() => void refresh()} onClose={() => setMenu(null)} />
           </Sheet>
         )}
         {menu?.kind === 'new-note' && (

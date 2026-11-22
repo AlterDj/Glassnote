@@ -6,6 +6,7 @@ import { useSettings } from './ui/state/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from './store/db';
 import { Editor } from './ui/Editor/Editor';
 import { Library } from './ui/Library/Library';
+import { RECEIVE_HASH, receiveCodeFrom } from './handoff/seal';
 
 type View =
   | { kind: 'loading' }
@@ -32,6 +33,21 @@ function remembered(): string | null {
   }
 }
 
+/**
+ * A handoff code the app was opened with (a scanned link, `#receive=…`), taken out of
+ * the address so it stays in neither the address bar nor the history.
+ */
+function takeReceiveCode(): string | null {
+  try {
+    if (!location.hash.startsWith(RECEIVE_HASH)) return null;
+    const code = receiveCodeFrom(location.hash);
+    history.replaceState(history.state, '', location.pathname + location.search);
+    return code || null;
+  } catch {
+    return null;
+  }
+}
+
 const SCREEN_SPRING = { type: 'spring', stiffness: 330, damping: 34 } as const;
 const OPEN = 'inset(0px 0px 0px 0px round 0px)';
 
@@ -49,6 +65,9 @@ function clipFrom(rect: DOMRect | undefined): string {
 
 export function App() {
   const [view, setView] = useState<View>({ kind: 'loading' });
+  /** A handoff code from a link that opened the app, waiting to be received. */
+  const [receiveCode, setReceiveCode] = useState<string | null>(() => takeReceiveCode());
+  const receiving = useRef(receiveCode !== null);
   // Where on screen the open note came from; it closes back to the same place.
   const [origin, setOrigin] = useState(() => clipFrom(undefined));
   const viewRef = useRef(view);
@@ -85,7 +104,8 @@ export function App() {
   useEffect(() => {
     let alive = true;
     requestPersistence();
-    startUp(remembered())
+    // Opened by a handoff link: the library, where the notes will land.
+    startUp(receiving.current ? null : remembered())
       .then((note) => {
         if (!alive) return;
         if (note) show(note);
@@ -108,6 +128,18 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.hand = leftHanded ? 'left' : 'right';
   }, [leftHanded]);
+
+  // A handoff link opened while the app was already open.
+  useEffect(() => {
+    const onHash = () => {
+      const code = takeReceiveCode();
+      if (!code) return;
+      setReceiveCode(code);
+      if (viewRef.current.kind === 'editor') void toLibrary();
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [toLibrary]);
 
   // The system back gesture closes the open note.
   useEffect(() => {
@@ -157,7 +189,7 @@ export function App() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
         >
-          <Library onOpen={open} />
+          <Library onOpen={open} receiveCode={receiveCode} onReceiveCode={() => setReceiveCode(null)} />
         </motion.div>
       )}
       {view.kind === 'editor' && (
