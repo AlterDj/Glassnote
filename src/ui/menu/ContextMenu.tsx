@@ -15,6 +15,8 @@ import {
   PagesIcon,
   PaperIcon,
   PasteIcon,
+  RenameIcon,
+  ShareIcon,
   TrashIcon,
   UnlockIcon,
 } from '../icons';
@@ -57,6 +59,8 @@ export function ContextMenu({
   onPaste,
   onCopyPicture,
   onPaper,
+  onExport,
+  onRename,
   onClose,
 }: {
   engine: Engine;
@@ -67,6 +71,8 @@ export function ContextMenu({
   onPaste(): void;
   onCopyPicture(): void;
   onPaper(): void;
+  onExport(): void;
+  onRename(frame: { id: string; name: string }): void;
   onClose(): void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -105,6 +111,14 @@ export function ContextMenu({
       transition={SPRING}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {object && selection?.frame && !locked && (
+        <>
+          <Item icon={<RenameIcon />} label="Rename frame" onClick={run(() => onRename(selection.frame!))} />
+          <Item icon={<ShareIcon />} label="Export frame" onClick={run(onExport)} />
+          <Item icon={<UngroupIcon />} label="Remove frame, keep contents" onClick={run(() => engine.removeFramesKeepContents())} />
+          <Rule />
+        </>
+      )}
       {object ? (
         <>
           {!locked && <Item icon={<CutIcon />} label="Cut" keys={`${MOD} X`} onClick={run(() => onCopy(true))} />}

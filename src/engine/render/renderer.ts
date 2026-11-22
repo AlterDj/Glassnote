@@ -1,3 +1,6 @@
+import { frameOf, frameRect, isFrame, LABEL_GAP } from '../frames';
+import type { FrameElement } from '../types';
+import { TEXT_FONTS } from '../text';
 import { boundsOf, intersects, unionBounds } from '../geometry';
 import { activePages, deskColor, pageCount, pageIndexAt, pageOf, pageRect, type PageSetup } from '../pageSetup';
 import { strokePathData } from '../ink/outline';
@@ -28,7 +31,7 @@ export interface LiveLayer {
   /** The lasso loop so far, flat [x, y, …] in world units. */
   lasso: number[] | null;
   /** Frame around the current selection; handles are hidden for locked selections. */
-  frame: { box: Box; handles: boolean; sides?: boolean | 'ew' } | null;
+  frame: { box: Box; handles: boolean; sides?: boolean | 'ew'; rotate?: boolean } | null;
   /** The rectangle a mouse is dragging out to select, in world units. */
   marquee?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** An outline round what a resting mouse would pick, in world units. */
@@ -136,10 +139,25 @@ export class Renderer {
       else paintBox(ctx, el, full);
     };
     if (!setup) {
+      const frames = elements.filter(isFrame);
       for (const el of elements) {
         const b = boundsOf(el);
-        if (intersects(b, view)) paint(el, b);
+        if (!intersects(b, view)) continue;
+        const f = frames.length ? frameOf(el, frames) : null;
+        if (!f) {
+          paint(el, b);
+          continue;
+        }
+        // Whatever is in a frame is cut at its edge.
+        const r = frameRect(f);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+        ctx.clip();
+        paint(el, b);
+        ctx.restore();
       }
+      if (env.frameChrome) this.drawFrameNames(ctx, cam, frames, paperDark, view);
       return;
     }
     // On pages, each thing is cut at the edges of its own page: nothing shows on the desk
@@ -163,6 +181,25 @@ export class Renderer {
       for (const { el, b } of list) paint(el, b);
       ctx.restore();
     }
+  }
+
+  /** Each frame's name, small above its top-left corner, the same size at any zoom. */
+  private drawFrameNames(ctx: CanvasRenderingContext2D, cam: Camera, frames: readonly FrameElement[], dark: boolean, view: Bounds): void {
+    ctx.save();
+    ctx.font = `600 ${12 / cam.zoom}px ${TEXT_FONTS.sans.family}`;
+    ctx.textBaseline = 'bottom';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = dark ? 'rgba(244, 244, 246, 0.62)' : 'rgba(58, 60, 70, 0.7)';
+    for (const f of frames) {
+      const r = frameRect(f);
+      if (!intersects({ ...r, minY: r.minY - 30 / cam.zoom }, view)) continue;
+      const room = r.maxX - r.minX;
+      let name = f.name;
+      // Too long for the frame: shortened with an ellipsis.
+      while (name.length > 1 && ctx.measureText(name).width > room) name = name.slice(0, -2) + '…';
+      ctx.fillText(name, r.minX, r.minY - LABEL_GAP / cam.zoom);
+    }
+    ctx.restore();
   }
 
   drawLive(cam: Camera, layer: LiveLayer, paper: Paper, env: Omit<PaintEnv, 'paperDark'>): void {
@@ -321,11 +358,14 @@ export class Renderer {
       ctx.setLineDash([]);
 
       if (layer.frame.handles) {
-        ctx.beginPath();
-        ctx.moveTo(f.topMid[0], f.topMid[1]);
-        ctx.lineTo(f.rotate[0], f.rotate[1]);
-        ctx.stroke();
-        for (const [x, y] of [...f.corners, f.rotate]) {
+        const turns = layer.frame.rotate !== false;
+        if (turns) {
+          ctx.beginPath();
+          ctx.moveTo(f.topMid[0], f.topMid[1]);
+          ctx.lineTo(f.rotate[0], f.rotate[1]);
+          ctx.stroke();
+        }
+        for (const [x, y] of turns ? [...f.corners, f.rotate] : f.corners) {
           ctx.beginPath();
           ctx.arc(x, y, 6.5, 0, Math.PI * 2);
           ctx.fillStyle = paperDark ? '#1d1f23' : '#ffffff';

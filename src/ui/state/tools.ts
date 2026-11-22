@@ -4,7 +4,7 @@ import { AUTO_INK, PENS } from '../../engine/pens';
 import type { TextFont } from '../../engine/text';
 import type { PenKind, ShapeKind, ShapeStyle, StickySize, TextAlign, ToolConfig } from '../../engine/types';
 
-export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add' | 'hand' | 'laser';
+export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add' | 'hand' | 'laser' | 'frame';
 export type WritingPen = Exclude<PenKind, 'highlighter'>;
 /** What the Add slot places: a sticky note, a text box or one of the shapes. */
 export type AddKind = ShapeKind | 'text' | 'sticky' | 'table';
@@ -214,6 +214,8 @@ export function toolConfig(s: ToolsState): ToolConfig {
       return { type: 'hand' };
     case 'laser':
       return { type: 'laser' };
+    case 'frame':
+      return { type: 'frame' };
     case 'highlighter':
       return {
         type: 'pen',

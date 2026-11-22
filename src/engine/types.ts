@@ -154,7 +154,13 @@ export interface TableElement extends ElementBase, Box {
   inkRows?: number[];
 }
 
-export type BoxElement = ShapeElement | TextElement | StickyElement | ImageElement | TableElement;
+/** A named area on a canvas note; what lies in it moves with it and is cut at its edges. */
+export interface FrameElement extends ElementBase, Box {
+  type: 'frame';
+  name: string;
+}
+
+export type BoxElement = ShapeElement | TextElement | StickyElement | ImageElement | TableElement | FrameElement;
 export type SceneElement = StrokeElement | BoxElement;
 
 export type PaperPattern = 'blank' | 'dots' | 'ruled' | 'grid';
@@ -179,6 +185,8 @@ export type ToolConfig =
   | { type: 'table'; rows: number; cols: number }
   /** Draws a glowing trail that fades away and is never part of the note. */
   | { type: 'laser' }
+  /** Drags out a frame (canvas notes only). */
+  | { type: 'frame' }
   /** Drags the view with any pointer; nothing is drawn. */
   | { type: 'hand' };
 

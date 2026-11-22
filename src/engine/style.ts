@@ -183,7 +183,7 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
   return {
     types: [...new Set(els.map((el) => el.type))],
     shapes: [...new Set(shapes.map((el) => el.kind))],
-    color: sameValue(els.flatMap((el) => (el.type === 'image' || el.type === 'sticky' ? [] : [el.color]))),
+    color: sameValue(els.flatMap((el) => (el.type === 'image' || el.type === 'sticky' || el.type === 'frame' ? [] : [el.color]))),
     noteColor: sameValue(stickies.map((el) => el.color)),
     fill,
     fillStyle: sameValue(closed.filter((el) => el.fill).map((el) => el.fillStyle ?? 'solid')),
