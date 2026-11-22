@@ -577,6 +577,24 @@ export const CaretIcon = () => (
   </svg>
 );
 
+/** A note leaving for another device: a phone with an arrow out. */
+export const HandoffIcon = () => (
+  <Icon>
+    <rect x="3.5" y="4" width="9.5" height="16" rx="2" />
+    <path d="M7 17h2.5" />
+    <path d="M14.5 12h6.5M18 8.5l3.5 3.5-3.5 3.5" />
+  </Icon>
+);
+
+/** A note arriving from another device: an arrow into a phone. */
+export const ReceiveIcon = () => (
+  <Icon>
+    <rect x="11" y="4" width="9.5" height="16" rx="2" />
+    <path d="M14.5 17H17" />
+    <path d="M2.5 12H9M5.5 8.5 9 12l-3.5 3.5" />
+  </Icon>
+);
+
 /** A keyboard: the keyboard shortcuts. */
 export const KeyboardIcon = () => (
   <Icon>
