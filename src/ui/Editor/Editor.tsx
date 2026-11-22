@@ -68,6 +68,7 @@ import { stashFor } from '../../engine/clipboard';
 import { MOD as MOD_KEY } from '../../engine/input/shortcuts';
 import { exportNote } from '../../export';
 import { useMedia } from '../layout';
+import { Sheet, SheetForm } from '@/components/ui/Sheet';
 
 // The touch readout: a switch in Settings, or ?debug / #debug in the address.
 const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
@@ -1213,16 +1214,7 @@ function Chrome({
             }}
           />
         ) : sheet === 'export' ? (
-          <motion.div
-            key="export"
-            className="sheet sheet--top glass"
-            role="dialog"
-            aria-label="Share or export"
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-            transition={SPRING}
-          >
+          <Sheet key="export" anchor="top" label="Share or export">
             <ExportPanel
               title={title}
               load={() => {
@@ -1237,18 +1229,9 @@ function Chrome({
               }}
               noteFile={noteFile}
             />
-          </motion.div>
+          </Sheet>
         ) : sheet === 'import' ? (
-          <motion.div
-            key="import"
-            className="sheet sheet--left glass import-sheet"
-            role="dialog"
-            aria-label="Import"
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-            transition={SPRING}
-          >
+          <Sheet key="import" anchor="left" label="Import" className="import-sheet">
             <div className="rows">
               <button type="button" className="row" onClick={() => pick(fileRef)}>
                 <ImageIcon />
@@ -1282,7 +1265,7 @@ function Chrome({
               Pictures, PDF pages and tables land on this page. Copy a table in Notion, Sheets or Docs and paste it
               here, or press and hold on the page to paste. A note or backup file is added to your library.
             </p>
-          </motion.div>
+          </Sheet>
         ) : sheet === 'paper' ? (
           <PaperSheet key="paper" paper={paper} onChange={onPaper} onPages={() => setSheet('pages')} />
         ) : null}
@@ -1498,37 +1481,19 @@ function Chrome({
 
       <AnimatePresence>
         {liveOpen && onBoard && (
-          <motion.div
-            key="live"
-            className="sheet sheet--left glass"
-            role="dialog"
-            aria-label="Live board"
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-            transition={SPRING}
-          >
+          <Sheet key="live" anchor="left" label="Live board">
             <p className="sheet__label">Live board</p>
             <LivePanel onClose={() => setLiveOpen(false)} />
-          </motion.div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
         {handoffId && (
-          <motion.div
-            key="handoff"
-            className="sheet sheet--left glass"
-            role="dialog"
-            aria-label="Hand off this note"
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-            transition={SPRING}
-          >
+          <Sheet key="handoff" anchor="left" label="Hand off this note">
             <p className="sheet__label">Hand off this note</p>
             <HandoffPanel noteIds={[handoffId]} onClose={() => setHandoffId(null)} />
-          </motion.div>
+          </Sheet>
         )}
       </AnimatePresence>
 
@@ -1897,14 +1862,10 @@ function HeaderEditor({ engine, page, onClose }: { engine: Engine; page: number;
     onClose();
   };
   return (
-    <motion.form
-      className="sheet sheet--top glass header-editor"
-      role="dialog"
-      aria-label={`Header of page ${page + 1}`}
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-      transition={SPRING}
+    <SheetForm
+      anchor="top"
+      label={`Header of page ${page + 1}`}
+      className="header-editor"
       onSubmit={(e) => {
         e.preventDefault();
         save();
@@ -1931,6 +1892,6 @@ function HeaderEditor({ engine, page, onClose }: { engine: Engine; page: number;
           Done
         </button>
       </div>
-    </motion.form>
+    </SheetForm>
   );
 }

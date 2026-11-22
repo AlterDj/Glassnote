@@ -7,7 +7,9 @@ import type { PenKind } from '../../engine/types';
 import type { NamedColor } from '../palette';
 import { SurfaceDark } from '../surface';
 
-export const SPRING = { type: 'spring', stiffness: 520, damping: 36 } as const;
+import { SPRING } from '@/components/ui/motion';
+
+export { SPRING };
 
 /** A wavy test line, pressed harder in the middle the way a real stroke swells. */
 function samplePoints(width: number, height: number, size: number): number[] {
