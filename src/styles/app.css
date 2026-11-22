@@ -2562,3 +2562,36 @@ input:focus-visible,
   height: 44px;
   padding: 0 16px;
 }
+
+/* ── Changes made on another device ──────────────────────────────────────── */
+
+.notice--changes {
+  padding-left: 12px;
+}
+
+.notice--action > .notice__dot {
+  flex: none;
+}
+
+.notice__dot,
+.card__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e2840a;
+}
+
+.surface-dark .notice__dot,
+.surface-dark .card__dot {
+  background: #ffb84d;
+}
+
+.notice__count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.notice__next svg {
+  transform: scaleX(-1);
+}
