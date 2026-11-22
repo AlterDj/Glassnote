@@ -69,6 +69,7 @@ import { MOD as MOD_KEY } from '../../engine/input/shortcuts';
 import { exportNote } from '../../export';
 import { useMedia } from '../layout';
 import { Sheet, SheetForm } from '@/components/ui/Sheet';
+import { Row } from '@/components/ui/Row';
 
 // The touch readout: a switch in Settings, or ?debug / #debug in the address.
 const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
@@ -1233,33 +1234,18 @@ function Chrome({
         ) : sheet === 'import' ? (
           <Sheet key="import" anchor="left" label="Import" className="import-sheet">
             <div className="rows">
-              <button type="button" className="row" onClick={() => pick(fileRef)}>
-                <ImageIcon />
-                <span className="row__label">Picture</span>
-              </button>
-              <button type="button" className="row" onClick={() => pick(pdfRef)}>
-                <PdfIcon />
-                <span className="row__label">PDF pages</span>
-              </button>
-              <button type="button" className="row" onClick={() => pick(tableRef)}>
-                <TableIcon />
-                <span className="row__label">Table: CSV, Excel or Markdown</span>
-              </button>
-              <button
-                type="button"
-                className="row"
-                onClick={() => {
+              <Row icon={<ImageIcon />} label="Picture" onPress={() => pick(fileRef)} />
+              <Row icon={<PdfIcon />} label="PDF pages" onPress={() => pick(pdfRef)} />
+              <Row icon={<TableIcon />} label="Table: CSV, Excel or Markdown" onPress={() => pick(tableRef)} />
+              <Row
+                icon={<PasteIcon />}
+                label="Paste text, a table or a picture"
+                onPress={() => {
                   setSheet(null);
                   void pasteFromClipboard();
                 }}
-              >
-                <PasteIcon />
-                <span className="row__label">Paste text, a table or a picture</span>
-              </button>
-              <button type="button" className="row" onClick={() => pick(noteRef)}>
-                <NoteFileIcon />
-                <span className="row__label">Glassnote note or backup</span>
-              </button>
+              />
+              <Row icon={<NoteFileIcon />} label="Glassnote note or backup" onPress={() => pick(noteRef)} />
             </div>
             <p className="sheet__note">
               Pictures, PDF pages and tables land on this page. Copy a table in Notion, Sheets or Docs and paste it
