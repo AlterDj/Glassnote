@@ -264,6 +264,14 @@ describe('with an active pen', () => {
     expect(log.at(-1)).toBe('tap 1 at 120,80');
   });
 
+  it('lets a mouse use the tool, as the pen does, instead of panning', () => {
+    const { arbiter, log } = make();
+    arbiter.down({ id: 9, x: 100, y: 100, t: 0, kind: 'mouse', contact: 0 });
+    arbiter.move({ id: 9, x: 160, y: 120, t: 16 });
+    arbiter.up({ id: 9, x: 160, y: 120, t: 32 });
+    expect(log).toEqual(['start mouse', 'end']);
+  });
+
   it('lets a finger take hold of the selection instead of panning', () => {
     const { arbiter, log } = make();
     arbiter.config.fingerGrab = (x, y) => x > 200 && y > 200;

@@ -1,15 +1,17 @@
 import { boundsOf, boxCorners, toLocal, unionBounds } from './geometry';
+import { CORNERS, handlePoint, SIDES, type ResizeHandle } from './resize';
 import type { Box, SceneElement } from './types';
 import type { Camera } from './viewport';
 
-export type Handle = 'move' | 'scale' | 'rotate';
+export type Handle = 'move' | 'rotate' | ResizeHandle;
 
 /** Space between the selected content and the frame drawn around it, in screen px. */
 export const FRAME_PAD = 8;
 /** How far the rotate handle floats above the frame, in screen px. */
 export const ROTATE_OFFSET = 30;
-/** Finger-sized hit radius around each handle, in screen px. */
-const HANDLE_REACH = 22;
+/** Hit radius around each handle, in screen px: finger-sized, or smaller for a mouse. */
+export const HANDLE_REACH = 22;
+export const HANDLE_REACH_FINE = 10;
 
 /**
  * The box drawn around a selection. A single object keeps its own orientation, so a
@@ -62,19 +64,51 @@ export function frameOnScreen(frame: Box, cam: Camera) {
   const up = box.h / 2 + ROTATE_OFFSET;
   const rotate: [number, number] = [box.cx + up * sin, box.cy - up * cos];
   const topMid: [number, number] = [box.cx + (box.h / 2) * sin, box.cy - (box.h / 2) * cos];
-  return { box, corners, rotate, topMid };
+  const at = (h: ResizeHandle): [number, number] => {
+    const p = handlePoint(box, h);
+    return [p.x, p.y];
+  };
+  const handles = {} as Record<ResizeHandle, [number, number]>;
+  for (const h of [...CORNERS, ...SIDES]) handles[h] = at(h);
+  return { box, corners, rotate, topMid, handles };
 }
 
-/** Which part of the selection frame is under a screen point, if any. */
-export function handleAt(frame: Box, cam: Camera, sx: number, sy: number): Handle | null {
+/**
+ * Which part of the selection frame is under a screen point, if any. `sides` adds the
+ * handles in the middle of each side (for things that stretch); `reach` is how close
+ * counts, smaller for a mouse than for a finger.
+ */
+export function handleAt(
+  frame: Box,
+  cam: Camera,
+  sx: number,
+  sy: number,
+  opts: { sides?: boolean | 'ew'; reach?: number } = {},
+): Handle | null {
+  const reach = opts.reach ?? HANDLE_REACH;
   const f = frameOnScreen(frame, cam);
-  if (Math.hypot(sx - f.rotate[0], sy - f.rotate[1]) <= HANDLE_REACH) return 'rotate';
-  for (const [x, y] of f.corners) {
-    if (Math.hypot(sx - x, sy - y) <= HANDLE_REACH) return 'scale';
+  const near = ([x, y]: [number, number]) => Math.hypot(sx - x, sy - y) <= reach;
+  if (near(f.rotate)) return 'rotate';
+  for (const h of CORNERS) if (near(f.handles[h])) return h;
+  // Side handles only where the frame is long enough for them not to crowd the corners.
+  if (opts.sides) {
+    for (const h of SIDES) {
+      if (opts.sides === 'ew' && (h === 'n' || h === 's')) continue;
+      const along = h === 'n' || h === 's' ? f.box.w : f.box.h;
+      if (along > reach * 3 && near(f.handles[h])) return h;
+    }
   }
   const local = toLocal(f.box, sx, sy);
   if (Math.abs(local.x) <= f.box.w / 2 && Math.abs(local.y) <= f.box.h / 2) return 'move';
   return null;
+}
+
+/** The resize cursor for a handle on a frame turned by `rotation`. */
+export function resizeCursor(h: ResizeHandle, rotation: number): string {
+  const base: Record<ResizeHandle, number> = { e: 0, se: 45, s: 90, sw: 135, w: 180, nw: 225, n: 270, ne: 315 };
+  const deg = (((base[h] + (rotation * 180) / Math.PI) % 180) + 180) % 180;
+  const names = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
+  return names[Math.round(deg / 45) % 4];
 }
 
 /** Rotation snaps to the nearest 45° when it is within a few degrees of it. */
@@ -82,4 +116,10 @@ export function snapAngle(angle: number): number {
   const step = Math.PI / 4;
   const nearest = Math.round(angle / step) * step;
   return Math.abs(angle - nearest) < (4 * Math.PI) / 180 ? nearest : angle;
+}
+
+/** With Shift held: angles go in steps of 15°. */
+export function stepAngle(angle: number): number {
+  const step = Math.PI / 12;
+  return Math.round(angle / step) * step;
 }

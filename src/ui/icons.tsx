@@ -139,6 +139,12 @@ const RectIcon = () => (
   </Icon>
 );
 
+const DiamondIcon = () => (
+  <Icon>
+    <path d="M12 3.5 20.5 12 12 20.5 3.5 12z" />
+  </Icon>
+);
+
 const EllipseIcon = () => (
   <Icon>
     <ellipse cx="12" cy="12" rx="8" ry="6.5" />
@@ -173,6 +179,8 @@ export function AddKindIcon({ kind }: { kind: string }) {
       return <TextIcon />;
     case 'rect':
       return <RectIcon />;
+    case 'diamond':
+      return <DiamondIcon />;
     case 'ellipse':
       return <EllipseIcon />;
     case 'triangle':
@@ -567,4 +575,12 @@ export const CaretIcon = () => (
   <svg viewBox="0 0 8 8" aria-hidden="true">
     <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
+);
+
+/** A keyboard: the keyboard shortcuts. */
+export const KeyboardIcon = () => (
+  <Icon>
+    <rect x="3" y="6.5" width="18" height="11" rx="2" />
+    <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 13.5h.01M17 13.5h.01M9.5 14h5" strokeWidth="2" />
+  </Icon>
 );

@@ -9,12 +9,22 @@ export interface Bounds {
 }
 
 export type PenKind = 'fountain' | 'fineliner' | 'pencil' | 'marker' | 'highlighter';
-export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'line' | 'arrow';
+export type ShapeKind = 'rect' | 'diamond' | 'ellipse' | 'triangle' | 'line' | 'arrow';
+
+/** How an outline is drawn. */
+export type Dash = 'solid' | 'dashed' | 'dotted';
+/** What a line has at its ends. */
+export type Arrowhead = 'none' | 'arrow' | 'triangle' | 'dot' | 'bar';
+export type TextAlign = 'left' | 'center' | 'right';
+/** A solid fill, or a see-through tint of the colour. */
+export type FillStyle = 'solid' | 'soft';
 
 interface ElementBase {
   id: string;
   /** Locked elements stay put: the lasso skips them and they cannot be moved. */
   locked?: boolean;
+  /** How see-through it is, 0–1. Absent means fully there. */
+  opacity?: number;
 }
 
 /** A rectangle described by its centre, size and rotation (radians, about the centre). */
@@ -51,6 +61,15 @@ export interface ShapeElement extends ElementBase, Box {
   size: number;
   /** Triangles only: where the top corner sits along the top edge, 0–1. Default 0.5. */
   apex?: number;
+  /** The colour inside a closed shape; absent means none. */
+  fill?: string;
+  fillStyle?: FillStyle;
+  dash?: Dash;
+  /** Rounded corners (boxes, diamonds and triangles). */
+  round?: boolean;
+  /** Lines and arrows: their ends. Absent: an arrow has a head at its end, a line none. */
+  startHead?: Arrowhead;
+  endHead?: Arrowhead;
 }
 
 /** Typed text. The box always fits the text exactly. */
@@ -63,6 +82,9 @@ export interface TextElement extends ElementBase, Box {
   font?: TextFont;
   /** Absent means the original 450. */
   weight?: number;
+  align?: TextAlign;
+  /** A set width the text wraps within; absent, the box fits the text's longest line. */
+  width?: number;
 }
 
 /** Sticky note. The text wraps and shrinks to stay inside the note. */
@@ -73,11 +95,24 @@ export interface StickyElement extends ElementBase, Box {
   color: string;
   /** Absent on notes written before fonts could be chosen: Sans. */
   font?: TextFont;
+  weight?: number;
+  /**
+   * How large its text and padding are drawn, so stretching a note does not blow up its
+   * writing. Absent on older notes: the note's width over the standard width.
+   */
+  scale?: number;
+  /** A set text size (before `scale`); absent, the text shrinks to fit. */
+  fontSize?: number;
+  align?: TextAlign;
+  /** Where the text sits up and down: at the top (absent) or in the middle. */
+  valign?: 'top' | 'middle';
 }
 
 export interface ImageElement extends ElementBase, Box {
   type: 'image';
   assetId: string;
+  /** Rounded corners. */
+  round?: boolean;
 }
 
 /** One cell of a table. Formatting kept from where it came from, so nothing is lost. */
@@ -126,15 +161,28 @@ export type ToolConfig =
   /** `radius` is in screen px, so the eraser feels the same size at any zoom. */
   | { type: 'eraser'; mode: 'stroke' | 'precise'; radius: number }
   | { type: 'lasso' }
-  | { type: 'shape'; kind: ShapeKind; color: string; size: number }
-  | { type: 'text'; color: string; fontSize: number; font: TextFont; weight: number }
-  | { type: 'sticky'; color: string; font: TextFont }
+  | { type: 'shape'; kind: ShapeKind; color: string; size: number; style?: ShapeStyle }
+  | { type: 'text'; color: string; fontSize: number; font: TextFont; weight: number; align?: TextAlign }
+  | { type: 'sticky'; color: string; font: TextFont; size?: StickySize; weight?: number; align?: TextAlign; fontSize?: number }
   /** Places a new table of this size where the page is tapped. */
   | { type: 'table'; rows: number; cols: number }
   /** Draws a glowing trail that fades away and is never part of the note. */
   | { type: 'laser' }
   /** Drags the view with any pointer; nothing is drawn. */
   | { type: 'hand' };
+
+/** How new shapes look, beyond colour and line width. */
+export interface ShapeStyle {
+  fill?: string;
+  fillStyle?: FillStyle;
+  dash?: Dash;
+  round?: boolean;
+  opacity?: number;
+  startHead?: Arrowhead;
+  endHead?: Arrowhead;
+}
+
+export type StickySize = 'S' | 'M' | 'L' | 'wide';
 
 /** Whether a #rrggbb colour reads as dark; decides light or dark glass and default ink. */
 export function isDarkColor(hex: string): boolean {

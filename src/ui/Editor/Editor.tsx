@@ -25,6 +25,7 @@ import {
   BackChevronIcon,
   CloseIcon,
   HelpIcon,
+  KeyboardIcon,
   ImageIcon,
   ImportIcon,
   MenuIcon,
@@ -58,6 +59,13 @@ import { SurfaceDark } from '../surface';
 import { writeThumb } from '../thumbs';
 import { TableBar, Toolbar } from '../Toolbar/Toolbar';
 import { Tutorial } from '../tutorial/Tutorial';
+import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
+import { Shortcuts } from '../menu/Shortcuts';
+import { shortcutFor, type ToolKey } from '../../engine/input/shortcuts';
+import { stashFor } from '../../engine/clipboard';
+import { MOD as MOD_KEY } from '../../engine/input/shortcuts';
+import { exportNote } from '../../export';
+import { useMedia } from '../layout';
 
 // The touch readout: a switch in Settings, or ?debug / #debug in the address.
 const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
@@ -225,6 +233,9 @@ function Chrome({
   const [propsOpen, setPropsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [tutorial, setTutorial] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
+  /** A mouse or trackpad is about: hints speak of scrolling, not fingers. */
+  const finePointer = useMedia('(hover: hover) and (pointer: fine)');
   const roomyRef = useRef(roomy);
   roomyRef.current = roomy;
 
@@ -286,7 +297,8 @@ function Chrome({
 
   const pasteDataRef = useRef<((data: Pasted, at?: { x: number; y: number }) => void) | null>(null);
   /** Where on the page the Paste menu is showing; null when it is not. */
-  const [pasteAt, setPasteAt] = useState<{ x: number; y: number } | null>(null);
+  /** Where the context menu is showing (and the paste box pastes to); null when not. */
+  const [pasteAt, setPasteAt] = useState<MenuAt | null>(null);
   const pasteAtRef = useRef(pasteAt);
   pasteAtRef.current = pasteAt;
   /** The clipboard could not be read: a box to paste into with the phone's own menu. */
@@ -342,6 +354,12 @@ function Chrome({
   const pasteFromClipboard = async (at?: { x: number; y: number }) => {
     try {
       const data = await readClipboard();
+      // Things copied here come back as themselves.
+      const own = stashFor(data.text);
+      if (own) {
+        closePaste();
+        return engine.pasteElements(own, at);
+      }
       if (isEmpty(data)) {
         closePaste();
         return say('Nothing to paste. Copy some text, a table or a picture first.');
@@ -350,7 +368,7 @@ function Chrome({
     } catch (err) {
       // Not allowed to read it: the phone's own Paste works in a box.
       console.info('Clipboard not readable here; offering a paste box', err);
-      setPasteAt(at ?? pasteAtRef.current);
+      setPasteAt(at ? { onObject: false, ...at } : pasteAtRef.current);
       setPasteBox(true);
     }
   };
@@ -426,6 +444,66 @@ function Chrome({
   const pick = (input: RefObject<HTMLInputElement | null>) => {
     setSheet(null);
     input.current?.click();
+  };
+
+  /** A tool picked by its key. */
+  const pickTool = (tool: ToolKey) => {
+    const t = useTools.getState();
+    switch (tool) {
+      case 'lock':
+        return t.setLockTool(!t.lockTool);
+      case 'picture':
+        return pick(fileRef);
+      case 'rect':
+      case 'diamond':
+      case 'ellipse':
+      case 'arrow':
+      case 'line':
+      case 'text':
+      case 'sticky':
+        t.setActive('add');
+        return t.setAddKind(tool);
+      default:
+        return t.setActive(tool);
+    }
+  };
+  const pickToolRef = useRef(pickTool);
+  pickToolRef.current = pickTool;
+
+  /** Copy the selection from the menu: through the page's own copy, else the clipboard. */
+  const copyFromMenu = (cut: boolean) => {
+    let done = false;
+    try {
+      done = document.execCommand('copy');
+    } catch {
+      done = false;
+    }
+    if (!done) {
+      const text = engine.copySelection(false);
+      if (text !== null) void navigator.clipboard?.writeText(text).catch(() => undefined);
+    }
+    if (cut && !selectionRef.current?.locked) engine.deleteSelection();
+  };
+
+  /** The selection as a picture on the clipboard, to paste into other apps. */
+  const copyPicture = () => {
+    const els = engine.selectedElements();
+    if (els.length === 0) return;
+    const blob = exportNote('png', {
+      elements: els,
+      paper: engine.currentPaper(),
+      withPaper: false,
+      image: engine.loadedImage,
+      assetBlob: getAsset,
+    }).then((b) => b ?? new Blob());
+    try {
+      void navigator.clipboard
+        .write([new ClipboardItem({ 'image/png': blob })])
+        .then(() => say('Copied as a picture', 2000))
+        .catch(() => say('Pictures cannot be copied here'));
+    } catch {
+      say('Pictures cannot be copied here');
+    }
   };
 
   // The engine does whatever the toolbar currently has selected.
@@ -570,8 +648,8 @@ function Chrome({
           setHeaderPage(engine.headerToEdit());
           return;
         }
-        if (req === 'paste-menu') {
-          const at = engine.pastePoint();
+        if (req === 'context-menu') {
+          const at = engine.menuPoint();
           setPasteBox(false);
           setPasteAt(at ? { ...at } : null);
           return;
@@ -620,23 +698,68 @@ function Chrome({
     };
   }, [engine]);
 
-  // Pictures, tables and text can also be pasted straight in with the keyboard.
+  // Pictures, tables and text can also be pasted straight in with the keyboard, and
+  // things on the page copied, cut and pasted back.
   useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      // Typing somewhere: the paste is for that. (The paste box handles its own.)
+    const typing = () => {
+      // Typing somewhere: the clipboard is for that. (The paste box handles its own.)
       const target = document.activeElement;
-      if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return;
-      if (target instanceof HTMLElement && target.isContentEditable) return;
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return true;
+      return target instanceof HTMLElement && target.isContentEditable;
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (typing()) return;
+      const own = stashFor(e.clipboardData?.getData('text/plain'));
+      if (own) {
+        e.preventDefault();
+        engine.pasteElements(own, pasteAtRef.current ?? undefined);
+        return;
+      }
       const data = fromPasteEvent(e.clipboardData);
       if (isEmpty(data)) return;
       e.preventDefault();
       pasteDataRef.current?.(data, pasteAtRef.current ?? undefined);
     };
+    const onCopy = (e: ClipboardEvent) => {
+      if (typing() || window.getSelection()?.toString()) return;
+      const text = engine.copySelection(e.type === 'cut');
+      if (text === null) return;
+      e.preventDefault();
+      e.clipboardData?.setData('text/plain', text);
+    };
     window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
+    window.addEventListener('copy', onCopy);
+    window.addEventListener('cut', onCopy);
+    return () => {
+      window.removeEventListener('paste', onPaste);
+      window.removeEventListener('copy', onCopy);
+      window.removeEventListener('cut', onCopy);
+    };
   }, [engine]);
 
+  // Tools by their letters, and "?" for the shortcuts. (The engine does the rest.)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const cut = shortcutFor(e);
+      if (!cut) return;
+      if (cut.kind === 'help') {
+        e.preventDefault();
+        setShortcuts((open) => !open);
+        return;
+      }
+      if (cut.kind !== 'tool') return;
+      e.preventDefault();
+      pickToolRef.current(cut.tool);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const selection = state.selection;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
   const propsTitle = panelTitle(selection);
   const showProps = !!propsTitle && !sheet && !menuOpen && (roomy ? propsPinned : propsOpen);
   const toolAgain = () => {
@@ -726,7 +849,11 @@ function Chrome({
           >
             <p className="hint__title">Start writing</p>
             <p className="hint__body">
-              {roomy ? 'Tools are along the top · their options sit on the left' : 'Two fingers move · tap a tool again for its options'}
+              {finePointer
+                ? `Scroll to move · ${MOD_KEY} + scroll to zoom · ? for shortcuts`
+                : roomy
+                  ? 'Tools are along the top · their options sit on the left'
+                  : 'Two fingers move · tap a tool again for its options'}
             </p>
           </motion.div>
         )}
@@ -835,7 +962,7 @@ function Chrome({
           </button>
         )}
         {!compact && (
-          <button type="button" className="glass icon-button round-button" aria-label="Help and tutorial" data-tip="Help" onClick={() => setTutorial(true)}>
+          <button type="button" className="glass icon-button round-button" aria-label="Help: shortcuts and tutorial" data-tip="Help" data-key="?" onClick={() => setShortcuts(true)}>
             <HelpIcon />
           </button>
         )}
@@ -855,6 +982,14 @@ function Chrome({
               setMenuOpen(false);
               setTutorial(true);
             }}
+            onShortcuts={
+              compact
+                ? undefined
+                : () => {
+                    setMenuOpen(false);
+                    setShortcuts(true);
+                  }
+            }
           />
         )}
       </AnimatePresence>
@@ -1038,20 +1173,21 @@ function Chrome({
 
       <AnimatePresence>
         {pasteAt && !pasteBox && (
-          <motion.button
-            key="paste"
-            type="button"
-            className="paste-pill glass"
-            style={pillPlace(engine, pasteAt)}
-            initial={{ opacity: 0, scale: 0.9, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.1 } }}
-            transition={SPRING}
-            onClick={() => void pasteFromClipboard(pasteAt)}
-          >
-            <PasteIcon />
-            Paste
-          </motion.button>
+          <ContextMenu
+            key="context-menu"
+            engine={engine}
+            at={pasteAt}
+            selection={selection}
+            pages={onPages}
+            onCopy={copyFromMenu}
+            onPaste={() => void pasteFromClipboard(pasteAt)}
+            onCopyPicture={copyPicture}
+            onPaper={() => openSheet('paper')}
+            onClose={() => {
+              setPasteAt(null);
+              engine.dismissPasteMenu();
+            }}
+          />
         )}
       </AnimatePresence>
 
@@ -1102,6 +1238,19 @@ function Chrome({
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {shortcuts && (
+          <Shortcuts
+            key="shortcuts"
+            onClose={() => setShortcuts(false)}
+            onTutorial={() => {
+              setShortcuts(false);
+              setTutorial(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {tutorial && (
@@ -1167,6 +1316,7 @@ function MainMenu({
   pages,
   onSheet,
   onTutorial,
+  onShortcuts,
 }: {
   up: boolean;
   title: string;
@@ -1175,6 +1325,8 @@ function MainMenu({
   pages: boolean;
   onSheet(sheet: ChromeSheet): void;
   onTutorial(): void;
+  /** Where there may be a keyboard. */
+  onShortcuts?: () => void;
 }) {
   return (
     <motion.div
@@ -1197,6 +1349,7 @@ function MainMenu({
       <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
       <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
       <span className="main-menu__rule" />
+      {onShortcuts && <MenuItem icon={<KeyboardIcon />} label="Keyboard shortcuts" onClick={onShortcuts} />}
       <MenuItem icon={<TutorialIcon />} label="Tutorial" onClick={onTutorial} />
     </motion.div>
   );
@@ -1248,14 +1401,6 @@ function DebugHud({ engine, lower }: { engine: Engine; lower: boolean }) {
       {text}
     </div>
   );
-}
-
-/** The Paste button sits just above where the page was held, kept on screen. */
-function pillPlace(engine: Engine, at: { x: number; y: number }): React.CSSProperties {
-  const r = engine.host.getBoundingClientRect();
-  const x = Math.max(8, Math.min(r.left + at.x - 52, window.innerWidth - 112));
-  const y = r.top + at.y - 68;
-  return { left: x, top: y < 8 ? r.top + at.y + 28 : y };
 }
 
 /**

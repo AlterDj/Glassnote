@@ -28,7 +28,11 @@ export interface LiveLayer {
   /** The lasso loop so far, flat [x, y, …] in world units. */
   lasso: number[] | null;
   /** Frame around the current selection; handles are hidden for locked selections. */
-  frame: { box: Box; handles: boolean } | null;
+  frame: { box: Box; handles: boolean; sides?: boolean | 'ew' } | null;
+  /** The rectangle a mouse is dragging out to select, in world units. */
+  marquee?: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** An outline round what a resting mouse would pick, in world units. */
+  outline?: Box | null;
   /** Laser-pointer trails: flat [x, y, …] in world units, each with its current strength 0–1. */
   laser?: { points: number[]; alpha: number }[];
   ruler?: Ruler | null;
@@ -232,6 +236,31 @@ export class Renderer {
     const line = paperDark ? '#f4f4f6' : '#1b1b1f';
     const halo = paperDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)';
 
+    if (layer.outline) {
+      const o = frameOnScreen(layer.outline, cam);
+      ctx.beginPath();
+      o.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = paperDark ? 'rgba(244, 244, 246, 0.45)' : 'rgba(27, 27, 31, 0.35)';
+      ctx.stroke();
+    }
+
+    if (layer.marquee) {
+      const m = layer.marquee;
+      const x = (Math.min(m.x0, m.x1) - cam.x) * cam.zoom;
+      const y = (Math.min(m.y0, m.y1) - cam.y) * cam.zoom;
+      const w = Math.abs(m.x1 - m.x0) * cam.zoom;
+      const h = Math.abs(m.y1 - m.y0) * cam.zoom;
+      ctx.fillStyle = paperDark ? 'rgba(244, 244, 246, 0.06)' : 'rgba(27, 27, 31, 0.04)';
+      ctx.fillRect(x, y, w, h);
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = line;
+      ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      ctx.setLineDash([]);
+    }
+
     if (layer.lasso && layer.lasso.length >= 4) {
       const p = layer.lasso;
       ctx.beginPath();
@@ -283,6 +312,27 @@ export class Renderer {
           ctx.lineWidth = 1.5;
           ctx.strokeStyle = line;
           ctx.stroke();
+        }
+        // Things that stretch get a small bar in the middle of each side, along the side.
+        if (layer.frame.sides) {
+          const sides: [number, number, number][] = [
+            [...f.handles.e, f.box.rotation + Math.PI / 2],
+            [...f.handles.w, f.box.rotation + Math.PI / 2],
+          ];
+          if (layer.frame.sides !== 'ew') sides.push([...f.handles.n, f.box.rotation], [...f.handles.s, f.box.rotation]);
+          for (const [x, y, a] of sides) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(a);
+            ctx.beginPath();
+            ctx.roundRect(-8, -3.5, 16, 7, 3.5);
+            ctx.fillStyle = paperDark ? '#1d1f23' : '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = line;
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
     }
