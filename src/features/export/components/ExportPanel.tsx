@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import type { Paper, SceneElement } from '../../engine/types';
-import { exportNote, fileName, FORMATS, type ExportFormat } from '../../export';
-import { canShareFiles, saveFile, shareFile, type Handed } from '../../export/save';
-import { BACKUP_EXTENSION } from '../../store/backup';
-import { getAsset } from '../../store/db';
+import type { Paper, SceneElement } from '@/engine/types';
+import { exportNote, fileName, FORMATS, type ExportFormat } from '@/features/export/exportNote';
+import { canShareFiles, saveFile, shareFile, type Handed } from '@/features/export/save';
+import { BACKUP_EXTENSION } from '@/store/backup';
+import { getAsset } from '@/store/db';
 import { Segmented } from '@/components/ui/Segmented';
 import { SaveIcon, ShareIcon } from '@/components/ui/icons';
-import { loadPictures } from '../pictures';
+import { loadPictures } from '@/features/export/pictures';
 
 export interface ExportContent {
   elements: readonly SceneElement[];

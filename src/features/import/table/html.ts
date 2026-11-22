@@ -4,8 +4,8 @@
  * merged cells all come across.
  */
 
-import type { TableData } from '../../engine/engine';
-import type { TableCell } from '../../engine/types';
+import type { TableData } from '@/engine/engine';
+import type { TableCell } from '@/engine/types';
 
 const BLOCKS = new Set(['P', 'DIV', 'LI', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE']);
 

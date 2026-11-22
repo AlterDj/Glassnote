@@ -1,5 +1,5 @@
-import { newId } from '../engine/types';
-import { putAsset } from '../store/db';
+import { newId } from '@/engine/types';
+import { putAsset } from '@/store/db';
 
 /** How wide a page is placed on the note, in world units. */
 export const PAGE_WIDTH = 760;

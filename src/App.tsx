@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useEffectsMode } from './ui/effects';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useHandwriting } from './ui/state/handwriting';
-import { useSettings } from './ui/state/settings';
+import { useHandwriting } from '@/features/handwriting/state';
+import { useSettings } from '@/features/settings/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from './store/db';
 import { Editor } from './ui/Editor/Editor';
 import { Library } from './ui/Library/Library';

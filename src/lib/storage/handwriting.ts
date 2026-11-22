@@ -4,8 +4,8 @@
  * it can be drawn at any size. Kept on this device, and in library backups.
  */
 
-import type { FontTable, Glyph } from '../engine/letters/typeset';
-import { getPref, setPref } from './db';
+import type { FontTable, Glyph } from '@/engine/letters/typeset';
+import { getPref, setPref } from '@/store/db';
 
 export const HANDWRITING_KEY = 'handwriting';
 

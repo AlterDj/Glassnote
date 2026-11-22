@@ -69,7 +69,7 @@ import type { AlignHow } from '../../engine/arrange';
 import { MARK_KEYS, type MarkKey } from '../../engine/richText';
 import { MarkIcon, MARK_NAMES } from './FormatBar';
 import { TableSizePicker } from '../sheets/Sheets';
-import { LETTER_LANGS, useSettings } from '../state/settings';
+import { LETTER_LANGS, useSettings } from '@/features/settings/settings';
 import {
   ERASER_MAX,
   ERASER_MIN,

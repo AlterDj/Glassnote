@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { setMyHandwriting } from '../../engine/letters/typeset';
-import { hasLowercase, loadHandwriting, saveHandwriting, type Handwriting } from '../../store/handwriting';
+import { setMyHandwriting } from '@/engine/letters/typeset';
+import { hasLowercase, loadHandwriting, saveHandwriting, type Handwriting } from '@/lib/storage/handwriting';
 
 interface HandwritingState {
   table: Handwriting | null;

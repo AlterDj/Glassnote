@@ -1,4 +1,4 @@
-import { PenTest } from '../stylus/PenTest';
+import { PenTest } from '@/features/settings/components/PenTest';
 import { LIFT_MAX } from '../../engine/input/pen';
 import {
   FLOW_OPTIONS,
@@ -34,9 +34,9 @@ import {
 import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '../../store/backup';
 import { arrangeNotes, formatWhen, SORTS } from '../../store/library';
 import { layoutPages } from '../../engine/pages';
-import { fileName } from '../../export';
-import { saveFile } from '../../export/save';
-import { ExportPanel } from '../export/ExportPanel';
+import { fileName } from '@/features/export/exportNote';
+import { saveFile } from '@/features/export/save';
+import { ExportPanel } from '@/features/export/components/ExportPanel';
 import { SPRING } from '@/components/ui/motion';
 import {
   CheckIcon,
@@ -72,15 +72,15 @@ import {
   type LetterLangSetting,
   EFFECTS,
   type EffectsSetting,
-} from '../state/settings';
+} from '@/features/settings/settings';
 import { SizeSlider } from '../controls/controls';
 import { Segmented } from '@/components/ui/Segmented';
-import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
+import { describePdf, importPdf, PAGE_WIDTH } from '@/features/import/pdfImport';
 import { backfillThumb } from '../thumbs';
 import type { BarrelAction } from '../../engine/engine';
 import type { LetterStyle } from '../../engine/letters/typeset';
-import { HandwritingSetup } from '../handwriting/HandwritingSetup';
-import { Tutorial } from '../tutorial/Tutorial';
+import { HandwritingSetup } from '@/features/handwriting/components/HandwritingSetup';
+import { Tutorial } from '@/features/tutorial/components/Tutorial';
 import { HandoffPanel, ReceivePanel } from '../handoff/Handoff';
 import { JoinPanel } from '../live/JoinPanel';
 import { clearFarewell, useLive } from '../../live/session';
@@ -88,7 +88,7 @@ import type { OpenedLink } from '../../handoff/seal';
 import { changeMarks, type ChangeMarks } from '../../handoff/payload';
 import { HandoffIcon, ReceiveIcon } from '@/components/ui/icons';
 import { lastInput } from '../../engine/input/pen';
-import { useHandwriting } from '../state/handwriting';
+import { useHandwriting } from '@/features/handwriting/state';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
 import { Modal } from '@/components/ui/Modal';
 import { Row, SwitchRow } from '@/components/ui/Row';

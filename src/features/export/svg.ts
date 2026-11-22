@@ -1,5 +1,5 @@
-import { strokePathData } from '../engine/ink/outline';
-import { PENS, resolveColor } from '../engine/pens';
+import { strokePathData } from '@/engine/ink/outline';
+import { PENS, resolveColor } from '@/engine/pens';
 import {
   alignX,
   drawnSize,
@@ -12,10 +12,10 @@ import {
   TEXT_FONTS,
   type Measure,
   type TextStyle,
-} from '../engine/text';
-import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData } from '../engine/shapeGeometry';
-import { shapeFill } from '../engine/render/paint';
-import { hasFlag, pieceStyle, type RichLine } from '../engine/richText';
+} from '@/engine/text';
+import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData } from '@/engine/shapeGeometry';
+import { shapeFill } from '@/engine/render/paint';
+import { hasFlag, pieceStyle, type RichLine } from '@/engine/richText';
 import {
   isDarkColor,
   type Bounds,
@@ -24,11 +24,11 @@ import {
   type SceneElement,
   type ShapeElement,
   type TextAlign,
-} from '../engine/types';
-import { tableColors } from '../engine/render/paint';
-import { frameOf, frameRect, isFrame } from '../engine/frames';
-import { tableFillColor } from '../engine/table/fill';
-import { cellRect, cellStyle, layoutTable } from '../engine/table/layout';
+} from '@/engine/types';
+import { tableColors } from '@/engine/render/paint';
+import { frameOf, frameRect, isFrame } from '@/engine/frames';
+import { tableFillColor } from '@/engine/table/fill';
+import { cellRect, cellStyle, layoutTable } from '@/engine/table/layout';
 
 export interface SvgSource {
   elements: readonly SceneElement[];

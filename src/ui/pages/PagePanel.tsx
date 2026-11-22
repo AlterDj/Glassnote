@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Engine } from '../../engine/engine';
 import { SPRING } from '@/components/ui/motion';
 import { PagesIcon, PlusIcon } from '@/components/ui/icons';
-import { useSettings } from '../state/settings';
+import { useSettings } from '@/features/settings/settings';
 import { Thumb } from './PageStrip';
 
 /**

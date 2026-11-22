@@ -3,7 +3,7 @@
  * (Notion, Docs, Sheets, Excel, web pages). Every source comes out the same shape.
  */
 
-import type { TableData } from '../../engine/engine';
+import type { TableData } from '@/engine/engine';
 import { htmlToTable } from './html';
 import { csvToTable, markdownToTable, plainTextToTable } from './text';
 import { xlsxToTable } from './xlsx';

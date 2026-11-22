@@ -11,7 +11,7 @@ import {
   type Folder,
   type NoteMeta,
 } from './db';
-import { loadHandwriting, saveHandwriting, type Handwriting } from './handwriting';
+import { loadHandwriting, saveHandwriting, type Handwriting } from '@/lib/storage/handwriting';
 
 /**
  * A backup is one JSON file: notes with their ink, the folders they sit in, and every

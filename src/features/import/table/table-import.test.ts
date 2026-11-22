@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { htmlToTable } from './html';
-import { parseClipboardTable, parseTableFile } from './index';
+import { parseClipboardTable, parseTableFile } from './.';
 import { csvToTable, markdownToTable, parseDelimited, sniffDelimiter } from './text';
 import { cellRef, excelDate, xlsxToTable } from './xlsx';
 

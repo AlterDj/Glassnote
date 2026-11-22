@@ -3,8 +3,8 @@
  * Markdown pipe tables (as Notion exports them).
  */
 
-import type { TableData } from '../../engine/engine';
-import type { TableCell } from '../../engine/types';
+import type { TableData } from '@/engine/engine';
+import type { TableCell } from '@/engine/types';
 
 /** The separator a CSV most likely uses: the one that splits its first lines evenly. */
 export function sniffDelimiter(text: string): ',' | ';' | '\t' {

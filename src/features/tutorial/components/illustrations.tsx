@@ -5,10 +5,10 @@
  */
 
 import type { ReactNode } from 'react';
-import { strokePathData } from '../../engine/ink/outline';
-import { typesetWord, type LetterStyle } from '../../engine/letters/typeset';
-import type { PenKind } from '../../engine/types';
-import type { Art } from './cards';
+import { strokePathData } from '@/engine/ink/outline';
+import { typesetWord, type LetterStyle } from '@/engine/letters/typeset';
+import type { PenKind } from '@/engine/types';
+import type { Art } from '@/features/tutorial/cards';
 
 const W = 240;
 const H = 140;

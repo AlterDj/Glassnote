@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { joinBoard, myName, useLive, type Guest } from '../../live/session';
 import type { LoadedNote } from '../../store/db';
-import { useSettings } from '../state/settings';
+import { useSettings } from '@/features/settings/settings';
 
 /**
  * Joining a live board with a code: the name others will see, then the board opens,
