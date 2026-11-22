@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { AUTO_INK, PENS } from '../../engine/pens';
 import type { TextFont } from '../../engine/text';
-import type { PenKind, ShapeKind, ToolConfig } from '../../engine/types';
+import type { PenKind, ShapeKind, ShapeStyle, StickySize, TextAlign, ToolConfig } from '../../engine/types';
 
 export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add' | 'hand' | 'laser';
 export type WritingPen = Exclude<PenKind, 'highlighter'>;
@@ -10,7 +10,7 @@ export type WritingPen = Exclude<PenKind, 'highlighter'>;
 export type AddKind = ShapeKind | 'text' | 'sticky' | 'table';
 
 export const WRITING_PENS: WritingPen[] = ['fountain', 'fineliner', 'pencil', 'marker'];
-export const SHAPE_KINDS: ShapeKind[] = ['rect', 'ellipse', 'triangle', 'line', 'arrow'];
+export const SHAPE_KINDS: ShapeKind[] = ['rect', 'diamond', 'ellipse', 'triangle', 'line', 'arrow'];
 
 /** Whether what the Add tool places is one of the shapes. */
 export const isShapeKind = (kind: AddKind): kind is ShapeKind => (SHAPE_KINDS as string[]).includes(kind);
@@ -39,6 +39,8 @@ export const TEXT_WEIGHTS = [
 ];
 
 const MAX_RECENT = 6;
+
+const STICKY_DEFAULT = { size: 'M' as StickySize, weight: 450, align: 'left' as TextAlign, fontSize: null as number | null };
 
 /** A pen set up the way you like it: which pen, what colour, how thick. */
 export interface FavouritePen {
@@ -76,6 +78,11 @@ interface ToolsState {
   textWeight: number;
   stickyColor: string;
   stickyFont: TextFont;
+  /** How new shapes look, beyond colour and line width. */
+  shapeStyle: ShapeStyle;
+  textAlign: TextAlign;
+  /** How new sticky notes look. */
+  sticky: { size: StickySize; weight: number; align: TextAlign; fontSize: number | null };
   /** The size of a new table. */
   tableRows: number;
   tableCols: number;
@@ -103,6 +110,9 @@ interface ToolsState {
   setStickyFont(font: TextFont): void;
   setStickyColor(color: string): void;
   setTableSize(rows: number, cols: number): void;
+  setShapeStyle(patch: Partial<ShapeStyle>): void;
+  setTextAlign(align: TextAlign): void;
+  setStickyStyle(patch: Partial<ToolsState['sticky']>): void;
 }
 
 const defaultSizes = Object.fromEntries(
@@ -131,6 +141,9 @@ export const useTools = create<ToolsState>()(
       textWeight: 400,
       stickyColor: '#ffe27a',
       stickyFont: 'sans',
+      shapeStyle: {},
+      textAlign: 'left',
+      sticky: { size: 'M', weight: 450, align: 'left', fontSize: null },
       tableRows: 3,
       tableCols: 3,
 
@@ -177,6 +190,9 @@ export const useTools = create<ToolsState>()(
       setStickyFont: (stickyFont) => set({ stickyFont }),
       setStickyColor: (stickyColor) => set({ stickyColor }),
       setTableSize: (tableRows, tableCols) => set({ tableRows, tableCols }),
+      setShapeStyle: (patch) => set((s) => ({ shapeStyle: { ...(s.shapeStyle ?? {}), ...patch } })),
+      setTextAlign: (textAlign) => set({ textAlign }),
+      setStickyStyle: (patch) => set((s) => ({ sticky: { ...STICKY_DEFAULT, ...s.sticky, ...patch } })),
     }),
     {
       name: 'glassnote.tools',
@@ -206,12 +222,15 @@ export function toolConfig(s: ToolsState): ToolConfig {
         size: s.sizes.highlighter,
       };
     case 'add':
-      if (s.addKind === 'sticky') return { type: 'sticky', color: s.stickyColor, font: s.stickyFont };
+      if (s.addKind === 'sticky') {
+        const n = { ...STICKY_DEFAULT, ...s.sticky };
+        return { type: 'sticky', color: s.stickyColor, font: s.stickyFont, size: n.size, weight: n.weight, align: n.align, fontSize: n.fontSize ?? undefined };
+      }
       if (s.addKind === 'table') return { type: 'table', rows: s.tableRows ?? 3, cols: s.tableCols ?? 3 };
       if (s.addKind === 'text') {
-        return { type: 'text', color: s.penColor, fontSize: s.textSize, font: s.textFont, weight: s.textWeight };
+        return { type: 'text', color: s.penColor, fontSize: s.textSize, font: s.textFont, weight: s.textWeight, align: s.textAlign ?? 'left' };
       }
-      return { type: 'shape', kind: s.addKind, color: s.penColor, size: s.shapeSize };
+      return { type: 'shape', kind: s.addKind, color: s.penColor, size: s.shapeSize, style: s.shapeStyle };
     case 'pen':
       return { type: 'pen', pen: s.pen, color: s.penColor, size: s.sizes[s.pen] };
   }

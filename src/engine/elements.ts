@@ -1,5 +1,6 @@
 import { boundsOf, boxCorners, distPointSeg2, pointInPolygon, toLocal } from './geometry';
 import type { Box, SceneElement } from './types';
+import { STICKY_SIZE } from './text';
 
 /**
  * Move, uniformly scale and rotate about a pivot. Every element type can follow this
@@ -51,7 +52,14 @@ export function transformElement(el: SceneElement, t: Similarity): SceneElement 
     case 'shape':
       return { ...transformBox(el, t), size: el.size * t.scale };
     case 'text':
-      return { ...transformBox(el, t), fontSize: el.fontSize * t.scale };
+      return {
+        ...transformBox(el, t),
+        fontSize: el.fontSize * t.scale,
+        ...(el.width ? { width: el.width * t.scale } : {}),
+      };
+    case 'sticky':
+      // The note's writing grows and shrinks with it.
+      return { ...transformBox(el, t), scale: (el.scale ?? el.w / STICKY_SIZE) * t.scale };
     case 'table':
       return {
         ...transformBox(el, t),

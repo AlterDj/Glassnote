@@ -13,6 +13,7 @@ import {
   type CancelReason,
   type GestureDelta,
   type PointerDown,
+  type PointerKind,
   type PointerSample,
   type SwipeDirection,
 } from './input/arbiter';
@@ -61,11 +62,17 @@ import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
 import { Renderer, type Cursor } from './render/renderer';
-import { frameFor, handleAt, snapAngle, type Handle } from './select';
+import { frameFor, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
+import { cornerScale, handlePoint, isCorner, resizeBox, stretchable } from './resize';
+import { clipboardText, cloneElements, copyMarker, stashCopy } from './clipboard';
+import { shortcutFor } from './input/shortcuts';
 import { recognizeShape } from './shapes/recognize';
 import {
   canvasMeasure,
   fitSticky,
+  layoutText,
+  stickyInk,
+  stickyScale,
   drawnSize,
   forgetMeasurements,
   styleOf,
@@ -74,7 +81,6 @@ import {
   LINE_HEIGHT,
   measureTextBox,
   wrapText,
-  STICKY_SIZE,
 } from './text';
 import { erasePartial, strokeHit } from './tools/eraser';
 import {
@@ -94,6 +100,7 @@ import {
   type Paper,
   type SceneElement,
   type ShapeElement,
+  type ShapeStyle,
   type StickyElement,
   type StrokeElement,
   type TableCell,
@@ -137,6 +144,8 @@ import {
   type ZoomTarget,
 } from './zoomBox';
 import { stepOrder } from './arrange';
+import { applyStyle, selectionStyle, STICKY_PRESETS, styleFrom, type SelectionStyle, type StylePatch } from './style';
+export type { SelectionStyle, StylePatch } from './style';
 import { fitBounds, lerpCamera, MAX_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
 
 export interface SelectionInfo {
@@ -152,33 +161,6 @@ export interface SelectionInfo {
   table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string; typing: boolean } | null;
   /** What the selection has in common, so its options can show their current values. */
   style: SelectionStyle;
-}
-
-/** A value is set only when everything it applies to shares it. */
-export interface SelectionStyle {
-  /** Which kinds of thing are selected. */
-  types: SceneElement['type'][];
-  color?: string;
-  font?: TextFont;
-  fontSize?: number;
-  weight?: number;
-}
-
-function sameValue<T>(values: T[]): T | undefined {
-  return values.length > 0 && values.every((v) => v === values[0]) ? values[0] : undefined;
-}
-
-/** What a selection has in common: its kinds, colour, font, size and weight. */
-export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
-  const texts = els.filter((el): el is TextElement | StickyElement => el.type === 'text' || el.type === 'sticky');
-  const boxes = els.filter((el): el is TextElement => el.type === 'text');
-  return {
-    types: [...new Set(els.map((el) => el.type))],
-    color: sameValue(els.flatMap((el) => (el.type === 'image' ? [] : [el.color]))),
-    font: sameValue(texts.map((el) => styleOf(el).font)),
-    fontSize: sameValue(boxes.map((el) => el.fontSize)),
-    weight: sameValue(boxes.map((el) => styleOf(el).weight)),
-  };
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -228,7 +210,8 @@ export type EngineRequest =
   | 'letters-offline'
   | 'pen-detected'
   | 'focus'
-  | 'paste-menu'
+  /** The context menu was asked for, or put away: read it with `menuPoint()`. */
+  | 'context-menu'
   /** The engine changed the paper itself (a page was added): read it with `currentPaper()`. */
   | 'paper'
   /** Some writing lies outside the pages: offer `bringOntoPage()`. */
@@ -309,6 +292,13 @@ const UNSNAP_RADIUS = 16;
 const PRESS_MS = 500;
 const PRESS_SLOP = 8;
 /** A lasso shorter than this (px) is a tap. */
+/** A turning arrow, the cursor over the rotate handle. */
+const ROTATE_CURSOR =
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2.1-5' stroke='white' stroke-width='4'/%3E%3Cpath d='M19 4v4h-4' stroke='white' stroke-width='4'/%3E%3Cpath d='M19 12a7 7 0 1 1-2.1-5' stroke='%231b1b1f' stroke-width='1.8'/%3E%3Cpath d='M19 4v4h-4' stroke='%231b1b1f' stroke-width='1.8'/%3E%3C/svg%3E") 10 10, grab`;
+
+/** Whether one box lies wholly inside another. */
+const within = (a: Bounds, b: Bounds) => a.minX >= b.minX && a.minY >= b.minY && a.maxX <= b.maxX && a.maxY <= b.maxY;
+
 const TAP_LENGTH = 10;
 /** A touch that ends this close (px) to where it began is a tap, however much it trembled. */
 const TAP_SLOP = 14;
@@ -344,6 +334,8 @@ interface Transforming {
   current: SceneElement[];
   frame0: Box;
   changed: boolean;
+  /** Alt-dragging: these are copies, added to the page when the drag ends. */
+  added?: Extract<Patch, { op: 'add' }>[];
 }
 
 interface Editing {
@@ -531,6 +523,26 @@ export class Engine {
 
   private mousePan: { id: number; x: number; y: number } | null = null;
   private spaceHeld = false;
+  /** Modifier keys, as the last pointer or key event had them. */
+  private keys = { shift: false, alt: false };
+  /** What kind of pointer the current touch is. */
+  private downKind: PointerKind = 'touch';
+  /** The rectangle a mouse is dragging out to select, in world units. */
+  private marquee: { x0: number; y0: number; x1: number; y1: number; add: boolean } | null = null;
+  /** What a mouse resting on the page with Select in hand is over. */
+  private hoverId: string | null = null;
+  /** The cursor last set on the page. */
+  private cursorCss = '';
+  /** Where the mouse is over the page, in screen px; null when it is elsewhere. */
+  private lastMouse: { x: number; y: number } | null = null;
+  /** When the right mouse button last went down: the context menu that follows is ours. */
+  private rightDownAt = 0;
+  /** An empty spot clicked with Select: a second click there starts a text box. */
+  private lastEmptyClick = { x: 0, y: 0, t: 0 };
+  /** Whether the context menu is about the selection or the paper. */
+  private menuOnObject = false;
+  /** The look kept by "copy style". */
+  private copiedStyle: StylePatch | null = null;
 
   private state: EngineState = {
     canUndo: false,
@@ -872,6 +884,8 @@ export class Engine {
     this.tool = tool;
     // A selection only makes sense while the lasso is in hand.
     if (tool.type !== 'lasso' && this.selection.length > 0) this.select([]);
+    if (this.lastMouse) this.mouseHover(this.lastMouse.x, this.lastMouse.y);
+    else this.refreshCursor();
   }
 
   setPaper(paper: Paper): void {
@@ -920,6 +934,20 @@ export class Engine {
     const next = zoomAt(this.camera, this.midX(), this.insets.top + (this.height - this.insets.top - this.insets.bottom) / 2, factor);
     const setup = this.pages();
     this.animateTo(setup ? this.pagesView(setup, next) : next, 180);
+  }
+
+  /** Zoom to a level (1 is 100%) about the middle of the view. */
+  zoomTo(zoom: number): void {
+    this.zoomBy(zoom / this.camera.zoom);
+  }
+
+  /** Fit what is selected on screen (everything, when nothing is). */
+  fitSelection(): void {
+    const b = unionBounds(this.selected());
+    if (!b) return this.fitContent();
+    const target = fitBounds(b, this.width, this.height);
+    const setup = this.pages();
+    this.animateTo(setup ? this.pagesView(setup, target) : target);
   }
 
   fitContent(): void {
@@ -979,27 +1007,88 @@ export class Engine {
 
   duplicateSelection(): void {
     const offset = 24 / this.camera.zoom;
-    const move: Similarity = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: offset, dy: offset };
-    const patches: Patch[] = [];
-    const ids: string[] = [];
-    const tables = new Map<string, string>();
-    const els = this.withTableInk(this.selected());
-    for (const el of els) if (el.type === 'table') tables.set(el.id, newId());
-    const copies: SceneElement[] = [];
-    for (const el of els) {
-      const copy = { ...transformElement(el, move), id: tables.get(el.id) ?? newId(), locked: undefined };
-      // Handwriting in a copied table belongs to the copy.
-      if (copy.type === 'stroke' && copy.anchor) {
-        const table = tables.get(copy.anchor.table);
-        if (table) copy.anchor = { ...copy.anchor, table };
-        else delete copy.anchor;
-      }
-      copies.push(copy);
-      if (this.selection.includes(el.id)) ids.push(copy.id);
-    }
-    for (const copy of this.fitOnPage(copies)) patches.push(this.scene.add(copy));
+    const { copies, ids } = cloneElements(this.withTableInk(this.selected()), offset, offset);
+    const patches = this.fitOnPage(copies).map((copy) => this.scene.add(copy));
     this.commit(patches);
-    this.select(ids);
+    this.select(this.selection.map((id) => ids.get(id)).filter((id): id is string => !!id));
+  }
+
+  /** Everything that is not locked (handwriting in tables comes with its table). */
+  selectAll(): void {
+    this.commitEditing();
+    this.select(this.scene.elements.filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor)).map((el) => el.id));
+    if (this.selection.length > 0) this.request('use-lasso');
+  }
+
+  /** Move the selection by a few screen pixels, as the arrow keys do. */
+  nudgeSelection(dx: number, dy: number): void {
+    const els = this.withTableInk(this.selected());
+    if (els.length === 0 || this.state.selection?.locked) return;
+    const move = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: dx / this.camera.zoom, dy: dy / this.camera.zoom };
+    const moved = this.fitOnPage(els.map((el) => transformElement(el, move)));
+    const patches: Patch[] = [];
+    els.forEach((el, i) => {
+      const p = this.scene.replace(el, moved[i]);
+      if (p) patches.push(p);
+    });
+    this.commit(patches);
+    this.refreshFrame();
+  }
+
+  /** Start typing in the one selected text box, note or table. */
+  editSelected(): void {
+    if (this.selection.length !== 1) return;
+    const el = this.scene.byId(this.selection[0]);
+    if (!el || el.locked) return;
+    if (el.type === 'text' || el.type === 'sticky') this.startEditing(el, false);
+    else if (el.type === 'table') {
+      const cell: [number, number] = this.activeCell?.id === el.id ? [this.activeCell.row, this.activeCell.col] : [0, 0];
+      this.startEditing(el, false, cell);
+    }
+  }
+
+  /** Lock the selection, or unlock it if it is locked. */
+  toggleLock(): void {
+    if (this.selection.length === 0) return;
+    this.setSelectionLocked(!this.state.selection?.locked);
+  }
+
+  /**
+   * Copy (or cut) the selection: it is kept to paste back, and the text it carries is
+   * returned for the system clipboard. Null when nothing is selected.
+   */
+  copySelection(cut = false): string | null {
+    const els = this.withTableInk(this.selected());
+    if (els.length === 0) return null;
+    const text = clipboardText(els) || copyMarker(this.selection.length);
+    stashCopy(els, text.replace(/\r\n?/g, '\n'));
+    if (cut && !this.state.selection?.locked) this.deleteSelection();
+    return text;
+  }
+
+  /**
+   * Put copied things on the page: where the mouse is (or a given screen point), else
+   * just beside where they came from, or in the middle of the view if that is off screen.
+   */
+  pasteElements(els: readonly SceneElement[], at?: { x: number; y: number }): void {
+    const b = unionBounds(els);
+    if (!b) return;
+    this.commitEditing();
+    const mid = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+    const view = { minX: this.camera.x, minY: this.camera.y, maxX: this.camera.x + this.width / this.camera.zoom, maxY: this.camera.y + this.height / this.camera.zoom };
+    const spot = at ?? this.lastMouse ?? (intersects(b, view) ? null : { x: this.midX(), y: this.height / 2 });
+    let dx = 24 / this.camera.zoom;
+    let dy = dx;
+    if (spot) {
+      const w = screenToWorld(this.camera, spot.x, spot.y);
+      dx = w.x - mid.x;
+      dy = w.y - mid.y;
+    }
+    const placed = this.fitOnPage(cloneElements(els, dx, dy).copies);
+    this.commit(placed.map((el) => this.scene.add(el)));
+    this.lastEvent = 'pasted';
+    this.select(placed.filter((el) => !(el.type === 'stroke' && el.anchor)).map((el) => el.id));
+    this.request('use-lasso');
   }
 
   bringToFront(): void {
@@ -1059,12 +1148,7 @@ export class Engine {
 
   /** Recolour the selection. Notes take paper colours; everything else takes ink colours. */
   recolorSelection(color: string): void {
-    const stickies = this.state.selection?.allSticky ?? false;
-    this.updateSelected((el) => {
-      if (el.type === 'image') return el;
-      if ((el.type === 'sticky') !== stickies) return el;
-      return { ...el, color };
-    });
+    this.setStyle(this.state.selection?.allSticky ? { noteColor: color } : { color });
   }
 
   /** Finish typing in a text box, note or table cell. */
@@ -1078,26 +1162,41 @@ export class Engine {
   }
 
   /**
-   * Change the font, weight or size of selected text and notes, as one undo step. Text
-   * boxes are re-measured so they still fit their text, with the top-left corner kept.
+   * Restyle what is selected, as one undo step: each thing takes the parts of the patch
+   * that mean something for it. Text boxes are re-measured (top-left kept), tables refit.
    */
-  setTextStyle(patch: { font?: TextFont; weight?: number; fontSize?: number }): void {
+  setStyle(patch: StylePatch): void {
     this.updateSelected((el) => {
-      if (el.type === 'sticky') return patch.font ? { ...el, font: patch.font } : el;
-      if (el.type !== 'text') return el;
-      const next: TextElement = { ...el, ...patch };
-      const box = measureTextBox(next.text, next.fontSize, canvasMeasure, styleOf(next));
-      const [left, top] = boxCorners(el)[0];
-      const cos = Math.cos(el.rotation);
-      const sin = Math.sin(el.rotation);
-      return {
-        ...next,
-        w: box.w,
-        h: box.h,
-        cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
-        cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
-      };
+      const next = applyStyle(el, patch);
+      if (next === el) return el;
+      if (next.type === 'text' && el.type === 'text') return this.refitText(next, el);
+      if (next.type === 'table') return this.fitTable(next);
+      return next;
     });
+  }
+
+  /** Change the font, weight or size of selected text and notes. */
+  setTextStyle(patch: { font?: TextFont; weight?: number; fontSize?: number }): void {
+    this.setStyle(patch);
+  }
+
+  /** Keep the look of the (first) selected thing, to paste onto others. */
+  copyStyle(): boolean {
+    const el = this.selected().find((e) => !(e.type === 'stroke' && e.anchor));
+    if (!el) return false;
+    this.copiedStyle = styleFrom(el);
+    return true;
+  }
+
+  /** Give the selection the look copied last. */
+  pasteStyle(): boolean {
+    if (!this.copiedStyle || this.selection.length === 0 || this.state.selection?.locked) return false;
+    this.setStyle(this.copiedStyle);
+    return true;
+  }
+
+  hasCopiedStyle(): boolean {
+    return !!this.copiedStyle;
   }
 
   private updateSelected(change: (el: SceneElement) => SceneElement): void {
@@ -1221,7 +1320,9 @@ export class Engine {
           element: this.snapped ?? this.shapeDraft ?? this.live,
           cursor: this.cursor,
           lasso: this.lasso,
-          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked } : null,
+          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: locked ? false : this.sideHandles() } : null,
+          marquee: this.marquee,
+          outline: this.hoverOutline(),
           laser: this.laserLayer(),
           ruler: this.ruler,
           hover: this.hover,
@@ -1410,6 +1511,7 @@ export class Engine {
   private strokeStart(p: PointerDown): void {
     const w = screenToWorld(this.camera, p.x, p.y);
     const tool = this.tool;
+    this.downKind = p.kind;
     if (tool.type === 'hand') {
       // The Hand tool only moves the view, with any pointer.
       this.handPan = { x: p.x, y: p.y };
@@ -1463,21 +1565,40 @@ export class Engine {
 
       case 'lasso': {
         const locked = this.state.selection?.locked ?? false;
-        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y) : null;
+        const mouse = p.kind === 'mouse';
+        const reach = mouse ? HANDLE_REACH_FINE : HANDLE_REACH;
+        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y, { sides: this.sideHandles(), reach }) : null;
         // Inside a selected table, its column borders are handles of their own.
         if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
+        // Shift-clicking with a mouse adds to the selection or takes from it.
+        if (handle === 'move' && mouse && this.keys.shift) handle = null;
         if (!handle) {
           // Pressing straight on a note, picture, text box or shape picks it up, so it can
-          // be dragged in the same movement. Ink is left to the lasso loop, which has to be
-          // able to start on top of writing.
+          // be dragged in the same movement. With a pen or finger, ink is left to the lasso
+          // loop, which has to be able to start on top of writing; a mouse picks ink up too.
           const hit = this.topmostAt(w.x, w.y);
-          if (hit && !hit.locked && hit.type !== 'stroke') {
-            this.select([hit.id]);
+          if (hit && !hit.locked && (hit.type !== 'stroke' || mouse)) {
+            const id = hit.type === 'stroke' && hit.anchor ? hit.anchor.table : hit.id;
+            if (mouse && this.keys.shift) {
+              const had = this.selection.includes(id);
+              this.select(had ? this.selection.filter((s) => s !== id) : [...this.selection, id]);
+              if (had) return;
+            } else if (!this.selection.includes(id)) {
+              this.select([id]);
+            }
             handle = 'move';
           }
         }
         if (handle && this.frame) {
-          const originals = this.withTableInk(this.selected());
+          let originals = this.withTableInk(this.selected());
+          let added: Transforming['added'];
+          if (handle === 'move' && mouse && this.keys.alt && !locked) {
+            // Alt-drag: the originals stay, and copies of them are dragged away.
+            const { copies, ids } = cloneElements(originals, 0, 0);
+            added = copies.map((copy) => this.scene.add(copy) as Extract<Patch, { op: 'add' }>);
+            this.select(this.selection.map((s) => ids.get(s)).filter((s): s is string => !!s));
+            originals = copies;
+          }
           this.transforming = {
             mode: handle,
             startX: w.x,
@@ -1486,18 +1607,22 @@ export class Engine {
             current: originals.slice(),
             frame0: this.frame,
             changed: false,
+            added,
           };
+        } else if (mouse && !this.keys.alt) {
+          // A mouse drags out a rectangle; Shift adds what it takes to the selection.
+          this.marquee = { x0: w.x, y0: w.y, x1: w.x, y1: w.y, add: this.keys.shift };
         } else {
           this.lasso = [w.x, w.y];
           this.lassoLength = 0;
-          // Held still instead of looping: pick up what is there, or offer Paste.
-          this.armLongPress();
+          // Held still instead of looping: pick up what is there, or offer the menu.
+          if (!mouse) this.armLongPress();
         }
         return;
       }
 
       case 'shape':
-        this.shapeDraft = this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size);
+        this.shapeDraft = { ...this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size, this.keys.shift), ...shapeLook(tool.kind, tool.style) };
         this.armLongPress();
         return;
 
@@ -1581,6 +1706,14 @@ export class Engine {
       return;
     }
 
+    if (this.marquee) {
+      this.marquee.x1 = w.x;
+      this.marquee.y1 = w.y;
+      this.liveDirty = true;
+      this.requestFrame();
+      return;
+    }
+
     if (this.lasso) {
       const n = this.lasso.length;
       const step = Math.hypot(w.x - this.lasso[n - 2], w.y - this.lasso[n - 1]) * this.camera.zoom;
@@ -1596,7 +1729,8 @@ export class Engine {
       const start = screenToWorld(this.camera, this.downX, this.downY);
       const t = this.tool;
       this.shapeDraft = {
-        ...this.makeShape(t.kind, start.x, start.y, w.x, w.y, t.color, t.size),
+        ...this.makeShape(t.kind, start.x, start.y, w.x, w.y, t.color, t.size, this.keys.shift),
+        ...shapeLook(t.kind, t.style),
         id: this.shapeDraft.id,
       };
       this.liveDirty = true;
@@ -1683,7 +1817,8 @@ export class Engine {
       if (t.mode === 'move' && Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) {
         // It never really went anywhere: a tap, not a drag. Put it back exactly and treat
         // it as a tap, so tapping twice still opens a note for typing.
-        t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
+        if (t.added) t.current.forEach((el) => this.scene.remove(el));
+        else t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
         this.frame = t.frame0;
         this.sceneDirty = true;
         this.liveDirty = true;
@@ -1691,14 +1826,32 @@ export class Engine {
         this.requestFrame();
         return;
       }
-      if (t.changed) {
+      if (t.changed || t.added) {
         const finals = this.fitOnPage(t.current);
         finals.forEach((el, i) => {
           if (el !== t.current[i]) this.scene.replace(t.current[i], el);
         });
         if (finals.some((el, i) => el !== t.current[i])) this.refreshFrame();
-        this.commit(t.originals.map((before, i): Patch => ({ op: 'update', before, after: finals[i] })));
+        if (t.added) this.commit(t.added.map((add, i): Patch => ({ ...add, el: finals[i] })));
+        else this.commit(t.originals.map((before, i): Patch => ({ op: 'update', before, after: finals[i] })));
       }
+      return;
+    }
+
+    if (this.marquee) {
+      const m = this.marquee;
+      this.marquee = null;
+      this.liveDirty = true;
+      if (Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) {
+        this.tapSelect(w.x, w.y, p.t);
+        return;
+      }
+      const r = { minX: Math.min(m.x0, m.x1), minY: Math.min(m.y0, m.y1), maxX: Math.max(m.x0, m.x1), maxY: Math.max(m.y0, m.y1) };
+      const ids = this.scene.elements
+        .filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor) && within(boundsOf(el), r))
+        .map((el) => el.id);
+      this.lastEvent = `rectangle (${ids.length})`;
+      this.select(m.add ? [...new Set([...this.selection, ...ids])] : ids);
       return;
     }
 
@@ -2053,11 +2206,14 @@ export class Engine {
     if (this.transforming) {
       const t = this.transforming;
       this.transforming = null;
-      t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
+      if (t.added) t.current.forEach((el) => this.scene.remove(el));
+      else t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
       this.frame = t.frame0;
       this.sceneDirty = true;
+      if (t.added) this.refreshFrame();
     }
 
+    this.marquee = null;
     this.lasso = null;
     this.shapeDraft = null;
     this.live = null;
@@ -2126,7 +2282,7 @@ export class Engine {
     // it lifts without moving, the dot goes and the menu stays; if it writes on, the menu goes.
     if (!hit) {
       this.pasteArmed = true;
-      this.openPasteMenu(this.downX, this.downY);
+      this.openMenu(this.downX, this.downY);
       return;
     }
     // Locked things, such as the pages of a document, are for writing on, not picking up.
@@ -2135,6 +2291,7 @@ export class Engine {
     this.lastEvent = 'long press';
     this.select([hit.id]);
     this.request('use-lasso');
+    this.openMenu(this.downX, this.downY);
   };
 
   // ── Class mode: pages ─────────────────────────────────────────────────────
@@ -2918,7 +3075,7 @@ export class Engine {
   private fingerGrab(x: number, y: number): boolean {
     if (!this.frame || this.selection.length === 0 || this.editing) return false;
     if (this.state.selection?.locked) return false;
-    return handleAt(this.frame, this.camera, x, y) !== null;
+    return handleAt(this.frame, this.camera, x, y, { sides: this.sideHandles() }) !== null;
   }
 
   private releaseFinger(): void {
@@ -2951,31 +3108,39 @@ export class Engine {
         if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
       }
       this.select([hit.id]);
+      this.openMenu(hold.x, hold.y);
       return;
     }
-    this.openPasteMenu(hold.x, hold.y);
+    this.openMenu(hold.x, hold.y);
   }
 
-  private openPasteMenu(x: number, y: number): void {
-    this.lastEvent = 'paste menu';
+  /** Ask for the context menu at a screen point: for the selection, or for the paper. */
+  private openMenu(x: number, y: number): void {
+    this.lastEvent = 'menu';
     this.pasteAt = { x, y };
-    this.request('paste-menu');
+    this.menuOnObject = this.selection.length > 0;
+    this.request('context-menu');
   }
 
   private closePasteMenu(): void {
     this.pasteArmed = false;
     if (!this.pasteAt) return;
     this.pasteAt = null;
-    this.request('paste-menu');
+    this.request('context-menu');
   }
 
-  /** The Paste menu was dismissed by the page around it. */
+  /** The menu was put away by the page around it. */
   dismissPasteMenu(): void {
     this.pasteArmed = false;
     this.pasteAt = null;
   }
 
-  /** Where the Paste menu was asked for, on screen; null when it was not (or no longer). */
+  /** Where the menu was asked for (screen px) and whether it is about the selection. */
+  menuPoint(): { x: number; y: number; onObject: boolean } | null {
+    return this.pasteAt ? { ...this.pasteAt, onObject: this.menuOnObject } : null;
+  }
+
+  /** Where the menu was asked for, on screen: things pasted from it land there. */
   pastePoint(): { x: number; y: number } | null {
     return this.pasteAt;
   }
@@ -3025,10 +3190,25 @@ export class Engine {
 
   /** A text box's size for its text, its top-left kept. */
   private textBoxSize(el: TextElement): Pick<TextElement, 'w' | 'h' | 'cx' | 'cy'> {
-    const box = measureTextBox(el.text, el.fontSize, canvasMeasure, styleOf(el));
+    const box = layoutText(el, canvasMeasure);
     const left = el.cx - el.w / 2;
     const top = el.cy - el.h / 2;
     return { w: box.w, h: box.h, cx: left + box.w / 2, cy: top + box.h / 2 };
+  }
+
+  /** A text box re-measured after a change, its (turned) top-left corner kept where `was` had it. */
+  private refitText(next: TextElement, was: TextElement): TextElement {
+    const box = layoutText(next, canvasMeasure);
+    const [left, top] = boxCorners(was)[0];
+    const cos = Math.cos(was.rotation);
+    const sin = Math.sin(was.rotation);
+    return {
+      ...next,
+      w: box.w,
+      h: box.h,
+      cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
+      cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
+    };
   }
 
   private topmostAt(x: number, y: number): SceneElement | null {
@@ -3050,11 +3230,14 @@ export class Engine {
     y1: number,
     color: string,
     size: number,
+    /** Shift: a square or circle, or a line in 15° steps. */
+    constrain = false,
   ): ShapeElement {
     const base = { id: newId(), type: 'shape' as const, kind, color, size };
     if (kind === 'line' || kind === 'arrow') {
       const length = Math.hypot(x1 - x0, y1 - y0);
-      const angle = length > 0 ? snapAngle(Math.atan2(y1 - y0, x1 - x0)) : 0;
+      const raw = Math.atan2(y1 - y0, x1 - x0);
+      const angle = length > 0 ? (constrain ? stepAngle(raw) : snapAngle(raw)) : 0;
       // Snapping the angle swings the far end; the start stays where the finger landed.
       return {
         ...base,
@@ -3064,6 +3247,11 @@ export class Engine {
         h: 0,
         rotation: angle,
       };
+    }
+    if (constrain) {
+      const side = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      x1 = x0 + Math.sign(x1 - x0 || 1) * side;
+      y1 = y0 + Math.sign(y1 - y0 || 1) * side;
     }
     return {
       ...base,
@@ -3078,6 +3266,8 @@ export class Engine {
   // ── Selection ─────────────────────────────────────────────────────────────
 
   private tapSelect(x: number, y: number, t: number): void {
+    // Shift-clicking was dealt with as the mouse went down.
+    if (this.downKind === 'mouse' && this.keys.shift) return;
     if (this.ghostAt(x, y)) return this.addPage();
     const header = this.headerAt(x, y);
     if (header !== null && !this.topmostAt(x, y)) {
@@ -3089,6 +3279,12 @@ export class Engine {
     if (!hit) {
       this.lastEvent = 'deselect';
       this.select([]);
+      // A double click on empty paper with Select starts a text box there, as in Excalidraw.
+      const s = worldToScreen(this.camera, x, y);
+      const c = this.lastEmptyClick;
+      const again = this.downKind === 'mouse' && this.tool.type === 'lasso' && t - c.t < DOUBLE_TAP_MS && Math.hypot(s.x - c.x, s.y - c.y) < 12;
+      this.lastEmptyClick = { x: s.x, y: s.y, t: again ? 0 : t };
+      if (again && this.onAPage(x, y)) this.quickText(s.x, s.y);
       return;
     }
     const again = this.lastTap.id === hit.id && t - this.lastTap.t < DOUBLE_TAP_MS;
@@ -3121,15 +3317,57 @@ export class Engine {
     let sim: Similarity;
     if (t.mode === 'move') {
       sim = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: x - t.startX, dy: y - t.startY };
-    } else if (t.mode === 'scale') {
-      const from = Math.hypot(t.startX - o.cx, t.startY - o.cy) || 1;
-      const scale = Math.max(0.05, Math.min(20, Math.hypot(x - o.cx, y - o.cy) / from));
-      sim = { ox: o.cx, oy: o.cy, scale, rotation: 0, dx: 0, dy: 0 };
-    } else {
+    } else if (t.mode === 'rotate') {
       const turned =
         Math.atan2(y - o.cy, x - o.cx) - Math.atan2(t.startY - o.cy, t.startX - o.cx);
-      const rotation = snapAngle(o.rotation + turned) - o.rotation;
-      sim = { ox: o.cx, oy: o.cy, scale: 1, rotation, dx: 0, dy: 0 };
+      const angle = this.keys.shift ? stepAngle(o.rotation + turned) : snapAngle(o.rotation + turned);
+      sim = { ox: o.cx, oy: o.cy, scale: 1, rotation: angle - o.rotation, dx: 0, dy: 0 };
+    } else {
+      const one = t.originals.length === 1 ? t.originals[0] : null;
+      if (one && one.type !== 'stroke' && stretchable(one)) {
+        // A box, note or picture stretches; the press was a little off the handle (the
+        // frame is padded), so that offset is kept. Pictures keep their shape unless Shift.
+        const grab = handlePoint(o, t.mode);
+        const keep = one.type === 'image' ? !this.keys.shift : this.keys.shift;
+        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), { keepAspect: keep, fromCentre: this.keys.alt });
+        const next = one.type === 'sticky' ? { ...one, scale: stickyScale(one), cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h } : { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
+        this.scene.replace(t.current[0], next);
+        t.current[0] = next;
+        t.changed = true;
+        this.frame = nb;
+        this.sceneDirty = true;
+        this.liveDirty = true;
+        this.requestFrame();
+        return;
+      }
+      if (one && one.type === 'text' && (t.mode === 'e' || t.mode === 'w')) {
+        // A text box's side sets the width its text wraps in; it grows down as it wraps.
+        const grab = handlePoint(o, t.mode);
+        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), { keepAspect: false, fromCentre: this.keys.alt });
+        const width = Math.max(one.fontSize * 1.5, nb.w);
+        const lay = layoutText({ ...one, width }, canvasMeasure);
+        const down = (lay.h - o.h) / 2;
+        const next: TextElement = {
+          ...one,
+          width,
+          w: lay.w,
+          h: lay.h,
+          cx: nb.cx - Math.sin(o.rotation) * down,
+          cy: nb.cy + Math.cos(o.rotation) * down,
+        };
+        this.scene.replace(t.current[0], next);
+        t.current[0] = next;
+        t.changed = true;
+        this.frame = { cx: next.cx, cy: next.cy, w: next.w, h: next.h, rotation: next.rotation };
+        this.sceneDirty = true;
+        this.liveDirty = true;
+        this.requestFrame();
+        return;
+      }
+      // Everything else scales evenly from a corner, about the opposite one (Alt: the middle).
+      if (!isCorner(t.mode)) return;
+      const k = cornerScale(o, t.mode, { x: t.startX, y: t.startY }, { x, y }, this.keys.alt);
+      sim = { ox: k.ox, oy: k.oy, scale: k.scale, rotation: 0, dx: 0, dy: 0 };
     }
 
     t.originals.forEach((original, i) => {
@@ -3183,17 +3421,22 @@ export class Engine {
 
     let el: TextElement | StickyElement;
     if (tool.type === 'sticky') {
+      const size = STICKY_PRESETS[tool.size ?? 'M'];
       el = {
         id: newId(),
         type: 'sticky',
         cx: x,
         cy: y,
-        w: STICKY_SIZE,
-        h: STICKY_SIZE,
+        w: size.w,
+        h: size.h,
         rotation: 0,
         text: '',
         color: tool.color,
         font: tool.font,
+        scale: 1,
+        ...(tool.weight && tool.weight !== 450 ? { weight: tool.weight } : {}),
+        ...(tool.align && tool.align !== 'left' ? { align: tool.align } : {}),
+        ...(tool.fontSize ? { fontSize: tool.fontSize } : {}),
       };
     } else {
       const box = measureTextBox('', tool.fontSize, canvasMeasure, { font: tool.font, weight: tool.weight });
@@ -3211,6 +3454,7 @@ export class Engine {
         fontSize: tool.fontSize,
         font: tool.font,
         weight: tool.weight,
+        ...(tool.align && tool.align !== 'left' ? { align: tool.align } : {}),
       };
     }
     this.scene.add(el);
@@ -3242,7 +3486,8 @@ export class Engine {
       userSelect: 'text',
       webkitUserSelect: 'text',
       touchAction: 'manipulation',
-      whiteSpace: el.type === 'text' ? 'pre' : 'pre-wrap',
+      whiteSpace: el.type === 'text' && !el.width ? 'pre' : 'pre-wrap',
+      textAlign: el.type === 'text' || el.type === 'sticky' ? el.align ?? 'left' : 'left',
       overflowWrap: 'anywhere',
     });
     ta.addEventListener('input', this.onEditorInput);
@@ -3288,7 +3533,7 @@ export class Engine {
     let next: TextElement | StickyElement;
     if (el.type === 'text') {
       // The box grows down and to the right; its top-left corner stays put.
-      const box = measureTextBox(text, el.fontSize, canvasMeasure, styleOf(el));
+      const box = layoutText({ ...el, text }, canvasMeasure);
       const [left, top] = boxCorners(el)[0];
       const cos = Math.cos(el.rotation);
       const sin = Math.sin(el.rotation);
@@ -3348,7 +3593,7 @@ export class Engine {
 
     if (el.type === 'sticky') {
       const style = styleOf(el);
-      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style);
+      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style, { scale: stickyScale(el), fontSize: el.fontSize });
       s.width = `${el.w}px`;
       s.height = `${el.h}px`;
       s.padding = `${fit.pad}px`;
@@ -3356,11 +3601,13 @@ export class Engine {
       s.lineHeight = `${fit.fontSize * LINE_HEIGHT}px`;
       s.fontFamily = TEXT_FONTS[style.font].family;
       s.fontWeight = String(style.weight);
-      s.color = 'rgba(27, 27, 31, 0.9)';
-      s.caretColor = '#1b1b1f';
+      s.color = stickyInk(el.color);
+      s.caretColor = s.color;
+      s.textAlign = el.align ?? 'left';
     } else {
-      // A little spare width so the caret never forces a wrap.
-      s.width = `${el.w + el.fontSize}px`;
+      // A little spare width so the caret never forces a wrap (unless it wraps by design).
+      s.width = el.width ? `${el.w}px` : `${el.w + el.fontSize}px`;
+      s.textAlign = el.align ?? 'left';
       s.height = `${el.h}px`;
       s.padding = '0';
       const style = styleOf(el);
@@ -4204,6 +4451,7 @@ export class Engine {
 
   private onPointerDown = (e: PointerEvent): void => {
     this.syncOrigin();
+    this.keys = { shift: e.shiftKey, alt: e.altKey };
     if (this.editing) {
       // Touches inside the text field belong to it; a touch anywhere else finishes typing.
       if (e.target !== this.editing.textarea) this.commitEditing();
@@ -4213,10 +4461,17 @@ export class Engine {
     const { x, y } = this.local(e);
 
     if (e.pointerType === 'mouse') {
+      this.clearHover();
+      if (e.button === 2) {
+        // The right button: its context menu follows.
+        this.rightDownAt = performance.now();
+        return;
+      }
       if (e.button === 1 || (e.button === 0 && this.spaceHeld)) {
         e.preventDefault();
         this.mousePan = { id: e.pointerId, x, y };
         this.capture(e.pointerId);
+        this.setCursor('grabbing');
         return;
       }
       if (e.button !== 0) return;
@@ -4283,10 +4538,16 @@ export class Engine {
       return;
     }
     if (!this.downIds.has(e.pointerId)) {
-      const over = this.box && insideBox(this.box.rect, this.local(e).x, this.local(e).y);
+      const at = this.local(e);
+      const over = this.box && insideBox(this.box.rect, at.x, at.y);
       if (looksLikePen(e) && e.buttons === 0 && !over) this.penHover(e);
+      else if (e.pointerType === 'mouse' && e.buttons === 0) {
+        this.keys = { shift: e.shiftKey, alt: e.altKey };
+        this.mouseHover(at.x, at.y);
+      }
       return;
     }
+    this.keys = { shift: e.shiftKey, alt: e.altKey };
 
     const hold = this.fingerHold;
     if (hold && hold.id === e.pointerId) {
@@ -4312,6 +4573,7 @@ export class Engine {
     if (this.mousePan && e.pointerId === this.mousePan.id) {
       this.mousePan = null;
       this.persist('camera');
+      this.refreshCursor();
       return;
     }
     if (this.fingerHold?.id === e.pointerId) this.clearFingerHold();
@@ -4346,7 +4608,125 @@ export class Engine {
 
   private onPointerLeave = (e: PointerEvent): void => {
     if (e.pointerType === 'pen') this.clearHover();
+    if (e.pointerType === 'mouse') {
+      this.lastMouse = null;
+      this.clearHover();
+      if (this.hoverId || (this.cursor && !this.erasing)) {
+        this.hoverId = null;
+        if (!this.erasing) this.cursor = null;
+        this.liveDirty = true;
+        this.requestFrame();
+      }
+    }
   };
+
+  // ── The mouse: what is under it, and the cursor ───────────────────────────
+
+  /**
+   * Which side handles the one selected thing has: all four for what stretches, the
+   * left and right for a text box (they set the width its text wraps in), else none.
+   */
+  private sideHandles(): boolean | 'ew' {
+    if (this.selection.length !== 1) return false;
+    const el = this.scene.byId(this.selection[0]);
+    if (!el || el.locked) return false;
+    if (stretchable(el)) return true;
+    return el.type === 'text' ? 'ew' : false;
+  }
+
+  private setCursor(css: string): void {
+    if (css === this.cursorCss) return;
+    this.cursorCss = css;
+    this.host.style.cursor = css;
+  }
+
+  /** Check the cursor again where the mouse is, after something changed under it. */
+  private refreshCursor(): void {
+    if (this.lastMouse) this.setCursor(this.cursorFor(this.lastMouse.x, this.lastMouse.y));
+    else this.setCursor(this.spaceHeld || this.tool.type === 'hand' ? 'grab' : '');
+  }
+
+  /** The cursor for a screen point: what pressing there would do. '' is the pen's dot. */
+  private cursorFor(sx: number, sy: number): string {
+    if (this.mousePan || this.handPan) return 'grabbing';
+    const tool = this.tool;
+    if (tool.type === 'hand' || this.spaceHeld) return 'grab';
+    if (this.ruler && rulerZone(this.ruler, sx, sy) === 'body') return 'move';
+    const w = screenToWorld(this.camera, sx, sy);
+    const writes = tool.type === 'pen' || tool.type === 'shape' || tool.type === 'text' || tool.type === 'sticky' || tool.type === 'table';
+    if (writes && !this.onAPage(w.x, w.y)) return 'default';
+    switch (tool.type) {
+      case 'lasso': {
+        if (this.frame && !this.state.selection?.locked) {
+          const h = handleAt(this.frame, this.camera, sx, sy, { sides: this.sideHandles(), reach: HANDLE_REACH_FINE });
+          if (h === 'rotate') return ROTATE_CURSOR;
+          if (h === 'move') return 'move';
+          if (h) return resizeCursor(h, this.frame.rotation);
+        }
+        const hit = this.topmostAt(w.x, w.y);
+        return hit && !hit.locked ? 'move' : 'default';
+      }
+      case 'eraser':
+        return 'none';
+      case 'shape':
+      case 'sticky':
+      case 'table':
+        return 'crosshair';
+      case 'text':
+        return 'text';
+      default:
+        return '';
+    }
+  }
+
+  /**
+   * A mouse moves over the page with no button down: a preview of the pen's tip, the
+   * eraser's reach, an outline round what Select would pick, and the right cursor.
+   */
+  private mouseHover(sx: number, sy: number): void {
+    this.lastMouse = { x: sx, y: sy };
+    const w = screenToWorld(this.camera, sx, sy);
+    const tool = this.tool;
+    let dirty = false;
+    if (tool.type === 'pen' && !this.editing && this.onAPage(w.x, w.y)) {
+      this.hover = { x: w.x, y: w.y, r: tool.size / 2, color: tool.color };
+      dirty = true;
+    } else if (this.hover) {
+      this.hover = null;
+      dirty = true;
+    }
+    if (tool.type === 'eraser') {
+      this.cursor = { x: w.x, y: w.y, r: tool.radius / this.camera.zoom };
+      dirty = true;
+    } else if (this.cursor && !this.erasing) {
+      this.cursor = null;
+      dirty = true;
+    }
+    let over: string | null = null;
+    if (tool.type === 'lasso' && !this.editing) {
+      const hit = this.topmostAt(w.x, w.y);
+      if (hit && !this.selection.includes(hit.id)) over = hit.id;
+    }
+    if (over !== this.hoverId) {
+      this.hoverId = over;
+      dirty = true;
+    }
+    this.setCursor(this.cursorFor(sx, sy));
+    if (dirty) {
+      this.liveDirty = true;
+      this.requestFrame();
+    }
+  }
+
+  /** The outline round what a mouse resting with Select in hand is over. */
+  private hoverOutline(): Box | null {
+    if (!this.hoverId) return null;
+    const el = this.scene.byId(this.hoverId);
+    if (!el) return null;
+    if (el.type !== 'stroke') return { cx: el.cx, cy: el.cy, w: el.w, h: el.h, rotation: el.rotation };
+    const b = boundsOf(el);
+    return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX, h: b.maxY - b.minY, rotation: 0 };
+  }
 
   // ── Active pens ───────────────────────────────────────────────────────────
 
@@ -4461,16 +4841,25 @@ export class Engine {
       this.requestFrame();
       return;
     }
-    // Trackpad pinch arrives as ctrl+wheel.
-    const next =
-      e.ctrlKey || e.metaKey
-        ? zoomAt(this.camera, x, y, Math.exp(-e.deltaY * 0.01))
-        : panBy(this.camera, -e.deltaX, -e.deltaY);
+    // Wheels may count in lines or pages rather than pixels.
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.height : 1;
+    let dx = e.deltaX * unit;
+    let dy = e.deltaY * unit;
+    const zooming = e.ctrlKey || e.metaKey;
+    // Shift turns a mouse wheel sideways.
+    if (e.shiftKey && !zooming && dx === 0) {
+      dx = dy;
+      dy = 0;
+    }
+    // Trackpad pinch arrives as ctrl+wheel in small steps; a mouse wheel's notch is big,
+    // so each notch zooms a fixed tenth.
+    const factor = Math.abs(dy) >= 50 ? (dy > 0 ? 1 / 1.1 : 1.1) : Math.exp(-dy * 0.01);
+    const next = zooming ? zoomAt(this.camera, x, y, factor) : panBy(this.camera, -dx, -dy);
     // On pages, the wheel stops at the first and last page instead of running off them.
     const setup = this.pages();
     if (setup && flowOf(setup) === 'flip' && !(e.ctrlKey || e.metaKey) && this.atFit(setup, this.camera.zoom)) {
       // Flipping at the fit: a wheel or two-finger swipe turns the page, one turn at a time.
-      this.wheelTurn += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      this.wheelTurn += Math.abs(dx) > Math.abs(dy) ? dx : dy;
       const now = performance.now();
       if (Math.abs(this.wheelTurn) > 60 && now - this.wheelTurnT > 380) {
         this.wheelTurnT = now;
@@ -4498,55 +4887,115 @@ export class Engine {
 
   private onContextMenu = (e: Event): void => {
     e.preventDefault();
+    // Only a right click opens the menu here; a long touch opens it by holding still.
+    if (performance.now() - this.rightDownAt > 1500 || this.editing) return;
+    this.rightDownAt = 0;
+    const { x, y } = this.local(e as MouseEvent);
+    const w = screenToWorld(this.camera, x, y);
+    // Right-clicking something not already selected selects it, as Excalidraw does.
+    const onSelection = this.frame && handleAt(this.frame, this.camera, x, y, { reach: HANDLE_REACH_FINE });
+    if (!onSelection) {
+      const hit = this.topmostAt(w.x, w.y);
+      const id = hit ? (hit.type === 'stroke' && hit.anchor ? hit.anchor.table : hit.id) : null;
+      this.select(id ? [id] : []);
+    }
+    this.openMenu(x, y);
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    this.keys = { shift: e.shiftKey, alt: e.altKey };
     if (this.editing) {
       if (e.key === 'Escape') this.commitEditing();
       return;
     }
     // Typing in a control elsewhere on the page is not a canvas shortcut.
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
 
     if (e.code === 'Space') {
-      this.spaceHeld = true;
+      if (!this.spaceHeld) {
+        this.spaceHeld = true;
+        this.refreshCursor();
+      }
       return;
     }
-    // On pages, Page Up and Page Down (and the arrows when flipping) turn the pages.
+    // On pages, Page Up and Page Down turn the pages, and the arrows too when flipping
+    // with nothing selected (with something selected, they move it).
     const setup = this.pages();
     if (setup) {
-      const flip = flowOf(setup) === 'flip';
-      const next = e.key === 'PageDown' || (flip && e.key === 'ArrowRight');
-      const back = e.key === 'PageUp' || (flip && e.key === 'ArrowLeft');
+      const arrows = flowOf(setup) === 'flip' && this.selection.length === 0;
+      const next = e.key === 'PageDown' || (arrows && e.key === 'ArrowRight');
+      const back = e.key === 'PageUp' || (arrows && e.key === 'ArrowLeft');
       if (next || back) {
         e.preventDefault();
         this.turnBy(next ? 1 : -1);
         return;
       }
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && this.selection.length > 0) {
+
+    const cut = shortcutFor(e);
+    if (!cut) return;
+    const has = this.selection.length > 0;
+    const free = has && !this.state.selection?.locked;
+    const run = (ok: boolean, fn: () => void) => {
+      if (!ok) return;
       e.preventDefault();
-      if (!this.state.selection?.locked) this.deleteSelection();
-      return;
-    }
-    if (!(e.ctrlKey || e.metaKey)) return;
-    const key = e.key.toLowerCase();
-    if (key === 'z') {
-      e.preventDefault();
-      if (e.shiftKey) this.redo();
-      else this.undo();
-    } else if (key === 'y') {
-      e.preventDefault();
-      this.redo();
-    } else if (key === 'd' && this.selection.length > 0) {
-      e.preventDefault();
-      this.duplicateSelection();
+      fn();
+    };
+    switch (cut.kind) {
+      case 'undo':
+        return run(true, () => this.undo());
+      case 'redo':
+        return run(true, () => this.redo());
+      case 'duplicate':
+        return run(free, () => this.duplicateSelection());
+      case 'selectAll':
+        return run(true, () => this.selectAll());
+      case 'delete':
+        return run(free, () => this.deleteSelection());
+      case 'zoomIn':
+        return run(true, () => this.zoomBy(1.25));
+      case 'zoomOut':
+        return run(true, () => this.zoomBy(0.8));
+      case 'zoomReset':
+        return run(true, () => this.zoomTo(1));
+      case 'fitAll':
+        return run(true, () => this.fitContent());
+      case 'fitSelection':
+        return run(true, () => this.fitSelection());
+      case 'forward':
+        return run(free, () => this.bringForward());
+      case 'backward':
+        return run(free, () => this.sendBackward());
+      case 'front':
+        return run(free, () => this.bringToFront());
+      case 'back':
+        return run(free, () => this.sendToBack());
+      case 'lock':
+        return run(has, () => this.toggleLock());
+      case 'nudge':
+        return run(free, () => this.nudgeSelection(cut.dx, cut.dy));
+      case 'edit':
+        return run(has, () => this.editSelected());
+      case 'deselect':
+        if (has) this.select([]);
+        return;
+      case 'copyStyle':
+        return run(has, () => this.copyStyle());
+      case 'pasteStyle':
+        return run(free, () => this.pasteStyle());
+      default:
+        // Tools and help belong to the interface.
+        return;
     }
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
-    if (e.code === 'Space') this.spaceHeld = false;
+    this.keys = { shift: e.shiftKey, alt: e.altKey };
+    if (e.code === 'Space') {
+      this.spaceHeld = false;
+      this.refreshCursor();
+    }
   };
 
   private reportDebug(e: PointerEvent, samples: number): void {
@@ -4571,3 +5020,23 @@ function realPressure(e: PointerEvent): number | undefined {
   return looksLikePen(e) && e.pressure > 0 && !(e.pointerType !== 'pen' && e.pressure === 0.5) ? e.pressure : undefined;
 }
 
+
+/** A new shape's look from its tool: fill and corners for closed shapes, ends for lines. */
+function shapeLook(kind: ShapeElement['kind'], style: ShapeStyle | undefined): Partial<ShapeElement> {
+  if (!style) return {};
+  const line = kind === 'line' || kind === 'arrow';
+  const out: Partial<ShapeElement> = {};
+  if (style.dash && style.dash !== 'solid') out.dash = style.dash;
+  if (style.opacity !== undefined && style.opacity < 1) out.opacity = style.opacity;
+  if (line) {
+    if (style.startHead) out.startHead = style.startHead;
+    if (style.endHead && kind === 'line') out.endHead = style.endHead;
+  } else {
+    if (style.fill) {
+      out.fill = style.fill;
+      if (style.fillStyle) out.fillStyle = style.fillStyle;
+    }
+    if (style.round && kind !== 'ellipse') out.round = true;
+  }
+  return out;
+}

@@ -39,3 +39,26 @@ export const STICKY_COLORS: NamedColor[] = [
   { label: 'Sky', color: '#b5dcff' },
   { label: 'Mint', color: '#b9eccb' },
 ];
+
+/** Fills for shapes: soft tints that keep an outline and text on top readable. */
+export const FILL_COLORS: NamedColor[] = [
+  { label: 'Grey', color: '#e7e9ee' },
+  { label: 'Rose', color: '#ffd1d1' },
+  { label: 'Peach', color: '#ffdcb8' },
+  { label: 'Butter', color: '#fff1b8' },
+  { label: 'Mint', color: '#c9f2d9' },
+  { label: 'Sky', color: '#cde6ff' },
+  { label: 'Lilac', color: '#e3d6ff' },
+  { label: 'Ink', color: '#2a2d36' },
+];
+
+/** Lighter and darker shades of a colour, for fine choices around it. */
+export function shadesOf(hex: string): string[] {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return [];
+  const v = parseInt(m[1], 16);
+  const rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  const mix = (to: number, k: number) =>
+    '#' + rgb.map((c) => Math.round(c + (to - c) * k).toString(16).padStart(2, '0')).join('');
+  return [mix(255, 0.6), mix(255, 0.3), hex.toLowerCase(), mix(0, 0.25), mix(0, 0.5)];
+}

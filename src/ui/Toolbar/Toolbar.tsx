@@ -77,6 +77,7 @@ function ToolButton({
   active,
   expanded,
   caret,
+  shortcut,
   onPress,
   children,
 }: {
@@ -85,6 +86,8 @@ function ToolButton({
   expanded?: boolean;
   /** It also opens a small menu of choices. */
   caret?: boolean;
+  /** Its key, shown small in the corner where there is a keyboard. */
+  shortcut?: string;
   onPress(): void;
   children: ReactNode;
 }) {
@@ -93,7 +96,9 @@ function ToolButton({
       type="button"
       className="tool"
       aria-label={label}
+      aria-keyshortcuts={shortcut}
       data-tip={label}
+      data-key={shortcut}
       aria-pressed={active}
       aria-expanded={expanded}
       whileTap={{ scale: 0.9 }}
@@ -102,6 +107,7 @@ function ToolButton({
     >
       {active && <motion.span className="tool__capsule" layoutId="tool-capsule" transition={SPRING} />}
       <span className="tool__icon">{children}</span>
+      {shortcut && <span className="tool__key">{shortcut}</span>}
       {caret && (
         <span className="tool__caret">
           <CaretIcon />
@@ -113,8 +119,12 @@ function ToolButton({
 
 type Fly = 'shapes' | 'more' | null;
 
+/** The key for each shape (the triangle has none). */
+const SHAPE_KEYS: Record<string, string | undefined> = { rect: 'R', diamond: 'D', ellipse: 'O', arrow: 'A', line: 'L' };
+
 const SHAPE_NAMES: Record<string, string> = {
   rect: 'Rectangle',
+  diamond: 'Diamond',
   ellipse: 'Ellipse',
   triangle: 'Triangle',
   line: 'Line',
@@ -194,6 +204,7 @@ export function Toolbar({
           <ToolButton
             label={t.lockTool ? 'The tool stays in hand after placing' : 'Keep the tool in hand after placing'}
             active={false}
+            shortcut="Q"
             onPress={() => t.setLockTool(!t.lockTool)}
           >
             <span className="tool__lock" data-on={t.lockTool}>
@@ -203,19 +214,19 @@ export function Toolbar({
           <span className="toolbar__rule" />
         </>
       )}
-      <ToolButton label="Hand: move the view" active={active === 'hand'} onPress={() => pick('hand')}>
+      <ToolButton label="Hand: move the view" shortcut="H" active={active === 'hand'} onPress={() => pick('hand')}>
         <PanIcon />
       </ToolButton>
-      <ToolButton label="Select" active={active === 'lasso'} onPress={() => pick('lasso')}>
+      <ToolButton label="Select" shortcut="V" active={active === 'lasso'} onPress={() => pick('lasso')}>
         <LassoIcon />
       </ToolButton>
-      <ToolButton label={PENS[t.pen].label} active={active === 'pen'} onPress={() => pick('pen')}>
+      <ToolButton label={PENS[t.pen].label} shortcut="P" active={active === 'pen'} onPress={() => pick('pen')}>
         <PenIcon kind={t.pen} />
       </ToolButton>
-      <ToolButton label="Highlighter" active={active === 'highlighter'} onPress={() => pick('highlighter')}>
+      <ToolButton label="Highlighter" shortcut="I" active={active === 'highlighter'} onPress={() => pick('highlighter')}>
         <HighlighterIcon />
       </ToolButton>
-      <ToolButton label="Eraser" active={active === 'eraser'} onPress={() => pick('eraser')}>
+      <ToolButton label="Eraser" shortcut="E" active={active === 'eraser'} onPress={() => pick('eraser')}>
         <EraserIcon />
       </ToolButton>
       {!compact && <span className="toolbar__rule" />}
@@ -224,14 +235,15 @@ export function Toolbar({
         active={shapeOn}
         expanded={fly === 'shapes'}
         caret
+        shortcut={SHAPE_KEYS[shapeOn ? t.addKind : lastShape]}
         onPress={() => (shapeOn ? toggleFly('shapes') : pick('add', lastShape))}
       >
         <AddKindIcon kind={shapeOn ? t.addKind : lastShape} />
       </ToolButton>
-      <ToolButton label="Text" active={adding('text')} onPress={() => pick('add', 'text')}>
+      <ToolButton label="Text" shortcut="T" active={adding('text')} onPress={() => pick('add', 'text')}>
         <AddKindIcon kind="text" />
       </ToolButton>
-      <ToolButton label="Sticky note" active={adding('sticky')} onPress={() => pick('add', 'sticky')}>
+      <ToolButton label="Sticky note" shortcut="N" active={adding('sticky')} onPress={() => pick('add', 'sticky')}>
         <AddKindIcon kind="sticky" />
       </ToolButton>
       <ToolButton
@@ -265,6 +277,7 @@ export function Toolbar({
                   aria-checked={t.addKind === k}
                   aria-label={SHAPE_NAMES[k]}
                   data-tip={SHAPE_NAMES[k]}
+                  data-key={SHAPE_KEYS[k]}
                   onClick={run(() => t.setAddKind(k))}
                 >
                   <AddKindIcon kind={k} />
@@ -273,9 +286,9 @@ export function Toolbar({
             {fly === 'more' && (
               <>
                 <PopItem icon={<TableIcon />} label="Table" current={adding('table')} onClick={() => pick('add', 'table')} />
-                <PopItem icon={<ImageIcon />} label="Picture" onClick={run(onPickImage)} />
+                <PopItem icon={<ImageIcon />} label="Picture" keys="9" onClick={run(onPickImage)} />
                 <PopItem icon={<PdfIcon />} label="PDF pages" onClick={run(onPickPdf)} />
-                <PopItem icon={<LaserIcon />} label="Laser pointer" current={active === 'laser'} onClick={() => pick('laser')} />
+                <PopItem icon={<LaserIcon />} label="Laser pointer" keys="K" current={active === 'laser'} onClick={() => pick('laser')} />
                 <PopItem icon={<RulerIcon />} label="Ruler" checked={ruler} onClick={run(() => engine.toggleRuler())} />
                 {zoomBox && (
                   <PopItem icon={<ZoomBoxIcon />} label="Zoom writing box" checked={zoomBox.open} onClick={run(zoomBox.toggle)} />
@@ -486,6 +499,7 @@ function PopItem({
   disabled,
   checked,
   current,
+  keys,
 }: {
   icon: ReactNode;
   label: string;
@@ -495,6 +509,8 @@ function PopItem({
   checked?: boolean;
   /** The tool this item picks is the one in hand. */
   current?: boolean;
+  /** Its keyboard shortcut. */
+  keys?: string;
 }) {
   return (
     <button
@@ -508,6 +524,7 @@ function PopItem({
     >
       {icon}
       <span>{label}</span>
+      {keys && <kbd className="table-pop__key">{keys}</kbd>}
       {checked !== undefined && <span className="table-pop__check" data-on={checked} aria-hidden="true" />}
     </button>
   );
