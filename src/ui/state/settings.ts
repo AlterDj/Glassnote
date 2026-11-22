@@ -120,6 +120,8 @@ interface Settings {
   propsPanel: boolean;
   /** Moving and stretching snap to other things, with guides. */
   snap: boolean;
+  /** What others see this person called on a live board; empty for the device's kind. */
+  myName: string;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -155,6 +157,7 @@ export const useSettings = create<Settings>()(
       pagePanel: true,
       propsPanel: true,
       snap: true,
+      myName: '',
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),

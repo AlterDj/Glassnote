@@ -358,6 +358,11 @@ export async function getAsset(id: string): Promise<Blob | null> {
   return (await (await db()).get('assets', id))?.blob ?? null;
 }
 
+/** Let a picture go, e.g. one only borrowed for a live board that is not kept. */
+export async function deleteAsset(id: string): Promise<void> {
+  await (await db()).delete('assets', id);
+}
+
 /** Ask the browser not to evict our data under storage pressure (needs HTTPS; harmless otherwise). */
 export function requestPersistence(): void {
   void navigator.storage?.persist?.().catch(() => undefined);

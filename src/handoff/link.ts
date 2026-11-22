@@ -53,7 +53,7 @@ type Message =
   | { t: 'fail'; message: string };
 
 /** What went wrong, in words, from PeerJS's error types. */
-function problem(err: unknown): string {
+export function problem(err: unknown): string {
   const type = (err as { type?: string } | null)?.type;
   switch (type) {
     case 'peer-unavailable':
@@ -73,7 +73,7 @@ function problem(err: unknown): string {
   }
 }
 
-const loadPeer = async () => (await import('peerjs')).default;
+export const loadPeer = async () => (await import('peerjs')).default;
 
 const asBytes = (b: ArrayBuffer | Uint8Array) => (b instanceof Uint8Array ? b : new Uint8Array(b));
 
