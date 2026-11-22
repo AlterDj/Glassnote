@@ -7,10 +7,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@fontsource-variable/instrument-sans/wght-italic.css';
 import '@fontsource-variable/jetbrains-mono/wght-italic.css';
 import '@fontsource-variable/caveat';
-import './styles/tokens.css';
-import './styles/app.css';
-import './styles/library.css';
-import './styles/tutorial.css';
+import './styles/index.css';
 
 // Once installed from a real web address, the app opens with no connection. The worker
 // only exists in a normal build served over HTTPS, and not in a build with the debug readout.
