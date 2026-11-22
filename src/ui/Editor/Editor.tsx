@@ -455,6 +455,7 @@ function Chrome({
       case 'picture':
         return pick(fileRef);
       case 'rect':
+      case 'diamond':
       case 'ellipse':
       case 'arrow':
       case 'line':

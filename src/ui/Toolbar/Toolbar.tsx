@@ -120,10 +120,11 @@ function ToolButton({
 type Fly = 'shapes' | 'more' | null;
 
 /** The key for each shape (the triangle has none). */
-const SHAPE_KEYS: Record<string, string | undefined> = { rect: 'R', ellipse: 'O', arrow: 'A', line: 'L' };
+const SHAPE_KEYS: Record<string, string | undefined> = { rect: 'R', diamond: 'D', ellipse: 'O', arrow: 'A', line: 'L' };
 
 const SHAPE_NAMES: Record<string, string> = {
   rect: 'Rectangle',
+  diamond: 'Diamond',
   ellipse: 'Ellipse',
   triangle: 'Triangle',
   line: 'Line',

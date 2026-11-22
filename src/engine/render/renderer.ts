@@ -28,7 +28,7 @@ export interface LiveLayer {
   /** The lasso loop so far, flat [x, y, …] in world units. */
   lasso: number[] | null;
   /** Frame around the current selection; handles are hidden for locked selections. */
-  frame: { box: Box; handles: boolean; sides?: boolean } | null;
+  frame: { box: Box; handles: boolean; sides?: boolean | 'ew' } | null;
   /** The rectangle a mouse is dragging out to select, in world units. */
   marquee?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** An outline round what a resting mouse would pick, in world units. */
@@ -316,11 +316,10 @@ export class Renderer {
         // Things that stretch get a small bar in the middle of each side, along the side.
         if (layer.frame.sides) {
           const sides: [number, number, number][] = [
-            [...f.handles.n, f.box.rotation],
-            [...f.handles.s, f.box.rotation],
             [...f.handles.e, f.box.rotation + Math.PI / 2],
             [...f.handles.w, f.box.rotation + Math.PI / 2],
           ];
+          if (layer.frame.sides !== 'ew') sides.push([...f.handles.n, f.box.rotation], [...f.handles.s, f.box.rotation]);
           for (const [x, y, a] of sides) {
             ctx.save();
             ctx.translate(x, y);
