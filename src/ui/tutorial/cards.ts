@@ -34,5 +34,5 @@ export const CARDS: Card[] = [
   { art: 'text', title: 'Text, notes and fonts', text: 'Swipe three fingers up to type. Text and sticky notes come in Sans, Mono or Hand.' },
   { art: 'tables', title: 'Tables', text: 'Hold on the page to paste a table, text or picture. Import CSV or Excel too.' },
   { art: 'pages', title: 'Class mode', text: 'Start a note as pages: A4 or A3, ruled or Cornell. Scroll or flip; writing meets the lines.' },
-  { art: 'focus', title: 'Focus, import and export', text: 'Swipe three fingers down for a clean page. Import pictures and PDFs; export or back up.' },
+  { art: 'focus', title: 'Focus, import and handoff', text: 'Swipe three fingers down for a clean page. Import PDFs; hand notes to your phone by QR.' },
 ];
