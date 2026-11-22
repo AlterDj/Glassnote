@@ -64,6 +64,7 @@ export function SizeSlider({
   min,
   max,
   step = 0.5,
+  hideLabel = false,
   onChange,
 }: {
   label: string;
@@ -71,12 +72,14 @@ export function SizeSlider({
   min: number;
   max: number;
   step?: number;
+  /** The name is for screen readers only (the row above already says what this is). */
+  hideLabel?: boolean;
   onChange(value: number): void;
 }) {
   const id = useId();
   return (
-    <div className="slider">
-      <label className="slider__label" htmlFor={id}>
+    <div className={hideLabel ? 'slider slider--bare' : 'slider'}>
+      <label className={hideLabel ? 'visually-hidden' : 'slider__label'} htmlFor={id}>
         {label}
       </label>
       <span className="slider__track">
@@ -160,5 +163,116 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** One choice among a few, shown as a row of icons; each says what it is on hover. */
+export interface IconOption<T extends string> {
+  value: T;
+  label: string;
+  icon: ReactNode;
+}
+
+export function IconChoice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: IconOption<T>[];
+  /** The chosen one; '' when nothing (or a mix) is chosen. */
+  value: T | '';
+  onChange(value: T): void;
+}) {
+  return (
+    <div className="icon-choice" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          className="icon-choice__item"
+          aria-checked={o.value === value}
+          aria-label={o.label}
+          data-tip={o.label}
+          onClick={() => onChange(o.value)}
+        >
+          {o.icon}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A single icon that is on or off. */
+export function IconToggle({
+  label,
+  icon,
+  on,
+  onChange,
+}: {
+  label: string;
+  icon: ReactNode;
+  on: boolean;
+  onChange(on: boolean): void;
+}) {
+  return (
+    <button
+      type="button"
+      className="icon-choice__item"
+      aria-pressed={on}
+      aria-label={label}
+      data-tip={label}
+      onClick={() => onChange(!on)}
+    >
+      {icon}
+    </button>
+  );
+}
+
+/** A plain icon button that does something once. */
+export function IconAction({
+  label,
+  icon,
+  onPress,
+  danger,
+  disabled,
+}: {
+  label: string;
+  icon: ReactNode;
+  onPress(): void;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={danger ? 'icon-choice__item icon-choice__item--danger' : 'icon-choice__item'}
+      aria-label={label}
+      data-tip={label}
+      disabled={disabled}
+      onClick={onPress}
+    >
+      {icon}
+    </button>
+  );
+}
+
+/** A line as thick as a size, for picking sizes by eye. */
+export function SizeGlyph({ width }: { width: number }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 12h14" stroke="currentColor" strokeWidth={width} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** "Aa" in a font, at a weight: fonts and weights are picked by how they look. */
+export function FontGlyph({ family, weight = 500, text = 'Aa', scale = 1 }: { family: string; weight?: number; text?: string; scale?: number }) {
+  return (
+    <span className="font-glyph" aria-hidden="true" style={{ fontFamily: family, fontWeight: weight, fontSize: `${16 * scale}px` }}>
+      {text}
+    </span>
   );
 }

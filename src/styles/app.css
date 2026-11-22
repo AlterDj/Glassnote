@@ -158,28 +158,19 @@ input:focus-visible,
   height: 22px;
 }
 
-.zoom-badge {
-  justify-content: center;
-  min-width: 58px;
-  height: 36px;
-  padding: 0 12px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 /* ── Toolbar ────────────────────────────────────────────────────────────── */
 
 .toolbar {
   position: absolute;
+  z-index: 3;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + var(--gap));
+  top: calc(var(--safe-top) + var(--gap));
   translate: -50% 0;
   display: flex;
   align-items: center;
   padding: 2px;
   gap: 2px;
+  border-radius: 18px;
 }
 
 .tool {
@@ -190,7 +181,7 @@ input:focus-visible,
   height: var(--hit);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   background: transparent;
   cursor: pointer;
   transition: color 180ms var(--ease-out);
@@ -203,8 +194,8 @@ input:focus-visible,
 /* The filled capsule slides from tool to tool. */
 .tool__capsule {
   position: absolute;
-  inset: 2px;
-  border-radius: inherit;
+  inset: 3px;
+  border-radius: 13px;
   background: var(--solid);
 }
 
@@ -630,33 +621,6 @@ input:focus-visible,
   background-position: 4px 4px;
 }
 
-/* ── Wide and landscape screens: tools move to the left edge ────────────── */
-
-@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
-  .toolbar {
-    left: calc(var(--safe-left) + var(--gap));
-    top: 50%;
-    bottom: auto;
-    translate: 0 -50%;
-    flex-direction: column;
-  }
-
-  .toolbar__rule {
-    width: 22px;
-    height: 1px;
-    margin: 5px 0;
-  }
-
-  .sheet--tools {
-    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
-    top: 50%;
-    bottom: auto;
-    translate: 0 -50%;
-    transform-origin: 0 50%;
-    max-height: calc(100% - 2 * var(--gap) - var(--safe-top) - var(--safe-bottom));
-  }
-}
-
 /* ── Empty-note hint ────────────────────────────────────────────────────── */
 
 .hint {
@@ -788,22 +752,6 @@ input:focus-visible,
     color 180ms var(--ease-out);
 }
 
-/* ── Selection actions ──────────────────────────────────────────────────── */
-
-.selection-bar {
-  --glass-tint: var(--glass-tint-dense);
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 10px);
-  translate: -50% 0;
-  transform-origin: 50% 100%;
-  display: flex;
-  padding: 4px;
-  gap: 2px;
-  border-radius: 22px;
-}
-
 .action {
   display: flex;
   flex-direction: column;
@@ -824,77 +772,10 @@ input:focus-visible,
   background: var(--press);
 }
 
-@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
-  .selection-bar {
-    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
-    top: 50%;
-    bottom: auto;
-    translate: 0 -50%;
-    transform-origin: 0 50%;
-    flex-direction: column;
-  }
-
-  .action {
-    flex-direction: row;
-    gap: 10px;
-    min-width: 0;
-    padding: 10px 14px 10px 12px;
-    font-size: 13px;
-  }
-}
-
-/* ── Sideways phones: the tool column runs the full height ──────────────── */
-
-@media (orientation: landscape) and (max-height: 520px) {
-  /* The title and zoom sit beside the tool column, not under it. */
-  :root:not([data-hand='left']) .dock--top-left {
-    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
-  }
-
-  /* Sheets get wider and lay their parts side by side, so they fit without scrolling. */
-  .sheet--tools {
-    width: min(600px, calc(100% - 2 * var(--gap) - var(--bar) - 10px - var(--safe-left) - var(--safe-right)));
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    column-gap: 14px;
-  }
-
-  /* The pens fill the left; favourites, notes and switches stack on the right. */
-  .sheet--tools > .pen-grid {
-    grid-row: span 3;
-  }
-
-  /* Sliders and swatches take the full width; other choices pair up side by side. */
-  .sheet--tools > .slider,
-  .sheet--tools > .swatch-row,
-  .sheet--tools > .swatches {
-    grid-column: 1 / -1;
-  }
-
-  .sheet--tools > .shape-row {
-    align-self: stretch;
-    align-content: center;
-  }
-}
-
-/* ── Narrow phones: a little more room for the note's title ──────────────── */
-
-@media (max-width: 400px) and (orientation: portrait) {
-  .dock--top-right .icon-button {
-    width: 38px;
-    height: 38px;
-  }
-
-  .dock.title-pill {
-    max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right) - 214px);
-  }
-}
-
 /* ── Focus mode: only the page, and a small pill to bring the controls back ── */
 
 /* The controls set their own opacity as they animate in, so this has to win over it. */
-.chrome--focus > :not(.focus-pill):not(.notice) {
+.chrome--focus > :not(.focus-pill):not(.toasts) {
   opacity: 0 !important;
   visibility: hidden;
   pointer-events: none;
@@ -1049,20 +930,6 @@ input:focus-visible,
   background: var(--well-strong);
 }
 
-@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
-  .table-bar {
-    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
-    right: auto;
-    bottom: calc(var(--safe-bottom) + var(--gap));
-    translate: none;
-  }
-
-  .table-pop {
-    left: 0;
-    translate: none;
-  }
-}
-
 /* ── Paste ──────────────────────────────────────────────────────────────── */
 
 .paste-pill {
@@ -1174,24 +1041,6 @@ input:focus-visible,
 }
 
 /* ── Class mode: pages ──────────────────────────────────────────────────── */
-
-.page-pill {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
-  translate: -50% 0;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: var(--text);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
 
 .rows--sheet {
   margin: 0;
@@ -1336,18 +1185,10 @@ input:focus-visible,
   pointer-events: none !important;
 }
 
-.chrome--pages .dock--top-left:not(.zoom-badge),
-.chrome--pages .dock--top-right {
+.chrome--pages .dock--top-left,
+.chrome--pages .dock--top-right,
+.chrome--pages .toolbar {
   top: calc(var(--safe-top) + var(--gap) * 0.75);
-}
-
-/* The zoom shows just under the bar while it changes. */
-.chrome--pages .zoom-badge {
-  top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 8px);
-}
-
-.chrome--pages .page-pill {
-  top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 8px);
 }
 
 .chrome--focus .pages-bar {
@@ -1451,14 +1292,14 @@ input:focus-visible,
   background: var(--rule);
 }
 
-/* ── Pages panel (wide screens) ─────────────────────────────────────────── */
+/* ── Pages panel (roomy screens) ─────────────────────────────────────────── */
 
 .page-panel {
   position: absolute;
   z-index: 2;
   top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 10px);
   bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 12px);
-  left: calc(var(--safe-left) + var(--gap));
+  right: calc(var(--safe-right) + var(--gap));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1469,10 +1310,21 @@ input:focus-visible,
 }
 
 :root[data-hand='left'] .page-panel {
-  left: auto;
-  right: calc(var(--safe-right) + var(--gap));
+  right: auto;
+  left: calc(var(--safe-left) + var(--gap));
 }
 
+.page-panel,
+.page-panel-tab {
+  transition: opacity 220ms var(--ease-out);
+}
+
+/* While writing, the pages step back out of the way. */
+.chrome--writing .page-panel,
+.chrome--writing .page-panel-tab {
+  opacity: 0.18;
+  pointer-events: none;
+}
 .page-panel__list {
   flex: 1;
   width: 100%;
@@ -1526,7 +1378,7 @@ input:focus-visible,
   position: absolute;
   z-index: 2;
   top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 10px);
-  left: calc(var(--safe-left) + var(--gap));
+  right: calc(var(--safe-right) + var(--gap));
   display: grid;
   place-items: center;
   border: 0;
@@ -1536,8 +1388,8 @@ input:focus-visible,
 }
 
 :root[data-hand='left'] .page-panel-tab {
-  left: auto;
-  right: calc(var(--safe-right) + var(--gap));
+  right: auto;
+  left: calc(var(--safe-left) + var(--gap));
 }
 
 .page-panel svg,
@@ -1590,20 +1442,592 @@ input:focus-visible,
   padding: 0 14px;
 }
 
-/* Wide screens: the toolbar stands up the left side (the right when left-handed), so the
-   pages panel sits just beside it. */
-@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
-  :root:not([data-hand='left']) .page-panel,
-  :root:not([data-hand='left']) .page-panel-tab {
-    left: calc(var(--safe-left) + var(--gap) + var(--bar) + 10px);
+/* ── Layout (Excalidraw's, in glass) ────────────────────────────────────────
+   Tools along the top in the middle; the menu and title top left; sharing top right;
+   zoom and history bottom left; the page count and help bottom right; the options
+   panel down the left and the pages panel down the right (mirrored for a left hand).
+   On phones the menu joins undo and redo at the bottom left. */
+
+.dock--bottom-right {
+  right: calc(var(--safe-right) + var(--gap));
+  bottom: calc(var(--safe-bottom) + var(--gap));
+}
+
+.bottom-bar {
+  gap: 8px;
+}
+
+.zoom-pill .icon-button {
+  width: 38px;
+}
+
+.zoom-pill .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.zoom-pill__value {
+  min-width: 52px;
+  height: var(--hit);
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-chip,
+.page-count {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.round-button {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+}
+
+.round-button[aria-pressed='true'] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+/* The title beside the menu, top left. */
+.title-name {
+  max-width: min(28vw, 260px);
+  height: var(--hit);
+  padding: 0 14px 0 4px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.title-name__input {
+  width: min(40vw, 240px);
+  height: 34px;
+  margin: 0 6px 0 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--well-strong);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Tools with a menu of their own carry a small caret. */
+.tool__caret {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  width: 8px;
+  height: 8px;
+  opacity: 0.6;
+}
+
+.tool__caret svg {
+  width: 8px;
+  height: 8px;
+}
+
+.tool__lock {
+  display: grid;
+  color: var(--text-muted);
+}
+
+.tool__lock[data-on='true'] {
+  color: var(--text);
+}
+
+/* A tool's small menu, just under the toolbar. */
+.tool-fly {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(256px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 18px;
+}
+
+.tool-fly--shapes {
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+  flex-direction: row;
+  width: auto;
+  padding: 5px;
+  gap: 4px;
+}
+
+/* ── Main menu ───────────────────────────────────────────────────────────── */
+
+.main-menu {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 6px);
+  left: calc(var(--safe-left) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(264px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 18px;
+  transform-origin: 0 0;
+}
+
+.main-menu--up {
+  top: auto;
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 6px);
+  transform-origin: 0 100%;
+}
+
+.main-menu__title {
+  display: flex;
+  padding: 0 0 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.main-menu__title .title-name {
+  max-width: 100%;
+  padding-left: 10px;
+}
+
+.main-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.main-menu__item svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.main-menu__item:active,
+.table-pop__item:active {
+  background: var(--press);
+}
+
+.table-pop__item--on {
+  background: var(--well-strong);
+  box-shadow: inset 0 0 0 1.5px var(--solid);
+}
+
+.main-menu__rule {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--rule);
+}
+
+/* Sheets opened from the menu drop from the top left. */
+.sheet--left {
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
+  left: calc(var(--safe-left) + var(--gap));
+  transform-origin: 0 0;
+}
+
+/* ── Properties panel ────────────────────────────────────────────────────── */
+
+.props {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 12px);
+  left: calc(var(--safe-left) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 232px;
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 2 * var(--gap) - 2 * var(--bar) - 24px);
+  padding: 8px 12px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: 20px;
+  transition: opacity 160ms var(--ease-out);
+}
+
+:root[data-hand='left'] .props {
+  left: auto;
+  right: calc(var(--safe-right) + var(--gap));
+}
+
+.props__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-right: -6px;
+}
+
+.props__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.props__close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+}
+
+.props__close svg {
+  width: 17px;
+  height: 17px;
+}
+
+:root[data-hand='left'] .props__close svg {
+  scale: -1 1;
+}
+
+.props__section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.props__label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.props__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.props .swatches {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px 0;
+}
+
+.props .swatch {
+  width: 26px;
+  height: 26px;
+}
+
+.props .swatch::after {
+  inset: -4px;
+}
+
+.props .swatch-row {
+  flex-wrap: wrap;
+  gap: 9px;
+  min-height: 0;
+  padding: 0 2px;
+}
+
+.props .slider--bare {
+  grid-template-columns: minmax(0, 1fr) 3.4ch;
+  gap: 8px;
+  margin-top: -4px;
+}
+
+.props .slider__track,
+.props .slider input,
+.props .slider input::-webkit-slider-runnable-track {
+  height: 30px;
+}
+
+.props .slider input::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: 5px;
+}
+
+.props .slider input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+}
+
+.props .slider__wedge {
+  height: 10px;
+}
+
+.props .segmented button {
+  height: 32px;
+  font-size: 13px;
+}
+
+.props__favourites {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.props__favourites .favourite {
+  height: 36px;
+  border-radius: 10px;
+}
+
+.favourite[data-replacing='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--solid);
+}
+
+.props .table-pick {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.props .table-pick__cell {
+  width: 21px;
+  height: 18px;
+}
+
+.props-tab {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 12px);
+  left: calc(var(--safe-left) + var(--gap));
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  cursor: pointer;
+}
+
+:root[data-hand='left'] .props-tab {
+  left: auto;
+  right: calc(var(--safe-right) + var(--gap));
+}
+
+.props-tab svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── Icon choices: small square buttons, named on hover ─────────────────── */
+
+.icon-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.icon-choice__item {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    box-shadow 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.icon-choice__item svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-choice__item[aria-checked='true'],
+.icon-choice__item[aria-pressed='true'] {
+  background: var(--well-strong);
+  box-shadow: inset 0 0 0 1.5px var(--solid);
+  color: var(--text);
+}
+
+.icon-choice__item:active:not(:disabled) {
+  background: var(--well-strong);
+}
+
+.icon-choice__item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon-choice__item--danger {
+  color: #d3332b;
+}
+
+.surface-dark .icon-choice__item--danger {
+  color: #ff7a6e;
+}
+
+.font-glyph {
+  line-height: 1;
+  color: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-choice__item:hover:not(:disabled),
+  .main-menu__item:hover,
+  .table-pop__item:hover:not(:disabled) {
+    background: var(--well-strong);
   }
 
-  :root[data-hand='left'] .page-panel,
-  :root[data-hand='left'] .page-panel-tab {
-    right: calc(var(--safe-right) + var(--gap) + var(--bar) + 10px);
+  .icon-button:hover:not(:disabled),
+  .tool:hover:not([aria-pressed='true']) {
+    background: var(--press);
   }
+}
 
-  .page-panel {
-    bottom: calc(var(--safe-bottom) + var(--gap));
+/* ── Tooltips ────────────────────────────────────────────────────────────── */
+
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  animation: tooltip-in 120ms var(--ease-out);
+}
+
+.tooltip--below {
+  translate: -50% 0;
+}
+
+.tooltip--above {
+  translate: -50% -100%;
+}
+
+.tooltip--right {
+  translate: 0 -50%;
+}
+
+.tooltip--left {
+  translate: -100% -50%;
+}
+
+.tooltip kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--on-solid) 18%, transparent);
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
   }
+}
+
+/* ── Toasts: notices along the bottom middle, clear of both panels ──────── */
+
+.toasts {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 12px);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(440px, calc(100% - 2 * var(--gap)));
+  pointer-events: none !important;
+}
+
+.toasts > .notice {
+  position: relative;
+  inset: auto;
+  translate: none;
+  max-width: 100%;
+}
+
+.toasts > .notice--action {
+  pointer-events: auto;
+}
+
+/* ── Phones: a full-width toolbar at the top, the menu at the bottom ─────── */
+
+.chrome--compact .toolbar {
+  padding: 2px;
+  gap: 0;
+}
+
+.chrome--compact .tool {
+  width: 38px;
+  height: 42px;
+}
+
+@media (max-width: 380px) {
+  .chrome--compact .tool {
+    width: 35px;
+  }
+}
+
+.chrome--compact .sheet--left,
+.chrome--compact .sheet--top {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  transform-origin: 50% 0;
+}
+
+.chrome--compact .props {
+  width: min(256px, calc(100% - 2 * var(--gap)));
 }
