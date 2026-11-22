@@ -68,6 +68,7 @@ import { HandwritingSetup } from '../handwriting/HandwritingSetup';
 import { Tutorial } from '../tutorial/Tutorial';
 import { HandoffPanel, ReceivePanel } from '../handoff/Handoff';
 import type { OpenedLink } from '../../handoff/seal';
+import { changeMarks, type ChangeMarks } from '../../handoff/payload';
 import { HandoffIcon, ReceiveIcon } from '../icons';
 import { lastInput } from '../../engine/input/pen';
 import { useHandwriting } from '../state/handwriting';
@@ -110,6 +111,8 @@ export function Library({
   const [notes, setNotes] = useState<NoteMeta[] | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  /** Notes changed on another device, with marks not yet looked at. */
+  const [changed, setChanged] = useState<Record<string, ChangeMarks>>({});
   const [search, setSearch] = useState('');
   const [menu, setMenu] = useState<Menu>(null);
   const [deleted, setDeleted] = useState<NoteMeta | null>(null);
@@ -138,10 +141,11 @@ export function Library({
   }, []);
 
   const refresh = useCallback(async () => {
-    const [n, f] = await Promise.all([listNotes(), listFolders()]);
+    const [n, f, c] = await Promise.all([listNotes(), listFolders(), changeMarks().catch(() => ({}))]);
     if (!alive.current) return n;
     setNotes(n);
     setFolders(f);
+    setChanged(c);
     void syncThumbs(n).catch((err) => console.error('Could not draw the thumbnails', err));
     return n;
   }, [syncThumbs]);
@@ -258,16 +262,20 @@ export function Library({
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return importPdfFile(file);
     try {
       const result = await importNoteFile(file);
-      // Updated notes need new pictures, so every thumbnail is fetched again.
-      for (const url of urls.current.values()) URL.revokeObjectURL(url);
-      urls.current.clear();
-      setThumbs({});
-      await refresh();
+      await refreshPictures();
       say(describeImport(result));
     } catch (err) {
       console.error('Import failed', err);
       say(err instanceof Error ? err.message : 'That file could not be imported');
     }
+  };
+
+  /** After notes arrive: updated notes need new pictures, so every thumbnail is fetched again. */
+  const refreshPictures = async () => {
+    for (const url of urls.current.values()) URL.revokeObjectURL(url);
+    urls.current.clear();
+    setThumbs({});
+    await refresh();
   };
 
   const act = async (work: Promise<unknown>, close = true) => {
@@ -402,6 +410,7 @@ export function Library({
                   key={n.id}
                   note={n}
                   thumb={thumbs[n.id]}
+                  changedOn={changed[n.id]?.from}
                   onOpen={(rect) => onOpen(n.id, rect)}
                   onMenu={() => setMenu({ kind: 'note', id: n.id })}
                 />
@@ -534,7 +543,7 @@ export function Library({
           <Sheet key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
             <ReceivePanel
               initialCode={menu.code}
-              onReceived={() => void refresh()}
+              onReceived={() => void refreshPictures()}
               onSendTo={(code) => setMenu({ kind: 'handoff', ids: null, to: code })}
               onClose={() => setMenu(null)}
             />
@@ -924,11 +933,14 @@ function Chip({
 function Card({
   note,
   thumb,
+  changedOn,
   onOpen,
   onMenu,
 }: {
   note: NoteMeta;
   thumb: string | undefined;
+  /** Changed on another device (phone, tablet…) and not yet looked at. */
+  changedOn?: string;
   onOpen(rect: DOMRect): void;
   onMenu(): void;
 }) {
@@ -963,7 +975,14 @@ function Card({
           )}
         </span>
         <span className="card__title">{note.title}</span>
-        <span className="card__when">{formatWhen(note.updatedAt)}</span>
+        {changedOn ? (
+          <span className="card__when card__when--changed">
+            <span className="card__dot" aria-hidden />
+            Changed on your {changedOn}
+          </span>
+        ) : (
+          <span className="card__when">{formatWhen(note.updatedAt)}</span>
+        )}
       </motion.button>
       <button
         type="button"

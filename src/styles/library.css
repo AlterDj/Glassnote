@@ -1220,3 +1220,15 @@
 .new-note__create {
   width: 100%;
 }
+
+.card__when--changed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b8690a;
+  font-weight: 550;
+}
+
+.surface-dark .card__when--changed {
+  color: #ffb84d;
+}
