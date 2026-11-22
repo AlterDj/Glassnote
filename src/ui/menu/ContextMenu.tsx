@@ -166,7 +166,7 @@ export function ContextMenu({
           <Item icon={<SelectAllIcon />} label="Select all" keys={`${MOD} A`} onClick={run(() => engine.selectAll())} />
           <Rule />
           <Item icon={<PagesIcon />} label={pages ? 'Fit the page' : 'Fit everything'} keys="Shift 1" onClick={run(() => engine.fitContent())} />
-          <Item icon={<PaperIcon />} label={pages ? 'Paper and pages' : 'Paper'} onClick={run(onPaper)} />
+          <Item icon={<PaperIcon />} label={pages ? 'Background and pages' : 'Background and paper'} onClick={run(onPaper)} />
         </>
       )}
     </motion.div>
