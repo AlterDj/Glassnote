@@ -2738,3 +2738,13 @@ input:focus-visible,
 .surface-dark .live__end {
   color: #ff7a6e;
 }
+
+button.live__name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

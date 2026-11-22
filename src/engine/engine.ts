@@ -62,7 +62,7 @@ import { readWord, type LetterLang, type Reading } from './letters/recognize';
 import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
-import { Renderer, type ChangeOutlines, type Cursor } from './render/renderer';
+import { Renderer, type ChangeOutlines, type Cursor, type OtherPerson } from './render/renderer';
 import { applyChange, type Change } from '../live/sync';
 import { frameFor, tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
 import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from './resize';
@@ -605,6 +605,12 @@ export class Engine {
   private requestListeners = new Set<(req: EngineRequest) => void>();
 
   private touchListeners = new Set<(r: TouchReport) => void>();
+  /** On a live board: what this device is drawing right now, and where it points. */
+  private drawingListeners = new Set<(el: SceneElement | null) => void>();
+  private pointerListeners = new Set<(at: { x: number; y: number } | null) => void>();
+  private lastDrawing: SceneElement | null = null;
+  /** Other people on a live board. */
+  private others: OtherPerson[] = [];
   private lastTouch = { x: 0, y: 0, t: 0 };
   private debugListener: ((d: DebugInfo) => void) | null = null;
   private downIds = new Set<number>();
@@ -781,6 +787,33 @@ export class Engine {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
+
+  /** What is being drawn on this device, every frame while it is (null once it is done). */
+  onDrawing(fn: (el: SceneElement | null) => void): () => void {
+    this.drawingListeners.add(fn);
+    return () => this.drawingListeners.delete(fn);
+  }
+
+  /** Where the pointer is over the board, in world units (null once it leaves). */
+  onPointer(fn: (at: { x: number; y: number } | null) => void): () => void {
+    this.pointerListeners.add(fn);
+    return () => this.pointerListeners.delete(fn);
+  }
+
+  /** Other people on a live board: their ink in progress and their pointers. */
+  setOthers(others: OtherPerson[]): void {
+    this.others = others;
+    this.liveDirty = true;
+    this.requestFrame();
+  }
+
+  /** Move the view to centre on a point, keeping the zoom: following someone. */
+  lookAt(x: number, y: number): void {
+    const zoom = this.camera.zoom;
+    const target = { x: x - this.width / 2 / zoom, y: y - this.height / 2 / zoom, zoom };
+    const setup = this.pages();
+    this.animateTo(setup ? this.pagesView(setup, target) : target);
+  }
 
   /** Called whenever something worth saving changed. */
   onPersist(fn: (kind: PersistKind) => void): () => void {
@@ -1695,6 +1728,11 @@ export class Engine {
     }
     if (this.liveDirty) {
       const locked = this.state.selection?.locked ?? false;
+      if (this.drawingListeners.size) {
+        const drawing = this.snapped ?? this.frameDraft ?? this.shapeDraft ?? this.live;
+        if (drawing || this.lastDrawing) for (const fn of this.drawingListeners) fn(drawing);
+        this.lastDrawing = drawing;
+      }
       this.renderer.drawLive(
         this.camera,
         {
@@ -1710,6 +1748,7 @@ export class Engine {
           hover: this.hover,
           zoomTarget: this.box ? this.box.target : null,
           marks: this.marks,
+          others: this.others,
         },
         this.paper,
         env,
@@ -5107,6 +5146,11 @@ export class Engine {
   };
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (this.pointerListeners.size) {
+      const at = this.local(e);
+      const w = screenToWorld(this.camera, at.x, at.y);
+      for (const fn of this.pointerListeners) fn(w);
+    }
     if (this.mousePan && e.pointerId === this.mousePan.id) {
       const { x, y } = this.local(e);
       this.setCamera(panBy(this.camera, x - this.mousePan.x, y - this.mousePan.y));
@@ -5189,6 +5233,7 @@ export class Engine {
   };
 
   private onPointerLeave = (e: PointerEvent): void => {
+    for (const fn of this.pointerListeners) fn(null);
     if (e.pointerType === 'pen') this.clearHover();
     if (e.pointerType === 'mouse') {
       this.lastMouse = null;
