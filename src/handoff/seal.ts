@@ -135,6 +135,25 @@ export function handoffLink(text: string): { kind: LinkKind | null; code: string
 export const receiveCodeFrom = (text: string): string => handoffLink(text).code;
 
 /**
+ * A code as it is being typed: tidied (capitals, O as zero, a dash every four) and
+ * whether it is whole and correct yet. A pasted link or marked text is kept as it is.
+ */
+export function formatCode(input: string): { text: string; complete: boolean; valid: boolean } {
+  if (/[#:/]/.test(input)) {
+    const valid = secretFromCode(input) !== null;
+    return { text: input.trim(), complete: valid, valid };
+  }
+  const chars = [...input.toUpperCase().replace(/O/g, '0')].filter((c) => ALPHABET.includes(c)).slice(0, 17).join('');
+  const groups = chars.slice(0, 16).match(/.{1,4}/g) ?? [];
+  let text = groups.join('-');
+  if (chars.length === 17) text += `-${chars[16]}`;
+  // A dash appears as soon as a group of four is done, so typing flows on.
+  else if (chars.length > 0 && chars.length % 4 === 0 && input.endsWith('-')) text += '-';
+  const complete = chars.length === 17;
+  return { text, complete, valid: complete && secretFromCode(chars) !== null };
+}
+
+/**
  * The secret behind a code, typed, scanned or inside a handoff link. Spaces, dashes and case do not matter,
  * and an O read as a zero is forgiven. Null when it is not a whole, correct code.
  */
