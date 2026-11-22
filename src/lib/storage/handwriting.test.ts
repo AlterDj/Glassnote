@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { buildBackup, importBackup } from '@/store/backup';
+import { buildBackup, importBackup } from './backup';
 import {
   addSample,
   emptyHandwriting,

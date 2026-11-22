@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { joinBoard, myName, useLive, type Guest } from '@/features/live/session';
-import type { LoadedNote } from '@/store/db';
+import type { LoadedNote } from '@/lib/storage/db';
 import { useSettings } from '@/features/settings/settings';
 
 /**

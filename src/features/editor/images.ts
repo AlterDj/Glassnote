@@ -1,6 +1,6 @@
 import type { Engine } from '@/engine/engine';
 import { newId } from '@/engine/types';
-import { putAsset } from '@/store/db';
+import { putAsset } from '@/lib/storage/db';
 
 /** Phone photos are far larger than a note needs; this keeps storage and redraws light. */
 const MAX_SIDE = 2048;

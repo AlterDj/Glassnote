@@ -5,7 +5,7 @@
  */
 
 import type { FontTable, Glyph } from '@/engine/letters/typeset';
-import { getPref, setPref } from '@/store/db';
+import { getPref, setPref } from './db';
 
 export const HANDWRITING_KEY = 'handwriting';
 

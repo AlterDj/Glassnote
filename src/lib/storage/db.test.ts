@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import type { StrokeElement } from '../engine/types';
+import type { StrokeElement } from '@/engine/types';
 import { createAutosave } from './autosave';
 import {
   createFolder,

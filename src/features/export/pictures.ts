@@ -1,5 +1,5 @@
 import type { SceneElement } from '@/engine/types';
-import { getAsset } from '@/store/db';
+import { getAsset } from '@/lib/storage/db';
 
 /** Decoded pictures for a set of elements, loaded from storage. */
 export interface Pictures {

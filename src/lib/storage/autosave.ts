@@ -1,5 +1,5 @@
-import type { Paper, SceneElement } from '../engine/types';
-import type { Camera } from '../engine/viewport';
+import type { Paper, SceneElement } from '@/engine/types';
+import type { Camera } from '@/engine/viewport';
 import { saveNote, type NoteMeta } from './db';
 
 type Snapshot = () => { elements: SceneElement[]; camera: Camera; paper: Paper };

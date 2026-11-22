@@ -5,8 +5,8 @@
  * Never imported by the app itself.
  */
 
-import type { Engine } from '../engine/engine';
-import type { SceneElement, StrokeElement, TableElement, TextElement } from '../engine/types';
+import type { Engine } from '@/engine/engine';
+import type { SceneElement, StrokeElement, TableElement, TextElement } from '@/engine/types';
 
 function seeded(seed: number) {
   let a = seed;
