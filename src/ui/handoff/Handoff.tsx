@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import jsQR from 'jsqr';
 import { startReceiving, startSending, type Status } from '../../handoff/link';
-import { QR_PREFIX } from '../../handoff/seal';
+import { secretFromCode } from '../../handoff/seal';
 import type { NoteMeta } from '../../store/db';
 
 /** What a status says, in a line. */
@@ -103,7 +103,7 @@ export function HandoffPanel({ noteIds, notes, onClose }: { noteIds: string[] | 
     <div className="handoff">
       {!done && !failed && (
         <>
-          <p className="sheet__note">On your other device, open Glassnote and choose “Receive from another device”, then scan this code.</p>
+          <p className="sheet__note">Scan this with your other device’s camera, or open Glassnote there, tap Receive and point it here.</p>
           <div className="handoff__qr" aria-label="QR code to scan" dangerouslySetInnerHTML={{ __html: qrSvg }} />
           {session && (
             <p className="handoff__code" aria-label={`Or type this code: ${session.code}`}>
@@ -136,9 +136,18 @@ const BarcodeDetectorCtor = (globalThis as { BarcodeDetector?: new (o: { formats
  * Receiving notes from another device: the camera looks for the other device's QR code,
  * or the code can be typed. The notes land in the library.
  */
-export function ReceivePanel({ onReceived, onClose }: { onReceived(): void; onClose(): void }) {
+export function ReceivePanel({
+  onReceived,
+  onClose,
+  initialCode,
+}: {
+  onReceived(): void;
+  onClose(): void;
+  /** A code from a handoff link that was opened: received at once, without the camera. */
+  initialCode?: string;
+}) {
   const video = useRef<HTMLVideoElement>(null);
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(initialCode ?? '');
   const [camera, setCamera] = useState<'starting' | 'on' | 'off'>('starting');
   const [status, setStatus] = useState<Status | null>(null);
   const session = useRef<{ cancel(): void } | null>(null);
@@ -153,11 +162,22 @@ export function ReceivePanel({ onReceived, onClose }: { onReceived(): void; onCl
     });
   };
 
-  useEffect(() => () => session.current?.cancel(), []);
+  useEffect(
+    () => () => {
+      session.current?.cancel();
+      session.current = null;
+    },
+    [],
+  );
+
+  // Opened from a handoff link: start straight away.
+  useEffect(() => {
+    if (initialCode) receive(initialCode);
+  }, [initialCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The camera, until a code is found (or one is typed).
   useEffect(() => {
-    if (started) return;
+    if (started || initialCode) return;
     let stream: MediaStream | null = null;
     let raf = 0;
     let stopped = false;
@@ -183,7 +203,7 @@ export function ReceivePanel({ onReceived, onClose }: { onReceived(): void; onCl
       } catch {
         text = null;
       }
-      if (text && text.startsWith(QR_PREFIX)) {
+      if (text && secretFromCode(text)) {
         receive(text);
         return;
       }
@@ -221,7 +241,7 @@ export function ReceivePanel({ onReceived, onClose }: { onReceived(): void; onCl
       {!started || failed ? (
         <>
           <p className="sheet__note">On the device that has the notes, choose “Hand off”, then point this camera at the code it shows.</p>
-          {camera !== 'off' && <video ref={video} className="handoff__video" muted playsInline aria-label="Camera, looking for the code" />}
+          {camera !== 'off' && !initialCode && <video ref={video} className="handoff__video" muted playsInline aria-label="Camera, looking for the code" />}
           {camera === 'off' && <p className="sheet__note">The camera isn't available here: type the code instead.</p>}
           <form
             className="handoff__type"

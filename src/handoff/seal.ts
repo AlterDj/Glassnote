@@ -62,16 +62,45 @@ export function codeOf(secret: Uint8Array): string {
   return `${chars.match(/.{4}/g)!.join('-')}-${checkOf(chars)}`;
 }
 
-/** What a QR code carries: the same code, marked as ours. */
-export const qrTextOf = (secret: Uint8Array) => QR_PREFIX + codeOf(secret);
+/** Where a handoff link carries its code: after the #, which never leaves the browser. */
+export const RECEIVE_HASH = '#receive=';
 
 /**
- * The secret behind a code, typed or scanned. Spaces, dashes and case do not matter,
+ * This app's own address, when it is an ordinary web page a phone camera can open;
+ * null inside a preview frame or anywhere else a link back would lead nowhere.
+ */
+export function appAddress(): string | null {
+  try {
+    if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return null;
+    if (typeof window !== 'undefined' && window.top !== window) return null;
+    return location.origin + location.pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a QR code carries: a link to this app with the code after the #, so any camera
+ * opens Glassnote and it starts receiving. Where there is no such link, the code marked as ours.
+ */
+export const qrTextOf = (secret: Uint8Array, address: string | null = appAddress()) =>
+  address ? address + RECEIVE_HASH + codeOf(secret) : QR_PREFIX + codeOf(secret);
+
+/** The code inside a handoff link or marked QR text; anything else is returned as it is. */
+export function receiveCodeFrom(text: string): string {
+  const t = text.trim();
+  const at = t.indexOf(RECEIVE_HASH);
+  if (at >= 0) return decodeURIComponent(t.slice(at + RECEIVE_HASH.length)).trim();
+  if (t.toUpperCase().startsWith(QR_PREFIX)) return t.slice(QR_PREFIX.length).trim();
+  return t;
+}
+
+/**
+ * The secret behind a code, typed, scanned or inside a handoff link. Spaces, dashes and case do not matter,
  * and an O read as a zero is forgiven. Null when it is not a whole, correct code.
  */
 export function secretFromCode(input: string): Uint8Array | null {
-  let text = input.trim().toUpperCase();
-  if (text.startsWith(QR_PREFIX)) text = text.slice(QR_PREFIX.length);
+  let text = receiveCodeFrom(input).toUpperCase();
   text = text.replace(/O/g, '0').replace(/[\s-]/g, '');
   if (text.length !== 17 || [...text].some((c) => !ALPHABET.includes(c))) return null;
   const chars = text.slice(0, 16);
