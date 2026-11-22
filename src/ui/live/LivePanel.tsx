@@ -38,10 +38,17 @@ export function LivePanel({ onClose }: { onClose(): void }) {
       {live.people.map((p) => (
         <li key={p.id}>
           <span className="live__swatch" style={{ background: p.color }} aria-hidden />
-          <span className="live__name">
+          <button
+            type="button"
+            className="live__name"
+            title={`Go to where ${p.name} is pointing`}
+            onClick={() => {
+              if (board?.follow(p.id)) onClose();
+            }}
+          >
             {p.name}
             {p.host ? ' (host)' : ''}
-          </span>
+          </button>
           <span className="live__rights">{p.host ? '' : p.rights === 'edit' ? 'Can edit' : 'View only'}</span>
           {host && !p.host && (
             <button type="button" className="icon-button live__remove" aria-label={`Take ${p.name} off the board`} onClick={() => host.remove(p.id)}>
