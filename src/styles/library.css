@@ -677,10 +677,6 @@
 }
 
 .notice--status {
-  left: 50%;
-  bottom: auto;
-  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 8px);
-  translate: -50% 0;
   white-space: nowrap;
   color: var(--text);
   font-size: 13px;
@@ -690,7 +686,8 @@
 /* ── Controls step aside for the pen ────────────────────────────────────── */
 
 .toolbar,
-.dock {
+.dock,
+.props {
   transition: opacity 160ms var(--ease-out);
 }
 

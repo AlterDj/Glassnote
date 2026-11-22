@@ -289,9 +289,9 @@ function Focus() {
     <Frame art="focus">
       <Ink d={NOTE} />
       <g className="tut-hides">
-        <rect x="70" y="112" width="100" height="18" rx="9" className="tut-bar" />
-        <rect x="160" y="10" width="64" height="16" rx="8" className="tut-bar" />
-        <rect x="16" y="10" width="44" height="16" rx="8" className="tut-bar" />
+        <rect x="66" y="10" width="108" height="16" rx="6" className="tut-bar" />
+        <rect x="16" y="10" width="34" height="16" rx="8" className="tut-bar" />
+        <rect x="16" y="114" width="58" height="16" rx="8" className="tut-bar" />
       </g>
       <g className="tut-swipes-down">
         <Finger cx={88} cy={30} />

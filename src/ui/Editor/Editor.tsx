@@ -19,34 +19,45 @@ import { parseClipboardTable, parseTableFile, TABLE_FILE_TYPES, type ImportedTab
 import { fileName } from '../../export';
 import { saveFile } from '../../export/save';
 import { SPRING } from '../controls/controls';
+import { TooltipLayer } from '../controls/Tooltip';
 import { ExportPanel } from '../export/ExportPanel';
 import {
   BackChevronIcon,
+  CloseIcon,
+  HelpIcon,
   ImageIcon,
   ImportIcon,
+  MenuIcon,
+  MinusIcon,
   NoteFileIcon,
+  PagesIcon,
+  PaletteIcon,
   PaperIcon,
-  CloseIcon,
   PasteIcon,
   PdfIcon,
+  PlusIcon,
   RedoIcon,
   ShareIcon,
   TableIcon,
+  TutorialIcon,
   UndoIcon,
 } from '../icons';
 import { addImage, firstImage } from '../images';
+import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '../layout';
 import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';
 import { describePdf, importPdf } from '../pdfImport';
-import { SheetFor, type SheetId } from '../sheets/Sheets';
+import { PaperSheet } from '../sheets/Sheets';
 import { PageStrip } from '../pages/PageStrip';
-import { PagePanel, useWideScreen } from '../pages/PagePanel';
+import { PagePanel } from '../pages/PagePanel';
+import { panelTitle, PropertiesPanel } from '../props/PropertiesPanel';
 import { useHandwriting } from '../state/handwriting';
 import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '../state/settings';
 import { toolConfig, useTools } from '../state/tools';
 import { setStatusBar } from '../statusBar';
 import { SurfaceDark } from '../surface';
 import { writeThumb } from '../thumbs';
-import { SelectionBar, TableBar, Toolbar } from '../Toolbar/Toolbar';
+import { TableBar, Toolbar } from '../Toolbar/Toolbar';
+import { Tutorial } from '../tutorial/Tutorial';
 
 // The touch readout: a switch in Settings, or ?debug / #debug in the address.
 const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
@@ -203,52 +214,38 @@ function Chrome({
 }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
 
-  // On pages the zoom badge would sit over the page's own heading: it shows while the
-  // zoom changes and fades a moment later.
   const onPages = !!state.page;
-  const [zoomQuiet, setZoomQuiet] = useState(onPages);
-  const zoomSeen = useRef(state.zoom);
-  useEffect(() => {
-    if (!onPages) {
-      setZoomQuiet(false);
-      return;
-    }
-    if (Math.abs(zoomSeen.current - state.zoom) < 0.001) {
-      setZoomQuiet(true);
-      return;
-    }
-    zoomSeen.current = state.zoom;
-    setZoomQuiet(false);
-    const t = setTimeout(() => setZoomQuiet(true), 1600);
-    return () => clearTimeout(t);
-  }, [onPages, state.zoom]);
-
-  const wide = useWideScreen();
-  const panelOpen = useSettings((s) => s.pagePanel ?? true);
-  const showPanel = onPages && wide;
+  const roomy = useRoomy();
+  const compact = useCompact();
+  const pagePanelOpen = useSettings((s) => s.pagePanel ?? true);
+  const propsPinned = useSettings((s) => s.propsPanel ?? true);
+  const leftHanded = useSettings((s) => s.leftHanded);
+  const showPagePanel = onPages && roomy;
+  /** On phones the options panel opens on demand; on roomy screens it stays out. */
+  const [propsOpen, setPropsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tutorial, setTutorial] = useState(false);
+  const roomyRef = useRef(roomy);
+  roomyRef.current = roomy;
 
   // Pages settle clear of the controls: tell the engine how much of the screen they cover.
+  // On roomy screens the side panels keep their room whether or not they are showing at
+  // this moment, so the page never jumps when a panel comes or goes.
   useLayoutEffect(() => {
     const measure = () => {
       const host = engine.host.getBoundingClientRect();
       const bar = document.querySelector('.pages-bar')?.getBoundingClientRect();
-      const top = bar ?? document.querySelector('.title-pill, .dock--top-right')?.getBoundingClientRect();
       const tools = document.querySelector('.toolbar')?.getBoundingClientRect();
-      const panel = showPanel && panelOpen ? document.querySelector('.page-panel')?.getBoundingClientRect() : undefined;
-      // On wide screens the toolbar stands up the side instead of along the bottom.
-      const rail = tools && tools.height > tools.width ? tools : undefined;
-      let left = 0;
-      let right = 0;
-      for (const side of [rail, panel]) {
-        if (!side) continue;
-        if (side.left - host.left < host.width / 2) left = Math.max(left, side.right - host.left + 8);
-        else right = Math.max(right, host.right - side.left + 8);
-      }
+      const bottom = document.querySelector('.bottom-bar')?.getBoundingClientRect();
+      const top = bar ? bar.bottom - host.top + 8 : tools ? tools.bottom - host.top + 12 : 76;
+      const gap = 16;
+      const propsRoom = roomy && propsPinned ? gap + PROPS_WIDTH + 12 : 0;
+      const pagesRoom = showPagePanel && pagePanelOpen ? gap + PAGE_PANEL_WIDTH + 12 : 0;
       engine.setViewInsets(
-        top ? top.bottom - host.top + (bar ? 8 : 12) : 76,
-        tools && !rail ? host.bottom - tools.top + 12 : 24,
-        left,
-        right,
+        top,
+        bottom ? host.bottom - bottom.top + 10 : 24,
+        leftHanded ? pagesRoom : propsRoom,
+        leftHanded ? propsRoom : pagesRoom,
       );
     };
     measure();
@@ -258,10 +255,9 @@ function Chrome({
       window.removeEventListener('resize', measure);
       window.visualViewport?.removeEventListener('resize', measure);
     };
-  }, [engine, onPages, showPanel, panelOpen]);
+  }, [engine, onPages, roomy, compact, propsPinned, showPagePanel, pagePanelOpen, leftHanded]);
   const tools = useTools();
-  const [sheet, setSheet] = useState<SheetId | 'export' | 'import' | 'pages' | null>(null);
-  const toolSheet = sheet === 'export' || sheet === 'import' || sheet === 'pages' ? null : sheet;
+  const [sheet, setSheet] = useState<ChromeSheet | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLInputElement>(null);
@@ -509,6 +505,7 @@ function Chrome({
   useEffect(() => {
     const REACH = 26;
     let targets: { el: HTMLElement; rect: DOMRect }[] = [];
+    let calm: ReturnType<typeof setTimeout> | undefined;
     const clear = () => {
       for (const t of targets) t.el.classList.remove('is-under');
       targets = [];
@@ -516,12 +513,16 @@ function Chrome({
     const off = engine.onTouch((r) => {
       if (r.kind === 'start') {
         clear();
-        const controls = chromeRef.current?.querySelectorAll<HTMLElement>('.toolbar, .dock');
+        clearTimeout(calm);
+        chromeRef.current?.classList.add('chrome--writing');
+        const controls = chromeRef.current?.querySelectorAll<HTMLElement>('.toolbar, .dock, .props, .props-tab');
         targets = [...(controls ?? [])].map((el) => ({ el, rect: el.getBoundingClientRect() }));
         return;
       }
       if (r.kind === 'end') {
         clear();
+        clearTimeout(calm);
+        calm = setTimeout(() => chromeRef.current?.classList.remove('chrome--writing'), 700);
         return;
       }
       for (const { el, rect } of targets) {
@@ -536,6 +537,7 @@ function Chrome({
     return () => {
       off();
       clear();
+      clearTimeout(calm);
     };
   }, [engine]);
 
@@ -582,7 +584,7 @@ function Chrome({
         }
         const t = useTools.getState();
         if (req === 'use-lasso') t.setActive('lasso');
-        else if (t.active === 'add') t.returnToPrevious();
+        else if (t.active === 'add' && !t.lockTool) t.returnToPrevious();
         setSheet(null);
       }),
     [engine],
@@ -592,6 +594,8 @@ function Chrome({
   useEffect(() => {
     const close = () => {
       setSheet(null);
+      setMenuOpen(false);
+      if (!roomyRef.current) setPropsOpen(false);
       // The Paste menu goes too.
       if (pasteAtRef.current) {
         setPasteAt(null);
@@ -633,10 +637,68 @@ function Chrome({
   }, [engine]);
 
   const selection = state.selection;
+  const propsTitle = panelTitle(selection);
+  const showProps = !!propsTitle && !sheet && !menuOpen && (roomy ? propsPinned : propsOpen);
+  const toolAgain = () => {
+    if (roomy) useSettings.getState().set({ propsPanel: !propsPinned });
+    else setPropsOpen((open) => !open);
+  };
+  const openSheet = (next: ChromeSheet) => {
+    setMenuOpen(false);
+    setSheet((now) => (now === next ? null : next));
+  };
+  const zoomText = `${Math.round(state.zoom * 100)}%`;
+  const fitLabel = `Zoom ${zoomText}. Tap to fit ${state.page ? 'the page' : 'everything'}`;
+
+  const undoRedo = (
+    <>
+      <motion.button
+        type="button"
+        className="icon-button"
+        aria-label="Undo"
+        data-tip="Undo"
+        disabled={!state.canUndo}
+        whileTap={state.canUndo ? { scale: 0.86 } : undefined}
+        transition={SPRING}
+        onClick={() => engine.undo()}
+      >
+        <UndoIcon />
+      </motion.button>
+      <motion.button
+        type="button"
+        className="icon-button"
+        aria-label="Redo"
+        data-tip="Redo"
+        disabled={!state.canRedo}
+        whileTap={state.canRedo ? { scale: 0.86 } : undefined}
+        transition={SPRING}
+        onClick={() => engine.redo()}
+      >
+        <RedoIcon />
+      </motion.button>
+    </>
+  );
+  const menuButton = (
+    <motion.button
+      type="button"
+      className="icon-button"
+      aria-label="Menu"
+      data-tip="Menu"
+      aria-expanded={menuOpen}
+      whileTap={{ scale: 0.86 }}
+      transition={SPRING}
+      onClick={() => {
+        setSheet(null);
+        setMenuOpen((open) => !open);
+      }}
+    >
+      <MenuIcon />
+    </motion.button>
+  );
 
   return (
     <div
-      className={['chrome', focus && 'chrome--focus', onPages && 'chrome--pages'].filter(Boolean).join(' ')}
+      className={['chrome', focus && 'chrome--focus', onPages && 'chrome--pages', compact && 'chrome--compact'].filter(Boolean).join(' ')}
       style={{ '--desk': backdropColor(paper, isDarkColor(paper.color)) } as React.CSSProperties}
       ref={chromeRef}
     >
@@ -655,7 +717,7 @@ function Chrome({
         </motion.button>
       )}
       <AnimatePresence>
-        {state.isEmpty && !sheet && (
+        {state.isEmpty && !sheet && !showProps && (
           <motion.div
             className="hint"
             initial={{ opacity: 0 }}
@@ -663,99 +725,163 @@ function Chrome({
             exit={{ opacity: 0, transition: { duration: 0.2 } }}
           >
             <p className="hint__title">Start writing</p>
-            <p className="hint__body">Two fingers move · tap a tool again for its options</p>
+            <p className="hint__body">
+              {roomy ? 'Tools are along the top · their options sit on the left' : 'Two fingers move · tap a tool again for its options'}
+            </p>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {onBack && <TitlePill title={title} onRename={onRename} onBack={onBack} />}
-
-      <motion.button
-        type="button"
-        className={
-          onBack
-            ? 'dock dock--top-left glass zoom-badge zoom-badge--second'
-            : 'dock dock--top-left glass zoom-badge'
-        }
-        aria-label={`Zoom ${Math.round(state.zoom * 100)} percent. Tap to fit ${state.page ? 'the page' : 'content'}.`}
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={zoomQuiet ? { opacity: 0, scale: 0.9, pointerEvents: 'none' } : { opacity: 1, scale: 1, pointerEvents: 'auto' }}
-        whileTap={{ scale: 0.94 }}
-        transition={SPRING}
-        onClick={() => engine.fitContent()}
-      >
-        {Math.round(state.zoom * 100)}%
-      </motion.button>
-
-      <motion.div
-        className="dock dock--top-right glass pill"
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={SPRING}
-      >
-        <motion.button
-          type="button"
-          className="icon-button"
-          aria-label="Undo"
-          disabled={!state.canUndo}
-          whileTap={state.canUndo ? { scale: 0.86 } : undefined}
+      {/* Top left: the menu, and the note's title where there is room for it. */}
+      {!compact && (
+        <motion.div
+          className="dock dock--top-left glass pill top-left"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
           transition={SPRING}
-          onClick={() => engine.undo()}
         >
-          <UndoIcon />
-        </motion.button>
-        <motion.button
-          type="button"
-          className="icon-button"
-          aria-label="Redo"
-          disabled={!state.canRedo}
-          whileTap={state.canRedo ? { scale: 0.86 } : undefined}
-          transition={SPRING}
-          onClick={() => engine.redo()}
-        >
-          <RedoIcon />
-        </motion.button>
-        <motion.button
-          type="button"
-          className="icon-button"
-          aria-label="Paper"
-          aria-expanded={sheet === 'paper'}
-          whileTap={{ scale: 0.86 }}
-          transition={SPRING}
-          onClick={() => setSheet(sheet === 'paper' ? null : 'paper')}
-        >
-          <PaperIcon />
-        </motion.button>
-        <motion.button
-          type="button"
-          className="icon-button"
-          aria-label="Import"
-          aria-expanded={sheet === 'import'}
-          whileTap={{ scale: 0.86 }}
-          transition={SPRING}
-          onClick={() => setSheet(sheet === 'import' ? null : 'import')}
-        >
-          <ImportIcon />
-        </motion.button>
-        <motion.button
-          type="button"
-          className="icon-button"
-          aria-label="Share or export"
-          aria-expanded={sheet === 'export'}
-          whileTap={{ scale: 0.86 }}
-          transition={SPRING}
-          onClick={() => setSheet(sheet === 'export' ? null : 'export')}
-        >
-          <ShareIcon />
-        </motion.button>
-      </motion.div>
+          {menuButton}
+          {onBack && <TitleName title={title} onRename={onRename} />}
+        </motion.div>
+      )}
 
       <Toolbar
-        sheet={toolSheet}
-        onSheet={setSheet}
-        selection={selection}
+        engine={engine}
+        compact={compact}
+        onToolAgain={toolAgain}
+        onPickImage={() => pick(fileRef)}
+        onPickPdf={() => pick(pdfRef)}
         zoomBox={onPages ? { open: state.zoomBox, toggle: () => engine.setZoomBox(!state.zoomBox) } : undefined}
       />
+
+      {!compact && (
+        <motion.div
+          className="dock dock--top-right glass pill"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={SPRING}
+        >
+          <motion.button
+            type="button"
+            className="icon-button"
+            aria-label="Share or export"
+            data-tip="Share or export"
+            aria-expanded={sheet === 'export'}
+            whileTap={{ scale: 0.86 }}
+            transition={SPRING}
+            onClick={() => openSheet('export')}
+          >
+            <ShareIcon />
+          </motion.button>
+        </motion.div>
+      )}
+
+      {/* Bottom left: zoom and history (with the menu, on phones). */}
+      <div className="dock dock--bottom-left bottom-bar">
+        {compact ? (
+          <div className="glass pill">
+            {menuButton}
+            {undoRedo}
+          </div>
+        ) : (
+          <>
+            <div className="glass pill zoom-pill">
+              <button type="button" className="icon-button" aria-label="Zoom out" data-tip="Zoom out" onClick={() => engine.zoomBy(1 / 1.25)}>
+                <MinusIcon />
+              </button>
+              <button type="button" className="zoom-pill__value" aria-label={fitLabel} data-tip={state.page ? 'Fit the page' : 'Fit everything'} onClick={() => engine.fitContent()}>
+                {zoomText}
+              </button>
+              <button type="button" className="icon-button" aria-label="Zoom in" data-tip="Zoom in" onClick={() => engine.zoomBy(1.25)}>
+                <PlusIcon />
+              </button>
+            </div>
+            <div className="glass pill">{undoRedo}</div>
+          </>
+        )}
+      </div>
+
+      {/* Bottom right: the page count, the options on phones, and help. */}
+      <div className="dock dock--bottom-right bottom-bar">
+        {compact && (
+          <button type="button" className="glass zoom-chip" aria-label={fitLabel} onClick={() => engine.fitContent()}>
+            {zoomText}
+          </button>
+        )}
+        {state.page && (
+          <button
+            type="button"
+            className="glass page-count"
+            aria-label={`Page ${state.page.index + 1} of ${state.page.count}. Show all pages`}
+            data-tip="All pages"
+            aria-expanded={sheet === 'pages'}
+            onClick={() => openSheet('pages')}
+          >
+            {state.page.index + 1} / {state.page.count}
+          </button>
+        )}
+        {compact && propsTitle && (
+          <button
+            type="button"
+            className="glass icon-button round-button"
+            aria-label={propsOpen ? 'Hide the options' : `Options: ${propsTitle}`}
+            aria-pressed={propsOpen}
+            onClick={() => {
+              setSheet(null);
+              setPropsOpen((open) => !open);
+            }}
+          >
+            <PaletteIcon />
+          </button>
+        )}
+        {!compact && (
+          <button type="button" className="glass icon-button round-button" aria-label="Help and tutorial" data-tip="Help" onClick={() => setTutorial(true)}>
+            <HelpIcon />
+          </button>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {menuOpen && (
+          <MainMenu
+            key="menu"
+            up={compact}
+            title={title}
+            onRename={onRename}
+            onBack={onBack}
+            pages={onPages}
+            onSheet={openSheet}
+            onTutorial={() => {
+              setMenuOpen(false);
+              setTutorial(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showProps && propsTitle && (
+          <PropertiesPanel
+            key="props"
+            engine={engine}
+            selection={selection}
+            title={propsTitle}
+            roomy={roomy}
+            onClose={() => (roomy ? useSettings.getState().set({ propsPanel: false }) : setPropsOpen(false))}
+          />
+        )}
+      </AnimatePresence>
+      {roomy && !propsPinned && propsTitle && !sheet && !menuOpen && (
+        <button
+          type="button"
+          className="props-tab glass"
+          aria-label={`Show the options: ${propsTitle}`}
+          data-tip="Show the options"
+          onClick={() => useSettings.getState().set({ propsPanel: true })}
+        >
+          <PaletteIcon />
+        </button>
+      )}
 
       <AnimatePresence>
         {sheet === 'pages' ? (
@@ -797,7 +923,7 @@ function Chrome({
         ) : sheet === 'import' ? (
           <motion.div
             key="import"
-            className="sheet sheet--top glass import-sheet"
+            className="sheet sheet--left glass import-sheet"
             role="dialog"
             aria-label="Import"
             initial={{ opacity: 0, scale: 0.92 }}
@@ -840,27 +966,9 @@ function Chrome({
               file is added to your library.
             </p>
           </motion.div>
-        ) : toolSheet ? (
-          <SheetFor
-            key={toolSheet}
-            sheet={toolSheet}
-            engine={engine}
-            selection={selection}
-            paper={paper}
-            onPaper={onPaper}
-            onPickImage={() => {
-              setSheet(null);
-              fileRef.current?.click();
-            }}
-            onPickPdf={() => {
-              setSheet(null);
-              pdfRef.current?.click();
-            }}
-            onPages={() => setSheet('pages')}
-          />
-        ) : (
-          selection && !selection.table && <SelectionBar key="selection" engine={engine} selection={selection} />
-        )}
+        ) : sheet === 'paper' ? (
+          <PaperSheet key="paper" paper={paper} onChange={onPaper} onPages={() => setSheet('pages')} />
+        ) : null}
       </AnimatePresence>
 
       <input
@@ -954,112 +1062,152 @@ function Chrome({
         />
       )}
 
-      <PagePill page={state.page} zoom={state.zoom} onOpen={() => setSheet(sheet === 'pages' ? null : 'pages')} />
-
       {state.zoomBox && <ZoomBoxBar engine={engine} />}
-      {showPanel && <PagePanel engine={engine} />}
+      {showPagePanel && <PagePanel engine={engine} />}
       <AnimatePresence>
         {headerPage !== null && (
           <HeaderEditor key="header" engine={engine} page={headerPage} onClose={() => setHeaderPage(null)} />
         )}
       </AnimatePresence>
 
-      {outside && (
-        <div className="dock glass notice notice--action" role="status">
-          <span>Some writing is outside the pages</span>
-          <button
-            type="button"
-            className="solid-button notice__button"
-            onClick={() => {
-              engine.bringOntoPage();
-              setOutside(false);
+      <div className="toasts">
+        {outside && (
+          <div className="glass notice notice--action" role="status">
+            <span>Some writing is outside the pages</span>
+            <button
+              type="button"
+              className="solid-button notice__button"
+              onClick={() => {
+                engine.bringOntoPage();
+                setOutside(false);
+              }}
+            >
+              Bring onto a page
+            </button>
+            <button type="button" className="icon-button notice__close" aria-label="Leave it" onClick={() => setOutside(false)}>
+              <CloseIcon />
+            </button>
+          </div>
+        )}
+
+        {status && (
+          <div className="glass notice notice--status" role="status">
+            {status}
+          </div>
+        )}
+
+        {unsaved && (
+          <div className="glass notice" role="status">
+            Not saving: this browser is blocking storage
+          </div>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {tutorial && (
+          <Tutorial
+            key="tutorial"
+            onClose={() => {
+              useSettings.getState().set({ tutorialSeen: true });
+              setTutorial(false);
             }}
-          >
-            Bring onto a page
-          </button>
-          <button type="button" className="icon-button notice__close" aria-label="Leave it" onClick={() => setOutside(false)}>
-            <CloseIcon />
-          </button>
-        </div>
-      )}
+          />
+        )}
+      </AnimatePresence>
 
-      {status && (
-        <div className="dock glass notice notice--status" role="status">
-          {status}
-        </div>
-      )}
-
-      {unsaved && (
-        <div className="dock glass notice" role="status">
-          Not saving: this browser is blocking storage
-        </div>
-      )}
-
-      {(debugInAddress || showReadout) && <DebugHud engine={engine} lower={!!onBack} />}
+      <TooltipLayer />
+      {(debugInAddress || showReadout) && <DebugHud engine={engine} lower={!compact} />}
     </div>
   );
 }
 
-/** Back to the library, and the note's title; tap the title to change it. */
-function TitlePill({
+/** The note's title beside the menu; tap it to change it. */
+function TitleName({ title, onRename }: { title: string; onRename(title: string): void }) {
+  const [editing, setEditing] = useState(false);
+  return editing ? (
+    <input
+      className="title-name__input"
+      aria-label="Note title"
+      defaultValue={title}
+      maxLength={80}
+      autoFocus
+      enterKeyHint="done"
+      onFocus={(e) => e.target.select()}
+      onBlur={(e) => {
+        onRename(e.target.value);
+        setEditing(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          e.currentTarget.value = title;
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  ) : (
+    <button type="button" className="title-name" aria-label={`Title: ${title}. Tap to rename.`} data-tip="Rename" onClick={() => setEditing(true)}>
+      {title}
+    </button>
+  );
+}
+
+type ChromeSheet = 'paper' | 'export' | 'import' | 'pages';
+
+/**
+ * The main menu (☰): back to the library, the note's paper, bringing things in and
+ * sending them out, and the tutorial. It drops from the top left, or rises from the
+ * bottom left on phones.
+ */
+function MainMenu({
+  up,
   title,
   onRename,
   onBack,
+  pages,
+  onSheet,
+  onTutorial,
 }: {
+  up: boolean;
   title: string;
   onRename(title: string): void;
-  onBack(): void;
+  onBack?: () => void;
+  pages: boolean;
+  onSheet(sheet: ChromeSheet): void;
+  onTutorial(): void;
 }) {
-  const [editing, setEditing] = useState(false);
-
   return (
     <motion.div
-      className="dock dock--top-left glass pill title-pill"
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
+      className={up ? 'main-menu main-menu--up glass' : 'main-menu glass'}
+      role="menu"
+      aria-label="Menu"
+      initial={{ opacity: 0, y: up ? 6 : -6, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: up ? 4 : -4, transition: { duration: 0.1 } }}
       transition={SPRING}
     >
-      <motion.button
-        type="button"
-        className="icon-button"
-        aria-label="Back to all notes"
-        whileTap={{ scale: 0.86 }}
-        transition={SPRING}
-        onClick={onBack}
-      >
-        <BackChevronIcon />
-      </motion.button>
-      {editing ? (
-        <input
-          aria-label="Note title"
-          defaultValue={title}
-          maxLength={80}
-          autoFocus
-          enterKeyHint="done"
-          onFocus={(e) => e.target.select()}
-          onBlur={(e) => {
-            onRename(e.target.value);
-            setEditing(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-            if (e.key === 'Escape') {
-              e.currentTarget.value = title;
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          className="title-pill__name"
-          aria-label={`Title: ${title}. Tap to rename.`}
-          onClick={() => setEditing(true)}
-        >
-          {title}
-        </button>
+      {up && onBack && (
+        <div className="main-menu__title">
+          <TitleName title={title} onRename={onRename} />
+        </div>
       )}
+      {onBack && <MenuItem icon={<BackChevronIcon />} label="All notes" onClick={onBack} />}
+      <MenuItem icon={<PaperIcon />} label={pages ? 'Paper and pages' : 'Paper'} onClick={() => onSheet('paper')} />
+      {pages && <MenuItem icon={<PagesIcon />} label="All pages" onClick={() => onSheet('pages')} />}
+      <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
+      <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
+      <span className="main-menu__rule" />
+      <MenuItem icon={<TutorialIcon />} label="Tutorial" onClick={onTutorial} />
     </motion.div>
+  );
+}
+
+function MenuItem({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick(): void }) {
+  return (
+    <button type="button" role="menuitem" className="main-menu__item" onClick={onClick}>
+      {icon}
+      <span>{label}</span>
+    </button>
   );
 }
 
@@ -1162,45 +1310,6 @@ function PasteBox({ onPaste, onClose }: { onPaste(data: Pasted): void; onClose()
         </button>
       </div>
     </div>
-  );
-}
-
-/**
- * Class mode: which page is in view, shown for a moment while the page moves. Tapping it
- * opens the page strip.
- */
-function PagePill({ page, zoom, onOpen }: { page: { index: number; count: number } | null; zoom: number; onOpen(): void }) {
-  const [shown, setShown] = useState(false);
-  const first = useRef(true);
-  useEffect(() => {
-    if (!page) return;
-    // Not on opening the note: only once it moves.
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setShown(true);
-    const t = setTimeout(() => setShown(false), 1400);
-    return () => clearTimeout(t);
-  }, [page?.index, page?.count, zoom]);
-  return (
-    <AnimatePresence>
-      {page && shown && (
-        <motion.button
-          key="page-pill"
-          type="button"
-          className="page-pill glass"
-          aria-label={`Page ${page.index + 1} of ${page.count}. Show all pages`}
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4, transition: { duration: 0.2 } }}
-          transition={SPRING}
-          onClick={onOpen}
-        >
-          {page.index + 1} / {page.count}
-        </motion.button>
-      )}
-    </AnimatePresence>
   );
 }
 

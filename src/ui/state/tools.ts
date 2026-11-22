@@ -4,13 +4,16 @@ import { AUTO_INK, PENS } from '../../engine/pens';
 import type { TextFont } from '../../engine/text';
 import type { PenKind, ShapeKind, ToolConfig } from '../../engine/types';
 
-export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add';
+export type ActiveTool = 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'add' | 'hand' | 'laser';
 export type WritingPen = Exclude<PenKind, 'highlighter'>;
 /** What the Add slot places: a sticky note, a text box or one of the shapes. */
 export type AddKind = ShapeKind | 'text' | 'sticky' | 'table';
 
 export const WRITING_PENS: WritingPen[] = ['fountain', 'fineliner', 'pencil', 'marker'];
 export const SHAPE_KINDS: ShapeKind[] = ['rect', 'ellipse', 'triangle', 'line', 'arrow'];
+
+/** Whether what the Add tool places is one of the shapes. */
+export const isShapeKind = (kind: AddKind): kind is ShapeKind => (SHAPE_KINDS as string[]).includes(kind);
 
 /** Eraser size limits, in screen px of radius. */
 export const ERASER_MIN = 6;
@@ -52,8 +55,6 @@ interface ToolsState {
   previous: Exclude<ActiveTool, 'add'>;
   /** Which writing pen the Pen slot holds. */
   pen: WritingPen;
-  /** The Pen slot is pointing instead of writing. Not kept between visits. */
-  laser: boolean;
   /** Each pen remembers its own size. */
   sizes: Record<PenKind, number>;
   penColor: string;
@@ -65,6 +66,10 @@ interface ToolsState {
   /** Saved pens, one per slot; null where nothing has been saved yet. */
   favourites: (FavouritePen | null)[];
   addKind: AddKind;
+  /** The shape the Shapes button picks up. */
+  lastShape: ShapeKind;
+  /** Keep the tool in hand after placing a note, text or table (Excalidraw's lock). */
+  lockTool: boolean;
   shapeSize: number;
   textSize: number;
   textFont: TextFont;
@@ -78,7 +83,7 @@ interface ToolsState {
   setActive(tool: ActiveTool): void;
   returnToPrevious(): void;
   setPen(pen: WritingPen): void;
-  setLaser(laser: boolean): void;
+  setLockTool(lock: boolean): void;
   /** Remember the pen in hand in a slot. */
   saveFavourite(slot: number): void;
   /** Pick up the pen saved in a slot. */
@@ -86,6 +91,8 @@ interface ToolsState {
   setSize(pen: PenKind, size: number): void;
   setPenColor(color: string, custom?: boolean): void;
   setHighlighterColor(color: string): void;
+  /** Keep a colour mixed by hand among the recent ones. */
+  rememberColor(color: string): void;
   setEraserMode(mode: 'stroke' | 'precise'): void;
   setEraserRadius(radius: number): void;
   setAddKind(kind: AddKind): void;
@@ -108,7 +115,6 @@ export const useTools = create<ToolsState>()(
       active: 'pen',
       previous: 'pen',
       pen: 'fountain',
-      laser: false,
       sizes: defaultSizes,
       penColor: AUTO_INK,
       highlighterColor: '#ffd60a',
@@ -117,6 +123,8 @@ export const useTools = create<ToolsState>()(
       recentColors: [],
       favourites: Array.from({ length: FAVOURITE_SLOTS }, () => null),
       addKind: 'sticky',
+      lastShape: 'rect',
+      lockTool: false,
       shapeSize: 2.5,
       textSize: 22,
       textFont: 'sans',
@@ -129,8 +137,8 @@ export const useTools = create<ToolsState>()(
       setActive: (active) =>
         set((s) => ({ active, previous: s.active === 'add' ? s.previous : s.active })),
       returnToPrevious: () => set((s) => ({ active: s.previous })),
-      setPen: (pen) => set({ pen, laser: false }),
-      setLaser: (laser) => set({ laser }),
+      setPen: (pen) => set({ pen }),
+      setLockTool: (lockTool) => set({ lockTool }),
       saveFavourite: (slot) =>
         set((s) => ({
           favourites: s.favourites.map((f, i) =>
@@ -143,7 +151,6 @@ export const useTools = create<ToolsState>()(
           if (!f) return s;
           return {
             active: 'pen',
-            laser: false,
             pen: f.pen,
             penColor: f.color,
             sizes: { ...s.sizes, [f.pen]: f.size },
@@ -158,9 +165,11 @@ export const useTools = create<ToolsState>()(
             : s.recentColors,
         })),
       setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
+      rememberColor: (color) =>
+        set((s) => ({ recentColors: [color, ...s.recentColors.filter((c) => c !== color)].slice(0, MAX_RECENT) })),
       setEraserMode: (eraserMode) => set({ eraserMode }),
       setEraserRadius: (eraserRadius) => set({ eraserRadius }),
-      setAddKind: (addKind) => set({ addKind }),
+      setAddKind: (addKind) => set(isShapeKind(addKind) ? { addKind, lastShape: addKind } : { addKind }),
       setShapeSize: (shapeSize) => set({ shapeSize }),
       setTextSize: (textSize) => set({ textSize }),
       setTextFont: (textFont) => set({ textFont }),
@@ -172,8 +181,8 @@ export const useTools = create<ToolsState>()(
     {
       name: 'glassnote.tools',
       version: 1,
-      // Coming back to a pen that leaves no ink would be a nasty surprise.
-      partialize: ({ laser: _laser, ...rest }) => rest,
+      // Coming back to a pointer that leaves no ink would be a nasty surprise.
+      partialize: (s) => (s.active === 'laser' ? { ...s, active: 'pen' as const } : s),
     },
   ),
 );
@@ -185,6 +194,10 @@ export function toolConfig(s: ToolsState): ToolConfig {
       return { type: 'eraser', mode: s.eraserMode, radius: s.eraserRadius };
     case 'lasso':
       return { type: 'lasso' };
+    case 'hand':
+      return { type: 'hand' };
+    case 'laser':
+      return { type: 'laser' };
     case 'highlighter':
       return {
         type: 'pen',
@@ -200,7 +213,6 @@ export function toolConfig(s: ToolsState): ToolConfig {
       }
       return { type: 'shape', kind: s.addKind, color: s.penColor, size: s.shapeSize };
     case 'pen':
-      if (s.laser) return { type: 'laser' };
       return { type: 'pen', pen: s.pen, color: s.penColor, size: s.sizes[s.pen] };
   }
 }

@@ -132,7 +132,9 @@ export type ToolConfig =
   /** Places a new table of this size where the page is tapped. */
   | { type: 'table'; rows: number; cols: number }
   /** Draws a glowing trail that fades away and is never part of the note. */
-  | { type: 'laser' };
+  | { type: 'laser' }
+  /** Drags the view with any pointer; nothing is drawn. */
+  | { type: 'hand' };
 
 /** Whether a #rrggbb colour reads as dark; decides light or dark glass and default ink. */
 export function isDarkColor(hex: string): boolean {
