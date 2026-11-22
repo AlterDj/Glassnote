@@ -64,7 +64,7 @@ import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
 import { Renderer, type ChangeOutlines, type Cursor, type OtherPerson } from './render/renderer';
-import { applyChange, type Change } from '../live/sync';
+import { applyChange, type Change } from './sync';
 import {
   frameFor,
   tightBounds,

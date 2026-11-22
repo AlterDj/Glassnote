@@ -23,7 +23,7 @@ import {
   trashNote,
   updateNote,
 } from './db';
-import { arrangeNotes, formatWhen } from './library';
+import { arrangeNotes, formatWhen } from '@/features/library/arrange';
 
 const stroke = (id: string): StrokeElement => ({
   id,
