@@ -40,7 +40,12 @@ export const TEXT_WEIGHTS = [
 
 const MAX_RECENT = 6;
 
-const STICKY_DEFAULT = { size: 'M' as StickySize, weight: 450, align: 'left' as TextAlign, fontSize: null as number | null };
+const STICKY_DEFAULT = {
+  size: 'M' as StickySize,
+  weight: 450,
+  align: 'left' as TextAlign,
+  fontSize: null as number | null,
+};
 
 /** A pen set up the way you like it: which pen, what colour, how thick. */
 export interface FavouritePen {
@@ -115,9 +120,10 @@ interface ToolsState {
   setStickyStyle(patch: Partial<ToolsState['sticky']>): void;
 }
 
-const defaultSizes = Object.fromEntries(
-  Object.entries(PENS).map(([kind, spec]) => [kind, spec.defaultSize]),
-) as Record<PenKind, number>;
+const defaultSizes = Object.fromEntries(Object.entries(PENS).map(([kind, spec]) => [kind, spec.defaultSize])) as Record<
+  PenKind,
+  number
+>;
 
 export const useTools = create<ToolsState>()(
   persist(
@@ -147,8 +153,7 @@ export const useTools = create<ToolsState>()(
       tableRows: 3,
       tableCols: 3,
 
-      setActive: (active) =>
-        set((s) => ({ active, previous: s.active === 'add' ? s.previous : s.active })),
+      setActive: (active) => set((s) => ({ active, previous: s.active === 'add' ? s.previous : s.active })),
       returnToPrevious: () => set((s) => ({ active: s.previous })),
       setPen: (pen) => set({ pen }),
       setLockTool: (lockTool) => set({ lockTool }),
@@ -226,11 +231,26 @@ export function toolConfig(s: ToolsState): ToolConfig {
     case 'add':
       if (s.addKind === 'sticky') {
         const n = { ...STICKY_DEFAULT, ...s.sticky };
-        return { type: 'sticky', color: s.stickyColor, font: s.stickyFont, size: n.size, weight: n.weight, align: n.align, fontSize: n.fontSize ?? undefined };
+        return {
+          type: 'sticky',
+          color: s.stickyColor,
+          font: s.stickyFont,
+          size: n.size,
+          weight: n.weight,
+          align: n.align,
+          fontSize: n.fontSize ?? undefined,
+        };
       }
       if (s.addKind === 'table') return { type: 'table', rows: s.tableRows ?? 3, cols: s.tableCols ?? 3 };
       if (s.addKind === 'text') {
-        return { type: 'text', color: s.penColor, fontSize: s.textSize, font: s.textFont, weight: s.textWeight, align: s.textAlign ?? 'left' };
+        return {
+          type: 'text',
+          color: s.penColor,
+          fontSize: s.textSize,
+          font: s.textFont,
+          weight: s.textWeight,
+          align: s.textAlign ?? 'left',
+        };
       }
       return { type: 'shape', kind: s.addKind, color: s.penColor, size: s.shapeSize, style: s.shapeStyle };
     case 'pen':

@@ -16,7 +16,17 @@ import type { Engine } from '../engine/engine';
 import { newId, type Paper, type SceneElement } from '../engine/types';
 import { loadPeer, problem } from '../handoff/link';
 import { agreedTimes, deviceName, mergeChoice, rememberAgreed } from '../handoff/payload';
-import { appAddress, codeOf, keyOf, meetingIdOf, newSecret, open, qrTextOf, seal, secretFromCode } from '../handoff/seal';
+import {
+  appAddress,
+  codeOf,
+  keyOf,
+  meetingIdOf,
+  newSecret,
+  open,
+  qrTextOf,
+  seal,
+  secretFromCode,
+} from '../handoff/seal';
 import { deleteAsset, getAsset, loadNote, putAsset, saveNote, type NoteMeta } from '../store/db';
 import { useSettings } from '../ui/state/settings';
 import { assetsIn, diff, type Change } from './sync';
@@ -57,7 +67,15 @@ const SILENT_MS = 15_000;
 
 type Msg =
   | { t: 'join'; name: string }
-  | { t: 'welcome'; you: string; rights: Rights; keep: Keep; meta: NoteMeta; elements: SceneElement[]; people: Person[] }
+  | {
+      t: 'welcome';
+      you: string;
+      rights: Rights;
+      keep: Keep;
+      meta: NoteMeta;
+      elements: SceneElement[];
+      people: Person[];
+    }
   | { t: 'change'; from: string; c: Change }
   | { t: 'need'; ids: string[] }
   | { t: 'asset'; id: string; type: string; data: string }
@@ -96,12 +114,15 @@ function throttle<T>(fn: (v: T) => void, ms: number): (v: T) => void {
       return;
     }
     pending = { v };
-    timer = setTimeout(() => {
-      last = Date.now();
-      const p = pending;
-      pending = null;
-      if (p) fn(p.v);
-    }, ms - (now - last));
+    timer = setTimeout(
+      () => {
+        last = Date.now();
+        const p = pending;
+        pending = null;
+        if (p) fn(p.v);
+      },
+      ms - (now - last),
+    );
   };
 }
 
@@ -124,7 +145,17 @@ export interface LiveState {
   farewell: string;
 }
 
-const IDLE: LiveState = { role: null, noteId: null, rights: 'edit', keep: 'copy', people: [], invites: [], stage: 'idle', message: '', farewell: '' };
+const IDLE: LiveState = {
+  role: null,
+  noteId: null,
+  rights: 'edit',
+  keep: 'copy',
+  people: [],
+  invites: [],
+  stage: 'idle',
+  message: '',
+  farewell: '',
+};
 
 export const useLive = create<LiveState>(() => IDLE);
 
@@ -239,7 +270,10 @@ abstract class Board {
   constructor(public noteId: string) {}
 
   /** Others on the board as last heard: their ink in progress and their pointers. */
-  private seen = new Map<string, { el: SceneElement | null; at: { x: number; y: number } | null; inkAt: number; atAt: number }>();
+  private seen = new Map<
+    string,
+    { el: SceneElement | null; at: { x: number; y: number } | null; inkAt: number; atAt: number }
+  >();
   private offPresence: (() => void)[] = [];
   private pruner: ReturnType<typeof setInterval> | undefined;
 
@@ -258,7 +292,8 @@ abstract class Board {
   private share(engine: Engine): void {
     const ink = throttle((el: SceneElement | null) => this.sendPresence({ t: 'ink', from: this.myId(), el }), INK_MS);
     const point = throttle(
-      (at: { x: number; y: number } | null) => this.sendPresence({ t: 'cursor', from: this.myId(), x: at?.x ?? null, y: at?.y ?? null }),
+      (at: { x: number; y: number } | null) =>
+        this.sendPresence({ t: 'cursor', from: this.myId(), x: at?.x ?? null, y: at?.y ?? null }),
       CURSOR_MS,
     );
     this.offPresence = [
@@ -446,7 +481,14 @@ export class Host extends Board {
     const secret = newSecret();
     const [id, key, PeerClass] = await Promise.all([meetingIdOf(secret), keyOf(secret), loadPeer()]);
     if (this.ended) return;
-    const info: Invite = { id: newId(), code: codeOf(secret), qrText: qrTextOf(secret, appAddress(), 'join'), rights, keep, ready: false };
+    const info: Invite = {
+      id: newId(),
+      code: codeOf(secret),
+      qrText: qrTextOf(secret, appAddress(), 'join'),
+      rights,
+      keep,
+      ready: false,
+    };
     const peer = new PeerClass(id, { debug: 0 });
     const rec: InviteRec = { info, key, peer };
     this.invites.push(rec);
@@ -643,7 +685,8 @@ export class Guest extends Board {
             key,
             (m) => void this.fromHost(m),
             (plain) => {
-              if (plain.t === 'hello' && plain.mode !== 'live') this.fail('That code is for handing off notes. Type it under Receive instead.');
+              if (plain.t === 'hello' && plain.mode !== 'live')
+                this.fail('That code is for handing off notes. Type it under Receive instead.');
             },
             () => this.lost(),
           );
@@ -696,7 +739,15 @@ export class Guest extends Board {
       this.rights = m.rights;
       this.keep = m.keep;
       this.noteId = m.meta.id;
-      set({ role: 'guest', noteId: m.meta.id, rights: m.rights, keep: m.keep, people: m.people, stage: 'live', message: '' });
+      set({
+        role: 'guest',
+        noteId: m.meta.id,
+        rights: m.rights,
+        keep: m.keep,
+        people: m.people,
+        stage: 'live',
+        message: '',
+      });
       this.watch();
       if (m.keep === 'copy') await keepCopy(m.meta, m.elements);
       this.onWelcome({ meta: m.meta, elements: m.elements, keep: m.keep });
@@ -767,7 +818,13 @@ export class Guest extends Board {
     else void this.letGo();
     engine?.setViewOnly(false);
     // Taken out of the board: the editor closes it, and the library says why.
-    if (stage) set({ stage, message, people: [], farewell: `${message} ${this.keep === 'copy' ? 'Your copy is in your notes.' : 'Nothing was kept on this device.'}` });
+    if (stage)
+      set({
+        stage,
+        message,
+        people: [],
+        farewell: `${message} ${this.keep === 'copy' ? 'Your copy is in your notes.' : 'Nothing was kept on this device.'}`,
+      });
     else useLive.setState(IDLE);
   }
 
@@ -797,7 +854,10 @@ async function keepCopy(meta: NoteMeta, elements: SceneElement[]): Promise<void>
   if (here) {
     const agreed = (await agreedTimes())[meta.id];
     if (mergeChoice(here.meta, meta, agreed) === 'both') {
-      await saveNote({ ...here.meta, id: newId(), pinned: false, title: `${here.meta.title} (from this ${deviceName()})` }, here.elements);
+      await saveNote(
+        { ...here.meta, id: newId(), pinned: false, title: `${here.meta.title} (from this ${deviceName()})` },
+        here.elements,
+      );
     }
   }
   await saveNote({ ...meta, folderId: here?.meta.folderId ?? null, pinned: here?.meta.pinned ?? false }, elements);

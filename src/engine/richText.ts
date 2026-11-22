@@ -71,7 +71,12 @@ export function anyHave(text: string, marks: readonly TextMark[] | undefined, ke
 }
 
 /** The whole text with a style put on (or taken off) every character. */
-export function setAll(text: string, marks: readonly TextMark[] | undefined, key: MarkKey, on: boolean): TextMark[] | undefined {
+export function setAll(
+  text: string,
+  marks: readonly TextMark[] | undefined,
+  key: MarkKey,
+  on: boolean,
+): TextMark[] | undefined {
   const flags = flagsOf(text.length, marks);
   for (let i = 0; i < flags.length; i++) flags[i] = on ? flags[i] | BIT[key] : flags[i] & ~BIT[key];
   return normalizeMarks(text.length, marksFromFlags(flags));

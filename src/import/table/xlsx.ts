@@ -90,7 +90,10 @@ export function excelDate(serial: number, date1904 = false): string {
   return `${date} ${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}`;
 }
 
-export async function xlsxToTable(buf: ArrayBuffer, limit = { rows: 1000, cols: 50 }): Promise<TableData & { truncated: boolean }> {
+export async function xlsxToTable(
+  buf: ArrayBuffer,
+  limit = { rows: 1000, cols: 50 },
+): Promise<TableData & { truncated: boolean }> {
   const files = await unzip(buf);
   const workbook = xml(files.get('xl/workbook.xml'));
   const date1904 = all(workbook, 'workbookPr').some((e) => ['1', 'true'].includes(e.getAttribute('date1904') ?? ''));
@@ -98,9 +101,13 @@ export async function xlsxToTable(buf: ArrayBuffer, limit = { rows: 1000, cols: 
   // The first sheet in the workbook's order.
   let sheetPath = 'xl/worksheets/sheet1.xml';
   const firstSheet = all(workbook, 'sheet')[0];
-  const rid = firstSheet && (firstSheet.getAttribute('r:id') ?? Array.from(firstSheet.attributes).find((a) => a.localName === 'id')?.value);
+  const rid =
+    firstSheet &&
+    (firstSheet.getAttribute('r:id') ?? Array.from(firstSheet.attributes).find((a) => a.localName === 'id')?.value);
   if (rid) {
-    const rel = all(xml(files.get('xl/_rels/workbook.xml.rels')), 'Relationship').find((r) => r.getAttribute('Id') === rid);
+    const rel = all(xml(files.get('xl/_rels/workbook.xml.rels')), 'Relationship').find(
+      (r) => r.getAttribute('Id') === rid,
+    );
     const target = rel?.getAttribute('Target');
     if (target) sheetPath = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
   }
@@ -116,7 +123,9 @@ export async function xlsxToTable(buf: ArrayBuffer, limit = { rows: 1000, cols: 
 
   // Styles: which cells are dates, and which are bold.
   const styles = xml(files.get('xl/styles.xml'));
-  const customFormats = new Map(all(styles, 'numFmt').map((f) => [Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode') ?? '']));
+  const customFormats = new Map(
+    all(styles, 'numFmt').map((f) => [Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode') ?? '']),
+  );
   const boldFonts = all(all(styles, 'fonts')[0] ?? null, 'font').map((f) => children(f, 'b').length > 0);
   const xfs = all(all(styles, 'cellXfs')[0] ?? null, 'xf').map((xf) => {
     const fmt = Number(xf.getAttribute('numFmtId') ?? 0);
@@ -141,7 +150,10 @@ export async function xlsxToTable(buf: ArrayBuffer, limit = { rows: 1000, cols: 
     const style = xfs[Number(c.getAttribute('s') ?? 0)];
     let text = '';
     if (type === 's') text = strings[Number(v)] ?? '';
-    else if (type === 'inlineStr') text = all(c, 't').map((t) => t.textContent ?? '').join('');
+    else if (type === 'inlineStr')
+      text = all(c, 't')
+        .map((t) => t.textContent ?? '')
+        .join('');
     else if (type === 'b') text = v === '1' ? 'TRUE' : 'FALSE';
     else if (type === 'str' || type === 'e') text = v;
     else if (v !== '') text = style?.date ? excelDate(Number(v), date1904) : v;
@@ -163,7 +175,9 @@ export async function xlsxToTable(buf: ArrayBuffer, limit = { rows: 1000, cols: 
   }
 
   const height = grid.length;
-  const rows = Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => grid[r]?.[c] ?? { text: '' }));
+  const rows = Array.from({ length: height }, (_, r) =>
+    Array.from({ length: width }, (_, c) => grid[r]?.[c] ?? { text: '' }),
+  );
   // A bold first row over plain rows is a header.
   const header = rows.length > 1 && rows[0].some((c) => c.text) && rows[0].every((c) => !c.text || c.bold);
   if (header) rows[0] = rows[0].map(({ bold: _b, ...rest }) => rest);

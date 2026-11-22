@@ -59,6 +59,13 @@ export function shadesOf(hex: string): string[] {
   const v = parseInt(m[1], 16);
   const rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
   const mix = (to: number, k: number) =>
-    '#' + rgb.map((c) => Math.round(c + (to - c) * k).toString(16).padStart(2, '0')).join('');
+    '#' +
+    rgb
+      .map((c) =>
+        Math.round(c + (to - c) * k)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
   return [mix(255, 0.6), mix(255, 0.3), hex.toLowerCase(), mix(0, 0.25), mix(0, 0.5)];
 }

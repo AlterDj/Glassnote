@@ -14,7 +14,15 @@ const W = 240;
 const H = 140;
 
 /** A word as ink outlines; `wobble` makes it look written by hand. */
-function word(text: string, x: number, baseline: number, xHeight: number, style: LetterStyle = 'script', wobble = 0, pen: PenKind = 'fountain'): string[] {
+function word(
+  text: string,
+  x: number,
+  baseline: number,
+  xHeight: number,
+  style: LetterStyle = 'script',
+  wobble = 0,
+  pen: PenKind = 'fountain',
+): string[] {
   let seed = text.length * 7 + Math.round(x);
   const rnd = () => {
     seed = (seed * 9301 + 49297) % 233280;
@@ -135,13 +143,31 @@ function PenMode() {
   return (
     <Frame art="pen-mode">
       <g className="tut-pans">
-        <path d={line([[40, 60], [80, 48], [120, 62], [160, 50]])} className="tut-ink" />
-        <path d={line([[46, 84], [90, 80], [138, 88]])} className="tut-ink tut-ink--soft" />
+        <path
+          d={line([
+            [40, 60],
+            [80, 48],
+            [120, 62],
+            [160, 50],
+          ])}
+          className="tut-ink"
+        />
+        <path
+          d={line([
+            [46, 84],
+            [90, 80],
+            [138, 88],
+          ])}
+          className="tut-ink tut-ink--soft"
+        />
       </g>
       <Finger cx={176} cy={104} className="tut-finger--drags" />
       <g className="tut-hand-badge">
         <rect x="18" y="104" width="26" height="26" rx="13" className="tut-badge" />
-        <path d="M27 121v-7.5a1.3 1.3 0 0 1 2.6 0V118M29.6 117v-5a1.3 1.3 0 0 1 2.6 0v5M32.2 117.4v-3a1.3 1.3 0 0 1 2.6 0v4.4c0 2.6-1.8 4.6-4.4 4.6-1.8 0-2.9-.8-3.9-2.3" className="tut-badge__icon" />
+        <path
+          d="M27 121v-7.5a1.3 1.3 0 0 1 2.6 0V118M29.6 117v-5a1.3 1.3 0 0 1 2.6 0v5M32.2 117.4v-3a1.3 1.3 0 0 1 2.6 0v4.4c0 2.6-1.8 4.6-4.4 4.6-1.8 0-2.9-.8-3.9-2.3"
+          className="tut-badge__icon"
+        />
       </g>
     </Frame>
   );
@@ -167,7 +193,13 @@ function Shapes() {
           <path key={i} d={`M${136 + i * 10} 74v${i % 2 ? 5 : 8}`} className="tut-ruler__tick" />
         ))}
         <g clipPath={reveal('shapes')} className="tut-writes">
-          <path d={line([[130, 70], [216, 70]])} className="tut-ink" />
+          <path
+            d={line([
+              [130, 70],
+              [216, 70],
+            ])}
+            className="tut-ink"
+          />
         </g>
       </g>
     </Frame>
@@ -227,9 +259,15 @@ function Text() {
       </g>
       <g className="tut-appears">
         <rect x="50" y="36" width="140" height="40" rx="8" className="tut-box" />
-        <text x="62" y="62" className="tut-type tut-type--sans">Aa</text>
-        <text x="104" y="62" className="tut-type tut-type--mono">Aa</text>
-        <text x="146" y="63" className="tut-type tut-type--hand">Aa</text>
+        <text x="62" y="62" className="tut-type tut-type--sans">
+          Aa
+        </text>
+        <text x="104" y="62" className="tut-type tut-type--mono">
+          Aa
+        </text>
+        <text x="146" y="63" className="tut-type tut-type--hand">
+          Aa
+        </text>
         <rect x="178" y="46" width="1.6" height="20" className="tut-caret" />
       </g>
     </Frame>
@@ -243,17 +281,36 @@ function Tables() {
       <g className="tut-table">
         <rect x="40" y="26" width="160" height="22" className="tut-table__head" />
         {rows.map((r) => (
-          <path key={r} d={`M40 ${26 + r * 22}H200`} className="tut-table__line" style={{ animationDelay: `${r * 0.2}s` }} />
+          <path
+            key={r}
+            d={`M40 ${26 + r * 22}H200`}
+            className="tut-table__line"
+            style={{ animationDelay: `${r * 0.2}s` }}
+          />
         ))}
         <path d="M40 114H200M40 26V114M200 26V114M100 26V114M150 26V114" className="tut-table__line" />
         <rect x="101" y="71" width="48" height="20" className="tut-cell" />
-        <text x="50" y="41" className="tut-type tut-type--small tut-type--bold">Task</text>
-        <text x="108" y="41" className="tut-type tut-type--small tut-type--bold">Owner</text>
-        <text x="158" y="41" className="tut-type tut-type--small tut-type--bold">Done</text>
-        <text x="50" y="63" className="tut-type tut-type--small">Plan</text>
-        <text x="108" y="63" className="tut-type tut-type--small">Marek</text>
-        <text x="164" y="63" className="tut-type tut-type--small">☑</text>
-        <text x="108" y="85" className="tut-type tut-type--small tut-typing">Ana</text>
+        <text x="50" y="41" className="tut-type tut-type--small tut-type--bold">
+          Task
+        </text>
+        <text x="108" y="41" className="tut-type tut-type--small tut-type--bold">
+          Owner
+        </text>
+        <text x="158" y="41" className="tut-type tut-type--small tut-type--bold">
+          Done
+        </text>
+        <text x="50" y="63" className="tut-type tut-type--small">
+          Plan
+        </text>
+        <text x="108" y="63" className="tut-type tut-type--small">
+          Marek
+        </text>
+        <text x="164" y="63" className="tut-type tut-type--small">
+          ☑
+        </text>
+        <text x="108" y="85" className="tut-type tut-type--small tut-typing">
+          Ana
+        </text>
       </g>
     </Frame>
   );

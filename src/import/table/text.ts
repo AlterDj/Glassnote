@@ -8,7 +8,10 @@ import type { TableCell } from '../../engine/types';
 
 /** The separator a CSV most likely uses: the one that splits its first lines evenly. */
 export function sniffDelimiter(text: string): ',' | ';' | '\t' {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 8);
+  const lines = text
+    .split(/\r?\n/)
+    .filter((l) => l.trim())
+    .slice(0, 8);
   let best: ',' | ';' | '\t' = ',';
   let bestScore = 0;
   for (const sep of ['\t', ';', ','] as const) {
@@ -88,7 +91,10 @@ export function csvToTable(text: string, sep?: string): TableData {
 
 /** A cell of Markdown: **bold**, [text](link), <br> and escaped pipes. */
 function markdownCell(raw: string): TableCell {
-  let text = raw.trim().replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n');
+  let text = raw
+    .trim()
+    .replace(/\\\|/g, '|')
+    .replace(/<br\s*\/?>/gi, '\n');
   const cell: TableCell = { text };
   const bold = text.match(/^(\*\*|__)([\s\S]+)\1$/);
   if (bold) {
@@ -101,7 +107,10 @@ function markdownCell(raw: string): TableCell {
     cell.href = link[2];
   }
   // Inline marks that are left: keep the words, drop the marks.
-  cell.text = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1').replace(/`([^`]+)`/g, '$1');
+  cell.text = text
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1');
   return cell;
 }
 
@@ -133,7 +142,8 @@ export function markdownToTable(text: string): TableData | null {
     if (!lines[i].includes('|') || !SEPARATOR.test(lines[i + 1])) continue;
     const head = splitPipes(lines[i]);
     const body: string[][] = [];
-    for (let j = i + 2; j < lines.length && lines[j].includes('|') && lines[j].trim(); j++) body.push(splitPipes(lines[j]));
+    for (let j = i + 2; j < lines.length && lines[j].includes('|') && lines[j].trim(); j++)
+      body.push(splitPipes(lines[j]));
     const width = Math.max(head.length, ...body.map((r) => r.length));
     const pad = (r: string[]) => Array.from({ length: width }, (_, k) => markdownCell(r[k] ?? ''));
     // A header row with nothing in it (as written for headerless tables) is dropped.

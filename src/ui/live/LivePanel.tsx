@@ -51,7 +51,12 @@ export function LivePanel({ onClose }: { onClose(): void }) {
           </button>
           <span className="live__rights">{p.host ? '' : p.rights === 'edit' ? 'Can edit' : 'View only'}</span>
           {host && !p.host && (
-            <button type="button" className="icon-button live__remove" aria-label={`Take ${p.name} off the board`} onClick={() => host.remove(p.id)}>
+            <button
+              type="button"
+              className="icon-button live__remove"
+              aria-label={`Take ${p.name} off the board`}
+              onClick={() => host.remove(p.id)}
+            >
               <CloseIcon />
             </button>
           )}
@@ -137,7 +142,12 @@ export function LivePanel({ onClose }: { onClose(): void }) {
             />
             <p className="live__invite-kind">{describe(latest.rights, latest.keep)}</p>
             <p className={latest.error ? 'handoff__status handoff__status--error' : 'handoff__status'} role="status">
-              {latest.error ?? (latest.ready ? (live.people.length > 1 ? '' : 'Waiting for people to join…') : 'Getting the invite ready…')}
+              {latest.error ??
+                (latest.ready
+                  ? live.people.length > 1
+                    ? ''
+                    : 'Waiting for people to join…'
+                  : 'Getting the invite ready…')}
             </p>
             <div className="handoff__foot">
               <CopyButton text={latest.qrText} label="Copy link" />

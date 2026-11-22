@@ -1,14 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { SceneElement, StrokeElement } from '../engine/types';
-import {
-  buildBackup,
-  describeImport,
-  backupBlob,
-  importBackup,
-  importNoteFile,
-  parseBackup,
-} from '../store/backup';
+import { buildBackup, describeImport, backupBlob, importBackup, importNoteFile, parseBackup } from '../store/backup';
 import {
   createFolder,
   createNote,
@@ -107,7 +100,18 @@ describe('SVG', () => {
   const elements: SceneElement[] = [
     stroke('a'),
     stroke('h', { pen: 'highlighter', color: '#ffe14a', size: 20 }),
-    { id: 's', type: 'shape', kind: 'arrow', color: '#2358d8', size: 3, cx: 50, cy: 50, w: 80, h: 0, rotation: Math.PI / 2 },
+    {
+      id: 's',
+      type: 'shape',
+      kind: 'arrow',
+      color: '#2358d8',
+      size: 3,
+      cx: 50,
+      cy: 50,
+      w: 80,
+      h: 0,
+      rotation: Math.PI / 2,
+    },
     { id: 't', type: 'text', text: 'a < b & c', color: 'ink', fontSize: 20, cx: 0, cy: 0, w: 90, h: 26, rotation: 0 },
     { id: 'n', type: 'sticky', text: 'Buy milk', color: '#ffe27a', cx: 200, cy: 200, w: 168, h: 168, rotation: 0 },
     { id: 'i', type: 'image', assetId: 'pic', cx: 300, cy: 0, w: 40, h: 30, rotation: 0 },

@@ -157,9 +157,7 @@ export function HandwritingSetup({ onClose }: { onClose(): void }) {
       <header className="hw-setup__head">
         <div>
           <p className="hw-setup__title">My handwriting</p>
-          <p className="sheet__note">
-            Write the letter in the box, the way you usually do. It moves on by itself.
-          </p>
+          <p className="sheet__note">Write the letter in the box, the way you usually do. It moves on by itself.</p>
         </div>
         <button type="button" className="solid-button" onClick={onClose}>
           Done
@@ -196,10 +194,28 @@ export function HandwritingSetup({ onClose }: { onClose(): void }) {
           onPointerCancel={onUp}
         >
           <svg width={size.w} height={size.h} aria-hidden="true">
-            <line className="hw-guide hw-guide--soft" x1="0" x2={size.w} y1={guide.baseline - guide.xHeight * 2.2} y2={guide.baseline - guide.xHeight * 2.2} />
-            <line className="hw-guide hw-guide--dash" x1="0" x2={size.w} y1={guide.baseline - guide.xHeight} y2={guide.baseline - guide.xHeight} />
+            <line
+              className="hw-guide hw-guide--soft"
+              x1="0"
+              x2={size.w}
+              y1={guide.baseline - guide.xHeight * 2.2}
+              y2={guide.baseline - guide.xHeight * 2.2}
+            />
+            <line
+              className="hw-guide hw-guide--dash"
+              x1="0"
+              x2={size.w}
+              y1={guide.baseline - guide.xHeight}
+              y2={guide.baseline - guide.xHeight}
+            />
             <line className="hw-guide" x1="0" x2={size.w} y1={guide.baseline} y2={guide.baseline} />
-            <line className="hw-guide hw-guide--soft" x1="0" x2={size.w} y1={guide.baseline + guide.xHeight * 0.9} y2={guide.baseline + guide.xHeight * 0.9} />
+            <line
+              className="hw-guide hw-guide--soft"
+              x1="0"
+              x2={size.w}
+              y1={guide.baseline + guide.xHeight * 0.9}
+              y2={guide.baseline + guide.xHeight * 0.9}
+            />
             {paths.map((d, i) => (
               <path key={i} d={d} className="hw-ink" />
             ))}

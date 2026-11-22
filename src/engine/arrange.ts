@@ -89,7 +89,9 @@ export function tidyMoves(boxes: readonly Bounds[], gap: number): Move[] {
   const cellW = Math.max(...boxes.map((b) => b.maxX - b.minX));
   const cellH = Math.max(...boxes.map((b) => b.maxY - b.minY));
   const rowOf = (b: Bounds) => Math.round(b.minY / (cellH || 1));
-  const order = boxes.map((_, i) => i).sort((a, b) => rowOf(boxes[a]) - rowOf(boxes[b]) || boxes[a].minX - boxes[b].minX);
+  const order = boxes
+    .map((_, i) => i)
+    .sort((a, b) => rowOf(boxes[a]) - rowOf(boxes[b]) || boxes[a].minX - boxes[b].minX);
   const x0 = Math.min(...boxes.map((b) => b.minX));
   const y0 = Math.min(...boxes.map((b) => b.minY));
   const moves: Move[] = boxes.map(() => ({ dx: 0, dy: 0 }));

@@ -43,7 +43,11 @@ describe('ruler', () => {
     expect(p.y).toBeCloseTo(77);
     // Along a slanted ruler the snapped points all lie the same distance from its centre line.
     const slanted: Ruler = { x: 10, y: 20, angle: 0.6 };
-    for (const [x, y] of [[0, 0], [300, 90], [-80, 400]]) {
+    for (const [x, y] of [
+      [0, 0],
+      [300, 90],
+      [-80, 400],
+    ]) {
       const s = snapToEdge(slanted, 1, x, y);
       expect(rulerOffset(slanted, s.x, s.y)).toBeCloseTo(RULER_HALF);
     }

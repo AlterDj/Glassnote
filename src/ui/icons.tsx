@@ -398,7 +398,11 @@ export const ColAddIcon = ({ right = false }: { right?: boolean }) => (
 /** A row or column with a cross: delete it. */
 export const RowDeleteIcon = ({ col = false }: { col?: boolean }) => (
   <Icon>
-    {col ? <rect x="8.5" y="4" width="7" height="16" rx="1.5" /> : <rect x="4" y="8.5" width="16" height="7" rx="1.5" />}
+    {col ? (
+      <rect x="8.5" y="4" width="7" height="16" rx="1.5" />
+    ) : (
+      <rect x="4" y="8.5" width="16" height="7" rx="1.5" />
+    )}
     <path d="m10 10 4 4M14 10l-4 4" />
   </Icon>
 );
@@ -573,7 +577,14 @@ export const PaletteIcon = () => (
 /** A small caret: this button opens a menu of more choices. */
 export const CaretIcon = () => (
   <svg viewBox="0 0 8 8" aria-hidden="true">
-    <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <path
+      d="M1.5 3 4 5.5 6.5 3"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 );
 

@@ -12,7 +12,11 @@ export const outerGroupOf = (el: SceneElement): string | undefined => el.groupId
  * The ids to select for some picked ids: each grouped thing brings its whole outermost
  * group, except inside the group that has been stepped into (picked one at a time).
  */
-export function expandToGroups(ids: readonly string[], els: readonly SceneElement[], entered: string | null = null): string[] {
+export function expandToGroups(
+  ids: readonly string[],
+  els: readonly SceneElement[],
+  entered: string | null = null,
+): string[] {
   const wanted = new Set(ids);
   const groups = new Set<string>();
   for (const el of els) {
@@ -21,7 +25,9 @@ export function expandToGroups(ids: readonly string[], els: readonly SceneElemen
     if (outer && outer !== entered) groups.add(outer);
   }
   if (groups.size === 0) return [...ids];
-  return els.filter((el) => wanted.has(el.id) || (outerGroupOf(el) && groups.has(outerGroupOf(el)!))).map((el) => el.id);
+  return els
+    .filter((el) => wanted.has(el.id) || (outerGroupOf(el) && groups.has(outerGroupOf(el)!)))
+    .map((el) => el.id);
 }
 
 /** Things split into the units that move together: each outermost group, and each loose thing. */

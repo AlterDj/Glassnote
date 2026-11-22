@@ -111,7 +111,11 @@ export function blankNote(
     updatedAt: now,
     // Class mode starts on ruled school paper.
     paper: pages
-      ? { ...base, pattern: pattern ?? 'ruled', pages: { ...defaultSetup(), ...setup, headers: [{ date: headerDate() }] } }
+      ? {
+          ...base,
+          pattern: pattern ?? 'ruled',
+          pages: { ...defaultSetup(), ...setup, headers: [{ date: headerDate() }] },
+        }
       : base,
     camera: { x: 0, y: 0, zoom: 1 },
     folderId,
@@ -151,10 +155,7 @@ export async function saveNote(meta: NoteMeta, elements?: SceneElement[]): Promi
 }
 
 /** Change a few fields of a stored note (title, folder, pin) without touching the rest. */
-export async function updateNote(
-  id: string,
-  patch: Partial<Omit<NoteMeta, 'id'>>,
-): Promise<NoteMeta | null> {
+export async function updateNote(id: string, patch: Partial<Omit<NoteMeta, 'id'>>): Promise<NoteMeta | null> {
   const tx = (await db()).transaction('notes', 'readwrite');
   const meta = await tx.store.get(id);
   if (!meta) return null;
@@ -237,7 +238,11 @@ export async function copyNoteAs(
     const setup: PageSetup = { ...defaultSetup(), ...rest, headers: [{ date: headerDate() }] };
     const laid = layOntoPages(source.elements, setup);
     elements = laid.elements;
-    paper = { ...source.meta.paper, pattern: pattern ?? source.meta.paper.pattern, pages: { ...setup, minPages: laid.pages } };
+    paper = {
+      ...source.meta.paper,
+      pattern: pattern ?? source.meta.paper.pattern,
+      pages: { ...setup, minPages: laid.pages },
+    };
   } else {
     const { pages: _pages, ...plain } = source.meta.paper;
     paper = plain;

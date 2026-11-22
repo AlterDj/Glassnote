@@ -38,7 +38,9 @@ describe('reading a handwritten word', () => {
     const opts = { langs: ['en', 'de'] as const, prefer: 'en' as const, myWords: [], context: '', zoom: 1 };
     expect(await readWord(strokes, { ...opts, langs: [...opts.langs], fetcher: down })).toBeNull();
     const ok = (async () =>
-      new Response(JSON.stringify(['SUCCESS', [['id', [' hello', 'hello', 'hallo'], [], {}]]]))) as unknown as typeof fetch;
+      new Response(
+        JSON.stringify(['SUCCESS', [['id', [' hello', 'hello', 'hallo'], [], {}]]]),
+      )) as unknown as typeof fetch;
     expect(await readWord(strokes, { ...opts, langs: ['en'], fetcher: ok })).toEqual({ text: 'hello', lang: 'en' });
   });
 

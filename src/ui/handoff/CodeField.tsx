@@ -14,7 +14,15 @@ const keyboardLikely = () => {
  * Typing a code from the other device: tidied as it is typed (or pasted, link and all),
  * and used as soon as it is whole and correct; a typo is pointed out instead.
  */
-export function CodeField({ label, onCode, focus = keyboardLikely() }: { label: string; onCode(code: string): void; focus?: boolean }) {
+export function CodeField({
+  label,
+  onCode,
+  focus = keyboardLikely(),
+}: {
+  label: string;
+  onCode(code: string): void;
+  focus?: boolean;
+}) {
   const [text, setText] = useState('');
   /** The last code handed on, so a finished code is used once (Connect tries again). */
   const used = useRef('');
@@ -62,7 +70,9 @@ export function CodeField({ label, onCode, focus = keyboardLikely() }: { label: 
           Connect
         </button>
       </div>
-      {code.complete && !code.valid && <p className="handoff__typo">That code has a typo. Check the letters against the other screen.</p>}
+      {code.complete && !code.valid && (
+        <p className="handoff__typo">That code has a typo. Check the letters against the other screen.</p>
+      )}
     </form>
   );
 }

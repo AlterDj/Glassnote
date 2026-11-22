@@ -44,11 +44,7 @@ export function exportBounds(elements: readonly SceneElement[]): Bounds | null {
 
 /** The largest pixel density, up to `wanted`, at which the area still fits in one canvas. */
 export function exportScale(width: number, height: number, wanted = 3): number {
-  return Math.min(
-    wanted,
-    MAX_SIDE / Math.max(width, height),
-    Math.sqrt(MAX_PIXELS / (width * height)),
-  );
+  return Math.min(wanted, MAX_SIDE / Math.max(width, height), Math.sqrt(MAX_PIXELS / (width * height)));
 }
 
 /** Draw the whole export area onto a canvas with the same renderer the editor uses. */

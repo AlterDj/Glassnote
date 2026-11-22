@@ -156,9 +156,7 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
         >
-          {o.value === value && (
-            <motion.span className="segmented__thumb" layoutId={groupId} transition={SPRING} />
-          )}
+          {o.value === value && <motion.span className="segmented__thumb" layoutId={groupId} transition={SPRING} />}
           <span className="segmented__text">{o.label}</span>
         </button>
       ))}
@@ -269,9 +267,23 @@ export function SizeGlyph({ width }: { width: number }) {
 }
 
 /** "Aa" in a font, at a weight: fonts and weights are picked by how they look. */
-export function FontGlyph({ family, weight = 500, text = 'Aa', scale = 1 }: { family: string; weight?: number; text?: string; scale?: number }) {
+export function FontGlyph({
+  family,
+  weight = 500,
+  text = 'Aa',
+  scale = 1,
+}: {
+  family: string;
+  weight?: number;
+  text?: string;
+  scale?: number;
+}) {
   return (
-    <span className="font-glyph" aria-hidden="true" style={{ fontFamily: family, fontWeight: weight, fontSize: `${16 * scale}px` }}>
+    <span
+      className="font-glyph"
+      aria-hidden="true"
+      style={{ fontFamily: family, fontWeight: weight, fontSize: `${16 * scale}px` }}
+    >
       {text}
     </span>
   );

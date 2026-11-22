@@ -53,8 +53,7 @@ export function ExportPanel({
     return `${setup.count} ${setup.count === 1 ? 'page' : 'pages'}, ${setup.size}`;
   }, [pagesSetup]);
 
-  const report = (how: Handed) =>
-    setStatus(how === 'saved' ? 'Saved.' : how === 'shared' ? 'Shared.' : '');
+  const report = (how: Handed) => setStatus(how === 'saved' ? 'Saved.' : how === 'shared' ? 'Shared.' : '');
 
   const run = async (hand: (name: string, blob: Blob) => Promise<Handed>) => {
     if (busy) return;
@@ -141,12 +140,7 @@ export function ExportPanel({
 
       <div className="export__actions">
         {sharing && (
-          <button
-            type="button"
-            className="solid-button"
-            disabled={busy}
-            onClick={() => void run(shareFile)}
-          >
+          <button type="button" className="solid-button" disabled={busy} onClick={() => void run(shareFile)}>
             <ShareIcon />
             Share
           </button>
@@ -173,10 +167,7 @@ export function ExportPanel({
         </button>
       )}
       <p className="sheet__note" role="status">
-        {busy
-          ? 'Working…'
-          : status ||
-            (noteFile ? 'A note file stays editable: import it from the library menu.' : '')}
+        {busy ? 'Working…' : status || (noteFile ? 'A note file stays editable: import it from the library menu.' : '')}
       </p>
     </div>
   );

@@ -3,7 +3,9 @@ import { shortcutFor, toolKeyLabel, type KeyLike } from './shortcuts';
 
 const press = (key: string, more: Partial<KeyLike> = {}): KeyLike => ({
   key,
-  code: more.code ?? (key.length === 1 && /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : /\d/.test(key) ? `Digit${key}` : key),
+  code:
+    more.code ??
+    (key.length === 1 && /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : /\d/.test(key) ? `Digit${key}` : key),
   ctrlKey: false,
   metaKey: false,
   shiftKey: false,

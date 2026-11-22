@@ -25,7 +25,14 @@ export function heavyNote(width: number, height: number): SceneElement[] {
     const y = r() * height * 1.6;
     const pts: number[] = [];
     for (let k = 0; k < 24; k++) pts.push(x + k * 1.6, y + Math.sin(k / 2 + i) * 5, 0.4 + r() * 0.3);
-    const s: StrokeElement = { id: `s${i}`, type: 'stroke', pen: i % 7 ? 'fountain' : 'pencil', color: 'ink', size: 2.5, points: pts };
+    const s: StrokeElement = {
+      id: `s${i}`,
+      type: 'stroke',
+      pen: i % 7 ? 'fountain' : 'pencil',
+      color: 'ink',
+      size: 2.5,
+      points: pts,
+    };
     els.push(s);
   }
   for (let t = 0; t < 2; t++) {
@@ -33,15 +40,33 @@ export function heavyNote(width: number, height: number): SceneElement[] {
       Array.from({ length: 5 }, (_, c) => ({ text: ri === 0 ? `Head ${c}` : `Cell ${ri}.${c} with words` })),
     );
     const table: TableElement = {
-      id: `t${t}`, type: 'table', cx: 200 + t * 420, cy: 400, w: 400, h: 500, rotation: 0,
-      rows, colWidths: [80, 80, 80, 80, 80], header: true, fontSize: 13, color: 'ink',
+      id: `t${t}`,
+      type: 'table',
+      cx: 200 + t * 420,
+      cy: 400,
+      w: 400,
+      h: 500,
+      rotation: 0,
+      rows,
+      colWidths: [80, 80, 80, 80, 80],
+      header: true,
+      fontSize: 13,
+      color: 'ink',
     };
     els.push(table);
   }
   for (let i = 0; i < 10; i++) {
     const text: TextElement = {
-      id: `x${i}`, type: 'text', cx: 100 + (i % 5) * 150, cy: 80 + Math.floor(i / 5) * 60, w: 120, h: 30,
-      rotation: 0, text: 'A line of typed text', color: 'ink', fontSize: 18,
+      id: `x${i}`,
+      type: 'text',
+      cx: 100 + (i % 5) * 150,
+      cy: 80 + Math.floor(i / 5) * 60,
+      w: 120,
+      h: 30,
+      rotation: 0,
+      text: 'A line of typed text',
+      color: 'ink',
+      fontSize: 18,
     };
     els.push(text);
   }
@@ -77,7 +102,17 @@ export async function bench(engine: Engine) {
   };
   const canvas = host.querySelector('canvas')!;
   const fire = (type: string, id: number, x: number, y: number) =>
-    canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true, width: 20, height: 20, clientX: x, clientY: y }));
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: id,
+        pointerType: 'touch',
+        bubbles: true,
+        width: 20,
+        height: 20,
+        clientX: x,
+        clientY: y,
+      }),
+    );
   fire('pointerdown', 901, w * 0.4, h * 0.5);
   fire('pointerdown', 902, w * 0.6, h * 0.5);
   const gaps: number[] = [];
@@ -100,7 +135,12 @@ export async function bench(engine: Engine) {
   return {
     elements: e.scene.elements.length,
     paintMs: { avg: avg(paints), max: max(paints) },
-    panFrameWorkMs: { frames: work.length, avg: avg(work), max: max(work), total: Math.round(work.reduce((a, b) => a + b, 0)) },
+    panFrameWorkMs: {
+      frames: work.length,
+      avg: avg(work),
+      max: max(work),
+      total: Math.round(work.reduce((a, b) => a + b, 0)),
+    },
     panFrameGapMs: { avg: avg(gaps), max: max(gaps) },
   };
 }

@@ -42,13 +42,7 @@ export function visibleBounds(c: Camera, width: number, height: number): Bounds 
 }
 
 /** Camera that centres `b` in the screen with `padding` px around it. */
-export function fitBounds(
-  b: Bounds,
-  width: number,
-  height: number,
-  padding = 48,
-  maxZoom = 2,
-): Camera {
+export function fitBounds(b: Bounds, width: number, height: number, padding = 48, maxZoom = 2): Camera {
   const bw = Math.max(1, b.maxX - b.minX);
   const bh = Math.max(1, b.maxY - b.minY);
   const availW = Math.max(1, width - padding * 2);

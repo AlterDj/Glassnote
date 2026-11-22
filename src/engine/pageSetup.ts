@@ -235,12 +235,18 @@ export function ruleNear(s: PageSetup, paper: Paper, i: number, y: number): numb
  * shrink when it is larger than the page (about its own top-left corner, then slid).
  * Identity when it already fits.
  */
-export function fitOnto(b: Bounds, r: Bounds, inset = PAGE_INSET): { scale: number; ox: number; oy: number; dx: number; dy: number } {
+export function fitOnto(
+  b: Bounds,
+  r: Bounds,
+  inset = PAGE_INSET,
+): { scale: number; ox: number; oy: number; dx: number; dy: number } {
   const inner = { minX: r.minX + inset, minY: r.minY + inset, maxX: r.maxX - inset, maxY: r.maxY - inset };
   const bw = b.maxX - b.minX;
   const bh = b.maxY - b.minY;
   const tooBig = bw > r.maxX - r.minX || bh > r.maxY - r.minY;
-  const scale = tooBig ? Math.min(1, (inner.maxX - inner.minX) / Math.max(1e-6, bw), (inner.maxY - inner.minY) / Math.max(1e-6, bh)) : 1;
+  const scale = tooBig
+    ? Math.min(1, (inner.maxX - inner.minX) / Math.max(1e-6, bw), (inner.maxY - inner.minY) / Math.max(1e-6, bh))
+    : 1;
   const w = bw * scale;
   const h = bh * scale;
   // After shrinking about the top-left, slide so it sits inside (the page, or the inset area).

@@ -56,8 +56,20 @@ export function snapBox(box: Bounds, targets: SnapTargets, tol: number): { dx: n
   const dx = sx?.d ?? 0;
   const dy = sy?.d ?? 0;
   const guides: Guide[] = [];
-  if (sx) guides.push({ axis: 'x', at: sx.line.at, from: Math.min(sx.line.lo, box.minY + dy), to: Math.max(sx.line.hi, box.maxY + dy) });
-  if (sy) guides.push({ axis: 'y', at: sy.line.at, from: Math.min(sy.line.lo, box.minX + dx), to: Math.max(sy.line.hi, box.maxX + dx) });
+  if (sx)
+    guides.push({
+      axis: 'x',
+      at: sx.line.at,
+      from: Math.min(sx.line.lo, box.minY + dy),
+      to: Math.max(sx.line.hi, box.maxY + dy),
+    });
+  if (sy)
+    guides.push({
+      axis: 'y',
+      at: sy.line.at,
+      from: Math.min(sy.line.lo, box.minX + dx),
+      to: Math.max(sy.line.hi, box.maxX + dx),
+    });
   return { dx, dy, guides };
 }
 

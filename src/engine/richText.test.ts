@@ -9,10 +9,22 @@ const base = { font: 'sans' as const, weight: 450 };
 
 describe('marks', () => {
   it('merge into the fewest stretches, and vanish when empty', () => {
-    expect(normalizeMarks(10, [{ start: 0, end: 3, b: true }, { start: 3, end: 5, b: true }])).toEqual([{ start: 0, end: 5, b: true }]);
+    expect(
+      normalizeMarks(10, [
+        { start: 0, end: 3, b: true },
+        { start: 3, end: 5, b: true },
+      ]),
+    ).toEqual([{ start: 0, end: 5, b: true }]);
     expect(normalizeMarks(4, [{ start: 2, end: 9, i: true }])).toEqual([{ start: 2, end: 4, i: true }]);
     expect(normalizeMarks(4, [])).toBeUndefined();
-    expect(marksFromFlags(flagsOf(6, [{ start: 0, end: 4, b: true }, { start: 2, end: 6, u: true }]))).toEqual([
+    expect(
+      marksFromFlags(
+        flagsOf(6, [
+          { start: 0, end: 4, b: true },
+          { start: 2, end: 6, u: true },
+        ]),
+      ),
+    ).toEqual([
       { start: 0, end: 2, b: true },
       { start: 2, end: 4, b: true, u: true },
       { start: 4, end: 6, u: true },
@@ -56,13 +68,18 @@ describe('the editing field’s markup', () => {
 
   it('comes back as the same text and styles', () => {
     const text = 'Hi bold\nand under';
-    const marks = [{ start: 3, end: 7, b: true as const }, { start: 12, end: 17, u: true as const }];
+    const marks = [
+      { start: 3, end: 7, b: true as const },
+      { start: 12, end: 17, u: true as const },
+    ];
     expect(read(markupOf(text, marks))).toEqual({ text, marks });
     expect(read(markupOf('end\n', undefined)).text).toBe('end\n');
   });
 
   it('reads tags and inline styles from pasted HTML, the inline style winning', () => {
-    const docs = read('<b style="font-weight:normal"><span>plain </span><span style="font-weight:700">heavy</span></b>');
+    const docs = read(
+      '<b style="font-weight:normal"><span>plain </span><span style="font-weight:700">heavy</span></b>',
+    );
     expect(docs.text).toBe('plain heavy');
     expect(docs.marks).toEqual([{ start: 6, end: 11, b: true }]);
     const blocks = read('<p>one <em>two</em></p><p><s>three</s></p>');

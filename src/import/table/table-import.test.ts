@@ -112,7 +112,9 @@ async function zip(files: Record<string, string>): Promise<ArrayBuffer> {
     // Every other entry deflated, so both ways of storing are read.
     deflate = !deflate;
     const data = deflate
-      ? new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
+      ? new Uint8Array(
+          await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(),
+        )
       : raw;
     const nameBytes = enc.encode(name);
     const local = new DataView(new ArrayBuffer(30));

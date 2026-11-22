@@ -8,10 +8,7 @@ export function boxCorners(b: Box): [number, number][] {
   const sin = Math.sin(b.rotation);
   const hw = b.w / 2;
   const hh = b.h / 2;
-  const at = (x: number, y: number): [number, number] => [
-    b.cx + x * cos - y * sin,
-    b.cy + x * sin + y * cos,
-  ];
+  const at = (x: number, y: number): [number, number] => [b.cx + x * cos - y * sin, b.cy + x * sin + y * cos];
   return [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
 }
 
@@ -90,10 +87,7 @@ export function unionBounds(elements: readonly SceneElement[]): Bounds | null {
   return { minX, minY, maxX, maxY };
 }
 
-export function distPointSeg2(
-  px: number, py: number,
-  ax: number, ay: number, bx: number, by: number,
-): number {
+export function distPointSeg2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
   const dy = by - ay;
   const len2 = dx * dx + dy * dy;

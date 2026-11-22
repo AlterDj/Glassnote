@@ -6,7 +6,12 @@ import { MOD } from '../../engine/input/shortcuts';
 import { SPRING } from '../controls/controls';
 
 export const MARK_NAMES: Record<MarkKey, string> = { b: 'Bold', i: 'Italic', u: 'Underline', s: 'Strikethrough' };
-export const MARK_KEYS_TEXT: Record<MarkKey, string> = { b: `${MOD} B`, i: `${MOD} I`, u: `${MOD} U`, s: `${MOD} Shift X` };
+export const MARK_KEYS_TEXT: Record<MarkKey, string> = {
+  b: `${MOD} B`,
+  i: `${MOD} I`,
+  u: `${MOD} U`,
+  s: `${MOD} Shift X`,
+};
 
 /** B, I, U or S drawn the way it makes text look. */
 export function MarkIcon({ mark }: { mark: MarkKey }) {

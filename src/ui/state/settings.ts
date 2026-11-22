@@ -158,8 +158,7 @@ export const useSettings = create<Settings>()(
       propsPanel: true,
       snap: true,
       myName: '',
-      set: (patch) =>
-        set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
+      set: (patch) => set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),
     { name: 'glassnote.settings' },
   ),

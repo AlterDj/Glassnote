@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Measure } from '../text';
 import type { TableCell, TableElement } from '../types';
-import { deleteCol, deleteRow, insertCol, insertRow, resizeCol, setCellText, toCSV, toHTML, toMarkdown, toTSV, toggleHeader } from './edit';
+import {
+  deleteCol,
+  deleteRow,
+  insertCol,
+  insertRow,
+  resizeCol,
+  setCellText,
+  toCSV,
+  toHTML,
+  toMarkdown,
+  toTSV,
+  toggleHeader,
+} from './edit';
 import { borderAt, cellAt, cellRect, layoutTable, MIN_COL } from './layout';
 
 // Every character is half a font size wide.
@@ -10,12 +22,29 @@ const cells = (rows: string[][]): TableCell[][] => rows.map((r) => r.map((text) 
 
 function table(rows: string[][], widths = rows[0].map(() => 100)): TableElement {
   const w = widths.reduce((a, b) => a + b, 0);
-  return { id: 't', type: 'table', cx: w / 2, cy: 50, w, h: 100, rotation: 0, rows: cells(rows), colWidths: widths, header: true, fontSize: 10, color: 'ink' };
+  return {
+    id: 't',
+    type: 'table',
+    cx: w / 2,
+    cy: 50,
+    w,
+    h: 100,
+    rotation: 0,
+    rows: cells(rows),
+    colWidths: widths,
+    header: true,
+    fontSize: 10,
+    color: 'ink',
+  };
 }
 
 describe('laying out a table', () => {
   it('wraps long text and grows only its row', () => {
-    const t = table([['Name', 'Notes'], ['Marek', 'a long note that needs several lines here'], ['Ana', 'short']]);
+    const t = table([
+      ['Name', 'Notes'],
+      ['Marek', 'a long note that needs several lines here'],
+      ['Ana', 'short'],
+    ]);
     const L = layoutTable(t, measure);
     expect(L.cells[1][1].lines.length).toBeGreaterThan(1);
     const h = (r: number) => L.rowY[r + 1] - L.rowY[r];
@@ -25,7 +54,10 @@ describe('laying out a table', () => {
   });
 
   it('finds the cell under a point, merged cells included', () => {
-    const t = table([['a', 'b', 'c'], ['d', 'e', 'f']]);
+    const t = table([
+      ['a', 'b', 'c'],
+      ['d', 'e', 'f'],
+    ]);
     t.rows[0][0].span = [1, 2];
     const L = layoutTable(t, measure);
     expect(L.cells[0][1].covered).toBe(true);
@@ -51,7 +83,11 @@ describe('laying out a table', () => {
 });
 
 describe('changing a table', () => {
-  const t = table([['h1', 'h2'], ['a', 'b'], ['c', 'd']]);
+  const t = table([
+    ['h1', 'h2'],
+    ['a', 'b'],
+    ['c', 'd'],
+  ]);
 
   it('adds and removes rows and columns, and says where old ones went', () => {
     const r = insertRow(t, 1);
@@ -87,7 +123,11 @@ describe('changing a table', () => {
 });
 
 describe('a table out to other apps', () => {
-  const t = table([['Name', 'Notes'], ['Marek', 'says "hi", twice'], ['Ana', 'line one\nline two']]);
+  const t = table([
+    ['Name', 'Notes'],
+    ['Marek', 'says "hi", twice'],
+    ['Ana', 'line one\nline two'],
+  ]);
   t.rows[1][0] = { text: 'Marek', bold: true, href: 'https://example.com/d' };
 
   it('writes CSV and tab-separated text that spreadsheets read back', () => {

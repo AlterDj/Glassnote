@@ -124,7 +124,14 @@ export function App() {
 
   const { leftHanded } = useSettings();
   // The person's own letters, for Write as letters, are loaded once at the start.
-  useEffect(() => void useHandwriting.getState().load().catch(() => undefined), []);
+  useEffect(
+    () =>
+      void useHandwriting
+        .getState()
+        .load()
+        .catch(() => undefined),
+    [],
+  );
   useEffect(() => {
     document.documentElement.dataset.hand = leftHanded ? 'left' : 'right';
   }, [leftHanded]);
@@ -179,55 +186,55 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion={effects === 'light' ? 'always' : 'user'}>
-    <AnimatePresence initial={false}>
-      {view.kind === 'library' && (
-        <motion.div
-          key="library"
-          className="screen"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.22 }}
-        >
-          <Library
-            onOpen={open}
-            link={link}
-            onLink={() => setLink(null)}
-            onOpenLive={(note) => {
-              setOrigin(clipFrom(undefined));
-              show(note, true, true);
+      <AnimatePresence initial={false}>
+        {view.kind === 'library' && (
+          <motion.div
+            key="library"
+            className="screen"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+          >
+            <Library
+              onOpen={open}
+              link={link}
+              onLink={() => setLink(null)}
+              onOpenLive={(note) => {
+                setOrigin(clipFrom(undefined));
+                show(note, true, true);
+              }}
+            />
+          </motion.div>
+        )}
+        {view.kind === 'editor' && (
+          <motion.div
+            key={view.note.meta.id}
+            className="screen screen--note"
+            initial={{ clipPath: origin, opacity: 0 }}
+            animate={{
+              clipPath: OPEN,
+              opacity: 1,
+              // Once open, the note is not clipped at all, so the canvas draws at full speed.
+              transitionEnd: { clipPath: 'none' },
             }}
-          />
-        </motion.div>
-      )}
-      {view.kind === 'editor' && (
-        <motion.div
-          key={view.note.meta.id}
-          className="screen screen--note"
-          initial={{ clipPath: origin, opacity: 0 }}
-          animate={{
-            clipPath: OPEN,
-            opacity: 1,
-            // Once open, the note is not clipped at all, so the canvas draws at full speed.
-            transitionEnd: { clipPath: 'none' },
-          }}
-          exit={{
-            clipPath: [OPEN, origin],
-            opacity: [1, 1, 0],
-            transition: { clipPath: SCREEN_SPRING, opacity: { duration: 0.3, times: [0, 0.6, 1] } },
-          }}
-          transition={{ clipPath: SCREEN_SPRING, opacity: { duration: 0.12 } }}
-        >
-          <Editor
-            note={view.note}
-            unsaved={view.unsaved}
-            temporary={view.temporary}
-            onBack={view.unsaved && !view.temporary ? undefined : back}
-            leaveRef={leaveRef}
-          />
-        </motion.div>
-      )}
-    </AnimatePresence>
+            exit={{
+              clipPath: [OPEN, origin],
+              opacity: [1, 1, 0],
+              transition: { clipPath: SCREEN_SPRING, opacity: { duration: 0.3, times: [0, 0.6, 1] } },
+            }}
+            transition={{ clipPath: SCREEN_SPRING, opacity: { duration: 0.12 } }}
+          >
+            <Editor
+              note={view.note}
+              unsaved={view.unsaved}
+              temporary={view.temporary}
+              onBack={view.unsaved && !view.temporary ? undefined : back}
+              leaveRef={leaveRef}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </MotionConfig>
   );
 }

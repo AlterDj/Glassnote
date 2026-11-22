@@ -206,7 +206,13 @@ export class Renderer {
   }
 
   /** Each frame's name, small above its top-left corner, the same size at any zoom. */
-  private drawFrameNames(ctx: CanvasRenderingContext2D, cam: Camera, frames: readonly FrameElement[], dark: boolean, view: Bounds): void {
+  private drawFrameNames(
+    ctx: CanvasRenderingContext2D,
+    cam: Camera,
+    frames: readonly FrameElement[],
+    dark: boolean,
+    view: Bounds,
+  ): void {
     ctx.save();
     ctx.font = `600 ${12 / cam.zoom}px ${TEXT_FONTS.sans.family}`;
     ctx.textBaseline = 'bottom';
@@ -231,7 +237,10 @@ export class Renderer {
   private drawMarks(ctx: CanvasRenderingContext2D, cam: Camera, marks: ChangeOutlines, paperDark: boolean): void {
     const pad = 8;
     const color = paperDark ? '255, 184, 77' : '226, 132, 10';
-    const all: [Bounds, boolean][] = [...marks.changed.map((b) => [b, false] as [Bounds, boolean]), ...marks.removed.map((b) => [b, true] as [Bounds, boolean])];
+    const all: [Bounds, boolean][] = [
+      ...marks.changed.map((b) => [b, false] as [Bounds, boolean]),
+      ...marks.removed.map((b) => [b, true] as [Bounds, boolean]),
+    ];
     all.forEach(([b, gone], i) => {
       const x = (b.minX - cam.x) * cam.zoom - pad;
       const y = (b.minY - cam.y) * cam.zoom - pad;
@@ -291,8 +300,12 @@ export class Renderer {
     // What is being drawn is cut at the edges of the page it started on.
     const setup = activePages(paper);
     if (live && setup) {
-      const start = live.type === 'stroke' ? { x: live.points[0] ?? 0, y: live.points[1] ?? 0 } : { x: live.cx, y: live.cy };
-      const r = pageRect(setup, pageOf(setup, env.pageCount ?? 1, { minX: start.x, minY: start.y, maxX: start.x, maxY: start.y }));
+      const start =
+        live.type === 'stroke' ? { x: live.points[0] ?? 0, y: live.points[1] ?? 0 } : { x: live.cx, y: live.cy };
+      const r = pageRect(
+        setup,
+        pageOf(setup, env.pageCount ?? 1, { minX: start.x, minY: start.y, maxX: start.x, maxY: start.y }),
+      );
       ctx.save();
       ctx.beginPath();
       ctx.rect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
@@ -465,7 +478,8 @@ export class Renderer {
             [...f.handles.e, f.box.rotation + Math.PI / 2],
             [...f.handles.w, f.box.rotation + Math.PI / 2],
           ];
-          if (layer.frame.sides !== 'ew') sides.push([...f.handles.n, f.box.rotation], [...f.handles.s, f.box.rotation]);
+          if (layer.frame.sides !== 'ew')
+            sides.push([...f.handles.n, f.box.rotation], [...f.handles.s, f.box.rotation]);
           for (const [x, y, a] of sides) {
             ctx.save();
             ctx.translate(x, y);
@@ -485,12 +499,7 @@ export class Renderer {
   }
 
   /** A red dot with a glowing tail, the way a laser pointer looks on a wall. */
-  private drawLaser(
-    ctx: CanvasRenderingContext2D,
-    cam: Camera,
-    points: number[],
-    alpha: number,
-  ): void {
+  private drawLaser(ctx: CanvasRenderingContext2D, cam: Camera, points: number[], alpha: number): void {
     if (points.length < 2 || alpha <= 0) return;
     ctx.beginPath();
     ctx.moveTo(points[0], points[1]);
@@ -657,7 +666,11 @@ export class Renderer {
     const line = `rgba(${tint}, ${dark ? 0.13 : 0.11})`;
     const oy = mod(-cam.y * cam.zoom, step);
     if (paper.pattern === 'ruled') {
-      return { image: `linear-gradient(to bottom, ${line} 1px, transparent 1px)`, size: `100% ${step}px`, position: `0 ${oy}px` };
+      return {
+        image: `linear-gradient(to bottom, ${line} 1px, transparent 1px)`,
+        size: `100% ${step}px`,
+        position: `0 ${oy}px`,
+      };
     }
     const ox = mod(-cam.x * cam.zoom, step);
     return {
@@ -674,18 +687,11 @@ export class Renderer {
   }
 
   /** Call `fn` with the screen position of every multiple of `step` visible along one axis. */
-  private eachLine(
-    origin: number,
-    extent: number,
-    zoom: number,
-    step: number,
-    fn: (screenPos: number) => void,
-  ): void {
+  private eachLine(origin: number, extent: number, zoom: number, step: number, fn: (screenPos: number) => void): void {
     const end = origin + extent / zoom;
     for (let w = Math.floor(origin / step) * step; w <= end; w += step) fn((w - origin) * zoom);
   }
 }
-
 
 /** The pages whose header line has writing on it, so their own text stays out of the way. */
 function headerInk(setup: PageSetup, elements: readonly SceneElement[]): Set<number> {

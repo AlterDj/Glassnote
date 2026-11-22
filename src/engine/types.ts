@@ -180,7 +180,15 @@ export type ToolConfig =
   | { type: 'lasso' }
   | { type: 'shape'; kind: ShapeKind; color: string; size: number; style?: ShapeStyle }
   | { type: 'text'; color: string; fontSize: number; font: TextFont; weight: number; align?: TextAlign }
-  | { type: 'sticky'; color: string; font: TextFont; size?: StickySize; weight?: number; align?: TextAlign; fontSize?: number }
+  | {
+      type: 'sticky';
+      color: string;
+      font: TextFont;
+      size?: StickySize;
+      weight?: number;
+      align?: TextAlign;
+      fontSize?: number;
+    }
   /** Places a new table of this size where the page is tapped. */
   | { type: 'table'; rows: number; cols: number }
   /** Draws a glowing trail that fades away and is never part of the note. */

@@ -229,7 +229,12 @@ export function Toolbar({
       <ToolButton label={PENS[t.pen].label} shortcut="P" active={active === 'pen'} onPress={() => pick('pen')}>
         <PenIcon kind={t.pen} />
       </ToolButton>
-      <ToolButton label="Highlighter" shortcut="I" active={active === 'highlighter'} onPress={() => pick('highlighter')}>
+      <ToolButton
+        label="Highlighter"
+        shortcut="I"
+        active={active === 'highlighter'}
+        onPress={() => pick('highlighter')}
+      >
         <HighlighterIcon />
       </ToolButton>
       <ToolButton label="Eraser" shortcut="E" active={active === 'eraser'} onPress={() => pick('eraser')}>
@@ -291,14 +296,38 @@ export function Toolbar({
               ))}
             {fly === 'more' && (
               <>
-                <PopItem icon={<TableIcon />} label="Table" current={adding('table')} onClick={() => pick('add', 'table')} />
-                {frames && <PopItem icon={<FrameIcon />} label="Frame" keys="F" current={active === 'frame'} onClick={() => pick('frame')} />}
+                <PopItem
+                  icon={<TableIcon />}
+                  label="Table"
+                  current={adding('table')}
+                  onClick={() => pick('add', 'table')}
+                />
+                {frames && (
+                  <PopItem
+                    icon={<FrameIcon />}
+                    label="Frame"
+                    keys="F"
+                    current={active === 'frame'}
+                    onClick={() => pick('frame')}
+                  />
+                )}
                 <PopItem icon={<ImageIcon />} label="Picture" keys="9" onClick={run(onPickImage)} />
                 <PopItem icon={<PdfIcon />} label="PDF pages" onClick={run(onPickPdf)} />
-                <PopItem icon={<LaserIcon />} label="Laser pointer" keys="K" current={active === 'laser'} onClick={() => pick('laser')} />
+                <PopItem
+                  icon={<LaserIcon />}
+                  label="Laser pointer"
+                  keys="K"
+                  current={active === 'laser'}
+                  onClick={() => pick('laser')}
+                />
                 <PopItem icon={<RulerIcon />} label="Ruler" checked={ruler} onClick={run(() => engine.toggleRuler())} />
                 {zoomBox && (
-                  <PopItem icon={<ZoomBoxIcon />} label="Zoom writing box" checked={zoomBox.open} onClick={run(zoomBox.toggle)} />
+                  <PopItem
+                    icon={<ZoomBoxIcon />}
+                    label="Zoom writing box"
+                    checked={zoomBox.open}
+                    onClick={run(zoomBox.toggle)}
+                  />
                 )}
                 {compact && (
                   <PopItem
@@ -376,9 +405,20 @@ export function TableBar({
         {...BAR_MOTION}
       >
         {MARK_KEYS.map((k) => (
-          <BarButton key={k} label={MARK_NAMES[k]} icon={<MarkIcon mark={k} />} onPointerDown={keep} onClick={() => engine.formatText(k)} />
+          <BarButton
+            key={k}
+            label={MARK_NAMES[k]}
+            icon={<MarkIcon mark={k} />}
+            onPointerDown={keep}
+            onClick={() => engine.formatText(k)}
+          />
         ))}
-        <BarButton label="Below" icon={<NextCellIcon down />} onPointerDown={keep} onClick={() => engine.nextCell(1, 0)} />
+        <BarButton
+          label="Below"
+          icon={<NextCellIcon down />}
+          onPointerDown={keep}
+          onClick={() => engine.nextCell(1, 0)}
+        />
         <BarButton label="Next" icon={<NextCellIcon />} onPointerDown={keep} onClick={() => engine.nextCell(0, 1)} />
         <BarButton label="Done" icon={<CheckIcon />} onClick={() => engine.stopEditing()} />
       </motion.div>
@@ -405,16 +445,44 @@ export function TableBar({
           >
             {pop === 'rows' && (
               <>
-                <PopItem icon={<RowAddIcon />} label="Add row above" onClick={run(() => engine.tableAction('row-above'))} />
-                <PopItem icon={<RowAddIcon below />} label="Add row below" onClick={run(() => engine.tableAction('row-below'))} />
-                <PopItem icon={<RowDeleteIcon />} label="Delete this row" danger disabled={t.rows < 2} onClick={run(() => engine.tableAction('delete-row'))} />
+                <PopItem
+                  icon={<RowAddIcon />}
+                  label="Add row above"
+                  onClick={run(() => engine.tableAction('row-above'))}
+                />
+                <PopItem
+                  icon={<RowAddIcon below />}
+                  label="Add row below"
+                  onClick={run(() => engine.tableAction('row-below'))}
+                />
+                <PopItem
+                  icon={<RowDeleteIcon />}
+                  label="Delete this row"
+                  danger
+                  disabled={t.rows < 2}
+                  onClick={run(() => engine.tableAction('delete-row'))}
+                />
               </>
             )}
             {pop === 'cols' && (
               <>
-                <PopItem icon={<ColAddIcon />} label="Add column left" onClick={run(() => engine.tableAction('col-left'))} />
-                <PopItem icon={<ColAddIcon right />} label="Add column right" onClick={run(() => engine.tableAction('col-right'))} />
-                <PopItem icon={<RowDeleteIcon col />} label="Delete this column" danger disabled={t.cols < 2} onClick={run(() => engine.tableAction('delete-col'))} />
+                <PopItem
+                  icon={<ColAddIcon />}
+                  label="Add column left"
+                  onClick={run(() => engine.tableAction('col-left'))}
+                />
+                <PopItem
+                  icon={<ColAddIcon right />}
+                  label="Add column right"
+                  onClick={run(() => engine.tableAction('col-right'))}
+                />
+                <PopItem
+                  icon={<RowDeleteIcon col />}
+                  label="Delete this column"
+                  danger
+                  disabled={t.cols < 2}
+                  onClick={run(() => engine.tableAction('delete-col'))}
+                />
               </>
             )}
             {pop === 'style' && (
@@ -528,7 +596,9 @@ function PopItem({
       role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={checked}
       aria-current={current || undefined}
-      className={['table-pop__item', danger && 'table-pop__item--danger', current && 'table-pop__item--on'].filter(Boolean).join(' ')}
+      className={['table-pop__item', danger && 'table-pop__item--danger', current && 'table-pop__item--on']
+        .filter(Boolean)
+        .join(' ')}
       disabled={disabled}
       onClick={onClick}
     >

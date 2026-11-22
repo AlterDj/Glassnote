@@ -23,7 +23,11 @@ function cap(t: TableData): ImportedTable {
   const truncated = t.rows.length > TABLE_LIMIT.rows || t.rows.some((r) => r.length > TABLE_LIMIT.cols);
   const rows = t.rows.slice(0, TABLE_LIMIT.rows).map((r) => r.slice(0, TABLE_LIMIT.cols));
   const width = Math.max(1, ...rows.map((r) => r.length));
-  return { rows: rows.map((r) => Array.from({ length: width }, (_, c) => r[c] ?? { text: '' })), header: t.header, truncated };
+  return {
+    rows: rows.map((r) => Array.from({ length: width }, (_, c) => r[c] ?? { text: '' })),
+    header: t.header,
+    truncated,
+  };
 }
 
 /** Text from a file: UTF-8, or the Windows encoding older Excel versions write. */

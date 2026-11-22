@@ -1,13 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { Engine, type DebugInfo } from '../../engine/engine';
 import { isDarkColor, type Paper } from '../../engine/types';
 import { activePages, backdropColor, headerDate } from '../../engine/pageSetup';
@@ -113,7 +105,12 @@ export function Editor({
     setTitle(note.meta.title);
 
     // Saved once writing pauses, never while the pen or a finger is down.
-    const saving = createAutosave(note.meta, () => eng.snapshot(), 1200, () => eng.isBusy());
+    const saving = createAutosave(
+      note.meta,
+      () => eng.snapshot(),
+      1200,
+      () => eng.isBusy(),
+    );
     // A live board that is not kept here is never written to this device.
     const autosave = temporary ? { ...saving, schedule() {}, update() {}, flush: async () => {} } : saving;
     autosaveRef.current = autosave;
@@ -214,10 +211,7 @@ export function Editor({
 
   return (
     <SurfaceDark.Provider value={dark}>
-      <div
-        className={dark ? 'editor surface-dark' : 'editor'}
-        style={{ background: backdrop }}
-      >
+      <div className={dark ? 'editor surface-dark' : 'editor'} style={{ background: backdrop }}>
         <div ref={hostRef} className="canvas-host" />
         {engine && (
           <Chrome
@@ -286,7 +280,8 @@ function Chrome({
   const viewOnly = onBoard && live.role === 'guest' && live.rights === 'view' && live.stage === 'live';
   const [liveOpen, setLiveOpen] = useState(false);
   /** Ended or left while open here: what happened, until the person moves on. */
-  const boardOver = live.role === 'guest' && (live.stage === 'ended' || live.stage === 'removed') && live.noteId === boardId;
+  const boardOver =
+    live.role === 'guest' && (live.stage === 'ended' || live.stage === 'removed') && live.noteId === boardId;
   // The board ended, or the host took this person off it: out of the board, back to the notes.
   useEffect(() => {
     if (boardOver && onBack) onBack();
@@ -718,10 +713,7 @@ function Chrome({
       }
       for (const { el, rect } of targets) {
         const under =
-          r.x > rect.left - REACH &&
-          r.x < rect.right + REACH &&
-          r.y > rect.top - REACH &&
-          r.y < rect.bottom + REACH;
+          r.x > rect.left - REACH && r.x < rect.right + REACH && r.y > rect.top - REACH && r.y < rect.bottom + REACH;
         el.classList.toggle('is-under', under);
       }
     });
@@ -959,7 +951,9 @@ function Chrome({
 
   return (
     <div
-      className={['chrome', focus && 'chrome--focus', onPages && 'chrome--pages', compact && 'chrome--compact'].filter(Boolean).join(' ')}
+      className={['chrome', focus && 'chrome--focus', onPages && 'chrome--pages', compact && 'chrome--compact']
+        .filter(Boolean)
+        .join(' ')}
       style={{ '--desk': backdropColor(paper, isDarkColor(paper.color)) } as React.CSSProperties}
       ref={chromeRef}
     >
@@ -1010,15 +1004,17 @@ function Chrome({
         </motion.div>
       )}
 
-      {!viewOnly && <Toolbar
-        engine={engine}
-        compact={compact}
-        onToolAgain={toolAgain}
-        onPickImage={() => pick(fileRef)}
-        onPickPdf={() => pick(pdfRef)}
-        zoomBox={onPages ? { open: state.zoomBox, toggle: () => engine.setZoomBox(!state.zoomBox) } : undefined}
-        frames={!onPages}
-      />}
+      {!viewOnly && (
+        <Toolbar
+          engine={engine}
+          compact={compact}
+          onToolAgain={toolAgain}
+          onPickImage={() => pick(fileRef)}
+          onPickPdf={() => pick(pdfRef)}
+          zoomBox={onPages ? { open: state.zoomBox, toggle: () => engine.setZoomBox(!state.zoomBox) } : undefined}
+          frames={!onPages}
+        />
+      )}
 
       {!compact && (
         <motion.div
@@ -1052,13 +1048,31 @@ function Chrome({
         ) : (
           <>
             <div className="glass pill zoom-pill">
-              <button type="button" className="icon-button" aria-label="Zoom out" data-tip="Zoom out" onClick={() => engine.zoomBy(1 / 1.25)}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Zoom out"
+                data-tip="Zoom out"
+                onClick={() => engine.zoomBy(1 / 1.25)}
+              >
                 <MinusIcon />
               </button>
-              <button type="button" className="zoom-pill__value" aria-label={fitLabel} data-tip={state.page ? 'Fit the page' : 'Fit everything'} onClick={() => engine.fitContent()}>
+              <button
+                type="button"
+                className="zoom-pill__value"
+                aria-label={fitLabel}
+                data-tip={state.page ? 'Fit the page' : 'Fit everything'}
+                onClick={() => engine.fitContent()}
+              >
                 {zoomText}
               </button>
-              <button type="button" className="icon-button" aria-label="Zoom in" data-tip="Zoom in" onClick={() => engine.zoomBy(1.25)}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Zoom in"
+                data-tip="Zoom in"
+                onClick={() => engine.zoomBy(1.25)}
+              >
                 <PlusIcon />
               </button>
             </div>
@@ -1101,7 +1115,14 @@ function Chrome({
           </button>
         )}
         {!compact && (
-          <button type="button" className="glass icon-button round-button" aria-label="Help: shortcuts and tutorial" data-tip="Help" data-key="?" onClick={() => setShortcuts(true)}>
+          <button
+            type="button"
+            className="glass icon-button round-button"
+            aria-label="Help: shortcuts and tutorial"
+            data-tip="Help"
+            data-key="?"
+            onClick={() => setShortcuts(true)}
+          >
             <HelpIcon />
           </button>
         )}
@@ -1258,9 +1279,8 @@ function Chrome({
               </button>
             </div>
             <p className="sheet__note">
-              Pictures, PDF pages and tables land on this page. Copy a table in Notion, Sheets or
-              Docs and paste it here, or press and hold on the page to paste. A note or backup
-              file is added to your library.
+              Pictures, PDF pages and tables land on this page. Copy a table in Notion, Sheets or Docs and paste it
+              here, or press and hold on the page to paste. A note or backup file is added to your library.
             </p>
           </motion.div>
         ) : sheet === 'paper' ? (
@@ -1278,9 +1298,7 @@ function Chrome({
           const file = firstImage(e.target.files);
           e.target.value = '';
           if (file) {
-            void addImage(engine, file).catch((err) =>
-              console.error('Could not add the picture', err),
-            );
+            void addImage(engine, file).catch((err) => console.error('Could not add the picture', err));
           }
         }}
       />
@@ -1356,18 +1374,19 @@ function Chrome({
       </AnimatePresence>
 
       {pasteBox && (
-        <PasteBox
-          onPaste={(data) => pasteData(data, pasteAtRef.current ?? undefined)}
-          onClose={closePaste}
-        />
+        <PasteBox onPaste={(data) => pasteData(data, pasteAtRef.current ?? undefined)} onClose={closePaste} />
       )}
 
-      <AnimatePresence>{(state.typing === 'text' || state.typing === 'sticky') && <FormatBar key="format" engine={engine} />}</AnimatePresence>
+      <AnimatePresence>
+        {(state.typing === 'text' || state.typing === 'sticky') && <FormatBar key="format" engine={engine} />}
+      </AnimatePresence>
 
       {state.zoomBox && <ZoomBoxBar engine={engine} />}
       {showPagePanel && <PagePanel engine={engine} />}
       <AnimatePresence>
-        {frameName && <FrameNameEditor key="frame-name" engine={engine} frame={frameName} onClose={() => setFrameName(null)} />}
+        {frameName && (
+          <FrameNameEditor key="frame-name" engine={engine} frame={frameName} onClose={() => setFrameName(null)} />
+        )}
       </AnimatePresence>
       {showFramePanel && <FramePanel engine={engine} onRename={setFrameName} />}
       <AnimatePresence>
@@ -1407,15 +1426,35 @@ function Chrome({
             <span className="notice__dot" aria-hidden />
             <span>
               {changes.count === 1 ? '1 change' : `${changes.count} changes`} from your {changes.from}
-              {changeAt >= 0 && changes.count > 1 && <span className="notice__count"> · {changeAt + 1} of {changes.count}</span>}
+              {changeAt >= 0 && changes.count > 1 && (
+                <span className="notice__count">
+                  {' '}
+                  · {changeAt + 1} of {changes.count}
+                </span>
+              )}
             </span>
-            <button type="button" className="icon-button notice__close" aria-label="Previous change" onClick={() => stepChange(-1)}>
+            <button
+              type="button"
+              className="icon-button notice__close"
+              aria-label="Previous change"
+              onClick={() => stepChange(-1)}
+            >
               <BackChevronIcon />
             </button>
-            <button type="button" className="icon-button notice__close notice__next" aria-label="Next change" onClick={() => stepChange(1)}>
+            <button
+              type="button"
+              className="icon-button notice__close notice__next"
+              aria-label="Next change"
+              onClick={() => stepChange(1)}
+            >
               <BackChevronIcon />
             </button>
-            <button type="button" className="icon-button notice__close" aria-label="Clear the marks" onClick={clearChanges}>
+            <button
+              type="button"
+              className="icon-button notice__close"
+              aria-label="Clear the marks"
+              onClick={clearChanges}
+            >
               <CloseIcon />
             </button>
           </div>
@@ -1433,7 +1472,12 @@ function Chrome({
             >
               Bring onto a page
             </button>
-            <button type="button" className="icon-button notice__close" aria-label="Leave it" onClick={() => setOutside(false)}>
+            <button
+              type="button"
+              className="icon-button notice__close"
+              aria-label="Leave it"
+              onClick={() => setOutside(false)}
+            >
               <CloseIcon />
             </button>
           </div>
@@ -1544,7 +1588,13 @@ function TitleName({ title, onRename }: { title: string; onRename(title: string)
       }}
     />
   ) : (
-    <button type="button" className="title-name" aria-label={`Title: ${title}. Tap to rename.`} data-tip="Rename" onClick={() => setEditing(true)}>
+    <button
+      type="button"
+      className="title-name"
+      aria-label={`Title: ${title}. Tap to rename.`}
+      data-tip="Rename"
+      onClick={() => setEditing(true)}
+    >
       {title}
     </button>
   );
@@ -1712,11 +1762,7 @@ function DebugHud({ engine, lower }: { engine: Engine; lower: boolean }) {
       ].join('\n')
     : 'touch the screen';
 
-  return (
-    <div className={lower ? 'dock glass debug-hud debug-hud--second' : 'dock glass debug-hud'}>
-      {text}
-    </div>
-  );
+  return <div className={lower ? 'dock glass debug-hud debug-hud--second' : 'dock glass debug-hud'}>{text}</div>;
 }
 
 /**
@@ -1790,24 +1836,51 @@ function ZoomBoxBar({ engine }: { engine: Engine }) {
   const keep = (e: React.PointerEvent) => e.stopPropagation();
   return (
     <div className="zoom-box-bar glass" role="toolbar" aria-label="Zoom writing box" onPointerDown={keep}>
-      <button type="button" className="icon-button" aria-label="Smaller" disabled={factor <= 2} onClick={() => zoom(-0.5)}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Smaller"
+        disabled={factor <= 2}
+        onClick={() => zoom(-0.5)}
+      >
         −
       </button>
       <span className="zoom-box-bar__factor">{factor}×</span>
-      <button type="button" className="icon-button" aria-label="Bigger" disabled={factor >= 4} onClick={() => zoom(0.5)}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Bigger"
+        disabled={factor >= 4}
+        onClick={() => zoom(0.5)}
+      >
         +
       </button>
       <span className="zoom-box-bar__rule" />
-      <button type="button" className="icon-button" aria-label="Back along the line" onClick={() => engine.zoomBoxMove('back')}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Back along the line"
+        onClick={() => engine.zoomBoxMove('back')}
+      >
         ←
       </button>
-      <button type="button" className="icon-button" aria-label="On along the line" onClick={() => engine.zoomBoxMove('on')}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="On along the line"
+        onClick={() => engine.zoomBoxMove('on')}
+      >
         →
       </button>
       <button type="button" className="icon-button" aria-label="Next line" onClick={() => engine.zoomBoxMove('line')}>
         ↵
       </button>
-      <button type="button" className="icon-button" aria-label="Close the zoom writing box" onClick={() => engine.setZoomBox(false)}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Close the zoom writing box"
+        onClick={() => engine.setZoomBox(false)}
+      >
         <CloseIcon />
       </button>
     </div>

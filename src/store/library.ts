@@ -20,14 +20,12 @@ export function arrangeNotes(notes: readonly NoteMeta[], q: LibraryQuery): NoteM
   const needle = q.search.trim().toLowerCase();
   const shown = notes.filter(
     (n) =>
-      (q.folderId === null || n.folderId === q.folderId) &&
-      (needle === '' || n.title.toLowerCase().includes(needle)),
+      (q.folderId === null || n.folderId === q.folderId) && (needle === '' || n.title.toLowerCase().includes(needle)),
   );
   const order =
     q.sort === 'title'
       ? (a: NoteMeta, b: NoteMeta) =>
-          a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }) ||
-          b.updatedAt - a.updatedAt
+          a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }) || b.updatedAt - a.updatedAt
       : q.sort === 'created'
         ? (a: NoteMeta, b: NoteMeta) => b.createdAt - a.createdAt
         : (a: NoteMeta, b: NoteMeta) => b.updatedAt - a.updatedAt;

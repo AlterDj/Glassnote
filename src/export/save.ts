@@ -42,10 +42,7 @@ export function canShareFiles(): boolean {
 /** Save a file to the device. */
 export async function saveFile(name: string, blob: Blob): Promise<Handed> {
   // Wait briefly for an embedding page to answer; on the open web there is none.
-  const embedded = await Promise.race([
-    host(),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-  ]);
+  const embedded = await Promise.race([host(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))]);
   if (embedded) {
     try {
       await embedded.save({ filename: name, data: blob });

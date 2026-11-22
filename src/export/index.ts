@@ -66,13 +66,23 @@ export async function exportNote(format: ExportFormat, job: ExportJob): Promise<
       : {
           ...job,
           withPaper: true,
-          paper: { color: '#ffffff', pattern: 'blank' as const, pages: { ...setup, margin: false, header: false, template: 'plain' as const } },
+          paper: {
+            color: '#ffffff',
+            pattern: 'blank' as const,
+            pages: { ...setup, margin: false, header: false, template: 'plain' as const },
+          },
         };
     const out = [];
     for (const page of pages) {
       const canvas = renderCanvas(source, page, 2);
       const jpeg = new Uint8Array(await (await canvasBlob(canvas, 'image/jpeg', 0.9)).arrayBuffer());
-      out.push({ jpeg, pixelWidth: canvas.width, pixelHeight: canvas.height, width: page.maxX - page.minX, height: page.maxY - page.minY });
+      out.push({
+        jpeg,
+        pixelWidth: canvas.width,
+        pixelHeight: canvas.height,
+        width: page.maxX - page.minX,
+        height: page.maxY - page.minY,
+      });
     }
     return new Blob([buildPdfPages(out) as BlobPart], { type: MIME.pdf });
   }
@@ -86,13 +96,7 @@ export async function exportNote(format: ExportFormat, job: ExportJob): Promise<
       : { ...job, withPaper: true, paper: { color: '#ffffff', pattern: 'blank' as const } };
     const canvas = renderCanvas(source, bounds);
     const jpeg = new Uint8Array(await (await canvasBlob(canvas, 'image/jpeg', 0.92)).arrayBuffer());
-    const pdf = buildPdf(
-      jpeg,
-      canvas.width,
-      canvas.height,
-      bounds.maxX - bounds.minX,
-      bounds.maxY - bounds.minY,
-    );
+    const pdf = buildPdf(jpeg, canvas.width, canvas.height, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
     return new Blob([pdf as BlobPart], { type: MIME.pdf });
   }
 
@@ -131,5 +135,10 @@ export function fileName(title: string, extension: string): string {
 
 function union(a: Bounds, b: Bounds | null): Bounds {
   if (!b) return a;
-  return { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) };
+  return {
+    minX: Math.min(a.minX, b.minX),
+    minY: Math.min(a.minY, b.minY),
+    maxX: Math.max(a.maxX, b.maxX),
+    maxY: Math.max(a.maxY, b.maxY),
+  };
 }

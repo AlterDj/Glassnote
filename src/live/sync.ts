@@ -19,7 +19,12 @@ export interface Change {
 }
 
 /** What changed from `before` to `after`; null when nothing did. */
-export function diff(before: readonly SceneElement[], after: readonly SceneElement[], paperBefore?: Paper, paperAfter?: Paper): Change | null {
+export function diff(
+  before: readonly SceneElement[],
+  after: readonly SceneElement[],
+  paperBefore?: Paper,
+  paperAfter?: Paper,
+): Change | null {
   const was = new Map(before.map((el) => [el.id, el]));
   const now = new Set(after.map((el) => el.id));
   const upserts: Change['upserts'] = [];
