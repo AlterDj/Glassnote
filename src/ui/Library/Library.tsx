@@ -69,6 +69,7 @@ import { HandwritingSetup } from '../handwriting/HandwritingSetup';
 import { Tutorial } from '../tutorial/Tutorial';
 import { HandoffPanel, ReceivePanel } from '../handoff/Handoff';
 import { JoinPanel } from '../live/JoinPanel';
+import { clearFarewell, useLive } from '../../live/session';
 import type { OpenedLink } from '../../handoff/seal';
 import { changeMarks, type ChangeMarks } from '../../handoff/payload';
 import { HandoffIcon, ReceiveIcon } from '../icons';
@@ -182,6 +183,14 @@ export function Library({
     );
     onLink?.();
   }, [link]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Taken out of a live board that ended: say why, once.
+  const farewell = useLive((s) => s.farewell);
+  useEffect(() => {
+    if (!farewell) return;
+    say(farewell);
+    clearFarewell();
+  }, [farewell]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A remembered folder may have been deleted since.
   const folder = folders.find((f) => f.id === prefs.folderId) ?? null;
