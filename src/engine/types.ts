@@ -26,6 +26,8 @@ interface ElementBase {
   locked?: boolean;
   /** How see-through it is, 0–1. Absent means fully there. */
   opacity?: number;
+  /** The groups it is in, innermost first: picked and moved with the rest of them. */
+  groupIds?: string[];
 }
 
 /** A rectangle described by its centre, size and rotation (radians, about the centre). */
@@ -117,6 +119,9 @@ export interface ImageElement extends ElementBase, Box {
   assetId: string;
   /** Rounded corners. */
   round?: boolean;
+  /** Mirrored across, or upside down. */
+  flipX?: boolean;
+  flipY?: boolean;
 }
 
 /** One cell of a table. Formatting kept from where it came from, so nothing is lost. */

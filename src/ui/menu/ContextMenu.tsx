@@ -18,7 +18,7 @@ import {
   TrashIcon,
   UnlockIcon,
 } from '../icons';
-import { StyleIcon } from '../props/styleIcons';
+import { FlipIcon, GroupIcon, StyleIcon, UngroupIcon } from '../props/styleIcons';
 
 /** A scissors: cut. */
 const CutIcon = () => (
@@ -118,6 +118,18 @@ export function ContextMenu({
               <Item icon={<BackwardIcon />} label="Back one" keys={`${MOD} [`} onClick={run(() => engine.sendBackward())} />
               <Item icon={<FrontIcon />} label="To the front" keys={`${MOD} Shift ]`} onClick={run(() => engine.bringToFront())} />
               <Item icon={<BackIcon />} label="To the back" keys={`${MOD} Shift [`} onClick={run(() => engine.sendToBack())} />
+            </>
+          )}
+          {!locked && selection && selection.units > 1 && (
+            <Item icon={<GroupIcon />} label="Group" keys={`${MOD} G`} onClick={run(() => engine.groupSelection())} />
+          )}
+          {!locked && selection?.grouped && (
+            <Item icon={<UngroupIcon />} label="Ungroup" keys={`${MOD} Shift G`} onClick={run(() => engine.ungroupSelection())} />
+          )}
+          {!locked && (
+            <>
+              <Item icon={<FlipIcon axis="x" />} label="Flip across" keys="Shift H" onClick={run(() => engine.flipSelection('x'))} />
+              <Item icon={<FlipIcon axis="y" />} label="Flip down" keys="Shift V" onClick={run(() => engine.flipSelection('y'))} />
             </>
           )}
           <Rule />
