@@ -3,3 +3,5 @@ dist
 dist-share
 *.local
 .vite
+
+*.tsbuildinfo
