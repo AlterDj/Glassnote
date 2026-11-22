@@ -66,6 +66,8 @@ import type { BarrelAction } from '../../engine/engine';
 import type { LetterStyle } from '../../engine/letters/typeset';
 import { HandwritingSetup } from '../handwriting/HandwritingSetup';
 import { Tutorial } from '../tutorial/Tutorial';
+import { HandoffPanel, ReceivePanel } from '../handoff/Handoff';
+import { HandoffIcon, ReceiveIcon } from '../icons';
 import { lastInput } from '../../engine/input/pen';
 import { useHandwriting } from '../state/handwriting';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
@@ -83,6 +85,9 @@ type Menu =
   | { kind: 'handwriting' }
   | { kind: 'tutorial' }
   | { kind: 'new-note'; from: DOMRect }
+  /** Handing notes to another device: these, or pick them. */
+  | { kind: 'handoff'; ids: string[] | null }
+  | { kind: 'receive' }
   | null;
 
 export function Library({
@@ -446,6 +451,8 @@ export function Library({
           <Sheet key="more" title="Library" onClose={() => setMenu(null)}>
             <div className="rows">
               <Row icon={<TutorialIcon />} label="Tutorial: what you can do" onPress={() => setMenu({ kind: 'tutorial' })} />
+              <Row icon={<HandoffIcon />} label="Hand off notes to another device" onPress={() => setMenu({ kind: 'handoff', ids: null })} />
+              <Row icon={<ReceiveIcon />} label="Receive notes from another device" onPress={() => setMenu({ kind: 'receive' })} />
               <Row icon={<SaveIcon />} label="Back up all notes" onPress={() => void backUp()} />
               <Row
                 icon={<ImportIcon />}
@@ -495,6 +502,16 @@ export function Library({
         {menu?.kind === 'handwriting' && (
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
+        {menu?.kind === 'handoff' && (
+          <Sheet key="handoff" title="Hand off to another device" onClose={() => setMenu(null)}>
+            <HandoffPanel noteIds={menu.ids} notes={(notes ?? []).filter((n) => !n.deletedAt)} onClose={() => setMenu(null)} />
+          </Sheet>
+        )}
+        {menu?.kind === 'receive' && (
+          <Sheet key="receive" title="Receive from another device" onClose={() => setMenu(null)}>
+            <ReceivePanel onReceived={() => void refresh()} onClose={() => setMenu(null)} />
+          </Sheet>
+        )}
         {menu?.kind === 'new-note' && (
           <Sheet key="new-note" title="New note" onClose={() => setMenu(null)}>
             <NewNotePanel onCreate={(kind) => void createAs(kind, menu.from)} />
@@ -509,6 +526,7 @@ export function Library({
             onRename={(title) => act(updateNote(menuNote.id, { title }))}
             onPin={() => act(updateNote(menuNote.id, { pinned: !menuNote.pinned }))}
             onDuplicate={() => act(duplicateNote(menuNote.id))}
+            onHandoff={() => setMenu({ kind: 'handoff', ids: [menuNote.id] })}
             onCopyAs={(kind) => act(copyNoteAs(menuNote.id, kind, newPageOptions()))}
             onMove={(to) => act(updateNote(menuNote.id, { folderId: to }))}
             onNewFolder={() => setMenu({ kind: 'new-folder', moveNoteId: menuNote.id })}
@@ -1055,6 +1073,7 @@ function NoteMenu({
   onPin,
   onDuplicate,
   onCopyAs,
+  onHandoff,
   onMove,
   onNewFolder,
   onDelete,
@@ -1067,6 +1086,8 @@ function NoteMenu({
   onDuplicate(): void;
   /** A copy as the other kind of note: pages from a canvas, or a canvas from pages. */
   onCopyAs(kind: 'pages' | 'canvas'): void;
+  /** Hand this note to another device. */
+  onHandoff(): void;
   onMove(folderId: string | null): void;
   onNewFolder(): void;
   onDelete(): void;
@@ -1132,6 +1153,7 @@ function NoteMenu({
           <Row icon={<PagesIcon />} label="Copy as pages" onPress={() => onCopyAs('pages')} />
         )}
         <Row icon={<FolderIcon />} label="Move to folder" onPress={() => setMode('move')} />
+        <Row icon={<HandoffIcon />} label="Hand off to another device" onPress={onHandoff} />
         <Row icon={<ShareIcon />} label="Share or export" onPress={() => setMode('export')} />
         <Row icon={<TrashIcon />} label="Delete" danger onPress={onDelete} />
       </div>

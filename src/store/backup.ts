@@ -20,7 +20,8 @@ import { loadHandwriting, saveHandwriting, type Handwriting } from './handwritin
 export interface BackupFile {
   app: 'glassnote';
   version: 1;
-  kind: 'note' | 'library';
+  /** One note shared, the whole library, or notes handed to another device. */
+  kind: 'note' | 'library' | 'handoff';
   exportedAt: number;
   folders: Folder[];
   notes: { meta: NoteMeta; elements: SceneElement[] }[];
@@ -125,15 +126,15 @@ export interface ImportResult {
  * exists is replaced only by a newer copy of itself, and a single shared note that is
  * already here arrives as a separate copy.
  */
-export async function importBackup(file: BackupFile): Promise<ImportResult> {
-  const result: ImportResult = { added: 0, updated: 0, kept: 0 };
-
+/**
+ * Bring a backup's pictures and folders in first: pictures by id (ids are random, so the
+ * same id is the same picture), folders by id and then by name, so a second restore never
+ * doubles them. Returns each of the file's folder ids as the folder it became here.
+ */
+export async function importAssetsAndFolders(file: BackupFile): Promise<Map<string, string>> {
   for (const [id, asset] of Object.entries(file.assets)) {
-    // Ids are random, so a picture with the same id is the same picture.
     if (!(await getAsset(id))) await putAsset(id, fromBase64(asset.data, asset.type));
   }
-
-  // Folders are matched by id, then by name, so restoring twice never doubles them.
   const mine = await listFolders();
   const folderFor = new Map<string, string>();
   for (const f of file.folders) {
@@ -146,6 +147,12 @@ export async function importBackup(file: BackupFile): Promise<ImportResult> {
       folderFor.set(f.id, made.id);
     }
   }
+  return folderFor;
+}
+
+export async function importBackup(file: BackupFile): Promise<ImportResult> {
+  const result: ImportResult = { added: 0, updated: 0, kept: 0 };
+  const folderFor = await importAssetsAndFolders(file);
 
   const existing = new Map((await listNotes()).map((n) => [n.id, n]));
   for (const note of file.notes) {
