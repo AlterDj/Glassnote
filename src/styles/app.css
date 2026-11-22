@@ -448,7 +448,7 @@ input:focus-visible,
 }
 
 .swatch--none {
-  background: linear-gradient(135deg, transparent 46%, #d3332b 46% 54%, transparent 54%);
+  background: linear-gradient(135deg, transparent 46%, var(--danger-ink) 46% 54%, transparent 54%);
 }
 
 /* Selection is a ring around the swatch, so the colour itself is never covered. */
@@ -877,7 +877,7 @@ input:focus-visible,
 }
 
 .table-pop__item--danger {
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .table-pop__check {
@@ -1016,7 +1016,7 @@ input:focus-visible,
 }
 
 .surface-dark .table-pop__item--danger {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 /* ── Class mode: pages ──────────────────────────────────────────────────── */
@@ -1134,11 +1134,11 @@ input:focus-visible,
 }
 
 .action--danger {
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .surface-dark .action--danger {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 .page-strip__arrow {
@@ -1885,11 +1885,11 @@ input:focus-visible,
 }
 
 .icon-choice__item--danger {
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .surface-dark .icon-choice__item--danger {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 .font-glyph {
@@ -2100,11 +2100,11 @@ input:focus-visible,
 }
 
 .context-menu__item--danger {
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .surface-dark .context-menu__item--danger {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 .context-menu__rule {
@@ -2461,11 +2461,11 @@ input:focus-visible,
 }
 
 .handoff__status--error {
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .surface-dark .handoff__status--error {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 .handoff__bar {
@@ -2558,17 +2558,17 @@ input:focus-visible,
 }
 
 .handoff__type input[aria-invalid='true'] {
-  box-shadow: inset 0 0 0 2px #d3332b;
+  box-shadow: inset 0 0 0 2px var(--danger-ink);
 }
 
 .handoff__typo {
   margin: 0;
   font-size: 13px;
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .surface-dark .handoff__typo {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 .handoff__code-row {
@@ -2627,12 +2627,12 @@ input:focus-visible,
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #e2840a;
+  background: var(--changed);
 }
 
 .surface-dark .notice__dot,
 .surface-dark .card__dot {
-  background: #ffb84d;
+  background: var(--changed-dark);
 }
 
 .notice__count {
@@ -2656,8 +2656,8 @@ input:focus-visible,
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #1fa36b;
-  box-shadow: 0 0 0 3px rgba(31, 163, 107, 0.22);
+  background: var(--live);
+  box-shadow: 0 0 0 3px var(--live-glow);
 }
 
 .live__people {
@@ -2741,11 +2741,11 @@ input:focus-visible,
 }
 
 .live__end {
-  color: #d3332b;
+  color: var(--danger-ink);
 }
 
 .surface-dark .live__end {
-  color: #ff7a6e;
+  color: var(--danger-ink-dark);
 }
 
 button.live__name {
