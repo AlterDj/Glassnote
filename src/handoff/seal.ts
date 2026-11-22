@@ -64,6 +64,22 @@ export function codeOf(secret: Uint8Array): string {
 
 /** Where a handoff link carries its code: after the #, which never leaves the browser. */
 export const RECEIVE_HASH = '#receive=';
+/** A link that asks the device opening it to pick notes and send them to the one showing it. */
+export const SEND_HASH = '#send=';
+/** QR text for sending, where a link cannot be made. */
+const SEND_PREFIX = 'GLASSNOTE-SEND:';
+
+/**
+ * Which way notes go for the device that opens a link: `receive` (the other device is
+ * sending) or `send` (the other device is waiting to receive).
+ */
+export type LinkKind = 'receive' | 'send';
+
+/** A scanned or opened handoff link: which way notes go for this device, and the code. */
+export interface OpenedLink {
+  kind: LinkKind;
+  code: string;
+}
 
 /**
  * This app's own address, when it is an ordinary web page a phone camera can open;
@@ -81,19 +97,42 @@ export function appAddress(): string | null {
 
 /**
  * What a QR code carries: a link to this app with the code after the #, so any camera
- * opens Glassnote and it starts receiving. Where there is no such link, the code marked as ours.
+ * opens Glassnote and it starts at once. Where there is no such link, the code marked as ours.
  */
-export const qrTextOf = (secret: Uint8Array, address: string | null = appAddress()) =>
-  address ? address + RECEIVE_HASH + codeOf(secret) : QR_PREFIX + codeOf(secret);
+export const qrTextOf = (secret: Uint8Array, address: string | null = appAddress(), kind: LinkKind = 'receive') =>
+  address
+    ? address + (kind === 'send' ? SEND_HASH : RECEIVE_HASH) + codeOf(secret)
+    : (kind === 'send' ? SEND_PREFIX : QR_PREFIX) + codeOf(secret);
+
+/**
+ * The code inside a handoff link or marked QR text, and which way it asks notes to go
+ * (null for a bare code). Anything else comes back as it is.
+ */
+export function handoffLink(text: string): { kind: LinkKind | null; code: string } {
+  const t = text.trim();
+  for (const [hash, kind] of [
+    [RECEIVE_HASH, 'receive'],
+    [SEND_HASH, 'send'],
+  ] as const) {
+    const at = t.indexOf(hash);
+    if (at >= 0) {
+      let code = t.slice(at + hash.length);
+      try {
+        code = decodeURIComponent(code);
+      } catch {
+        // Not encoded: taken as it is.
+      }
+      return { kind, code: code.trim() };
+    }
+  }
+  const upper = t.toUpperCase();
+  if (upper.startsWith(QR_PREFIX)) return { kind: 'receive', code: t.slice(QR_PREFIX.length).trim() };
+  if (upper.startsWith(SEND_PREFIX)) return { kind: 'send', code: t.slice(SEND_PREFIX.length).trim() };
+  return { kind: null, code: t };
+}
 
 /** The code inside a handoff link or marked QR text; anything else is returned as it is. */
-export function receiveCodeFrom(text: string): string {
-  const t = text.trim();
-  const at = t.indexOf(RECEIVE_HASH);
-  if (at >= 0) return decodeURIComponent(t.slice(at + RECEIVE_HASH.length)).trim();
-  if (t.toUpperCase().startsWith(QR_PREFIX)) return t.slice(QR_PREFIX.length).trim();
-  return t;
-}
+export const receiveCodeFrom = (text: string): string => handoffLink(text).code;
 
 /**
  * The secret behind a code, typed, scanned or inside a handoff link. Spaces, dashes and case do not matter,
