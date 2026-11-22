@@ -100,6 +100,7 @@ import {
   type ImageElement,
   type Paper,
   type SceneElement,
+  type FrameElement,
   type ShapeElement,
   type ShapeStyle,
   type StickyElement,
@@ -146,6 +147,7 @@ import {
   type ZoomTarget,
 } from './zoomBox';
 import { alignMoves, distributeMoves, stepOrder, tidyMoves, type AlignHow, type Move } from './arrange';
+import { frameOf, frameRect, hitFrame, isFrame, membersOf, nextFrameName } from './frames';
 import { expandToGroups, inGroup, outerGroupOf, outOfGroup, unitsOf } from './groups';
 import { snapBox, snapPoint, snapTargets, type Guide, type SnapTargets } from './snap';
 import { markupOf, readMarkup, setAll, type MarkKey, type TextMark } from './richText';
@@ -171,6 +173,8 @@ export interface SelectionInfo {
   grouped: boolean;
   /** On a pages note: one thing can line up with its page. */
   onPages: boolean;
+  /** One frame is selected: its id and name. */
+  frame: { id: string; name: string } | null;
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -196,6 +200,8 @@ export interface EngineState {
   zoomBox: boolean;
   /** Typing in a text box, a note or a table cell: the formatting bar shows. */
   typing: 'text' | 'sticky' | 'cell' | null;
+  /** How many frames the note has. */
+  frames: number;
 }
 
 export interface DebugInfo {
@@ -228,6 +234,8 @@ export type EngineRequest =
   | 'paper'
   /** Some writing lies outside the pages: offer `bringOntoPage()`. */
   | 'pages-outside'
+  /** A frame's name was double-tapped: rename it (`frameToRename()`, `renameFrame()`). */
+  | 'frame-name'
   /** A page's header was tapped: edit it (`headerToEdit()`, `setPageHeader()`). */
   | 'header-edit';
 
@@ -494,6 +502,10 @@ export class Engine {
   private erasing: { patches: Patch[]; x: number; y: number } | null = null;
   private cursor: Cursor | null = null;
   private shapeDraft: ShapeElement | null = null;
+  /** A frame being dragged out. */
+  private frameDraft: FrameElement | null = null;
+  /** The frame whose name is being changed. */
+  private frameToName: string | null = null;
   private lasso: number[] | null = null;
   private lassoLength = 0;
   private transforming: Transforming | null = null;
@@ -579,6 +591,7 @@ export class Engine {
     zoomBox: false,
     ruler: false,
     typing: null,
+    frames: 0,
   };
   private listeners = new Set<() => void>();
   private persistListeners = new Set<(kind: PersistKind) => void>();
@@ -847,8 +860,21 @@ export class Engine {
   loadedImage = (assetId: string): CanvasImageSource | null => this.assets.get(assetId) ?? null;
 
   /** The elements inside the selection frame, in drawing order. */
+  /** What is selected, with what it carries: a frame's contents, a table's handwriting. */
   selectedElements(): SceneElement[] {
-    return this.selected();
+    return this.withContents(this.selected());
+  }
+
+  /** Some things with what goes along with them: what lies in frames, handwriting in tables. */
+  private withContents(els: SceneElement[]): SceneElement[] {
+    const frames = els.filter(isFrame);
+    if (frames.length === 0) return this.withTableInk(els);
+    const ids = new Set(els.map((el) => el.id));
+    const all = this.scene.elements.filter(isFrame);
+    const extra = this.scene.elements.filter((el) => !ids.has(el.id) && frames.some((f) => frameOf(el, all)?.id === f.id));
+    // Kept in the stacking order, so undo and copies keep it too.
+    const want = new Set([...ids, ...extra.map((el) => el.id)]);
+    return this.withTableInk(this.scene.elements.filter((el) => want.has(el.id)));
   }
 
   /** Finish any typing in progress so the document is complete, e.g. before the note closes. */
@@ -1023,7 +1049,7 @@ export class Engine {
 
   deleteSelection(): void {
     const patches: Patch[] = [];
-    for (const el of this.withTableInk(this.selected())) {
+    for (const el of this.withContents(this.selected())) {
       const p = this.scene.remove(el);
       if (p) patches.push(p);
     }
@@ -1033,7 +1059,7 @@ export class Engine {
 
   duplicateSelection(): void {
     const offset = 24 / this.camera.zoom;
-    const { copies, ids } = cloneElements(this.withTableInk(this.selected()), offset, offset);
+    const { copies, ids } = cloneElements(this.withContents(this.selected()), offset, offset);
     const patches = this.fitOnPage(copies).map((copy) => this.scene.add(copy));
     this.commit(patches);
     this.select(this.selection.map((id) => ids.get(id)).filter((id): id is string => !!id));
@@ -1048,7 +1074,7 @@ export class Engine {
 
   /** Move the selection by a few screen pixels, as the arrow keys do. */
   nudgeSelection(dx: number, dy: number): void {
-    const els = this.withTableInk(this.selected());
+    const els = this.withContents(this.selected());
     if (els.length === 0 || this.state.selection?.locked) return;
     const move = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: dx / this.camera.zoom, dy: dy / this.camera.zoom };
     const moved = this.fitOnPage(els.map((el) => transformElement(el, move)));
@@ -1071,6 +1097,113 @@ export class Engine {
       const cell: [number, number] = this.activeCell?.id === el.id ? [this.activeCell.row, this.activeCell.col] : [0, 0];
       this.startEditing(el, false, cell);
     }
+  }
+
+  // ── Frames ───────────────────────────────────────────────────────────────
+
+  private hasFrameSelected(): boolean {
+    return this.selection.some((id) => this.scene.byId(id)?.type === 'frame');
+  }
+
+  /** The frames on this note, in order, with their names and areas. */
+  frames(): { id: string; name: string; rect: Bounds }[] {
+    return this.scene.elements.filter(isFrame).map((f) => ({ id: f.id, name: f.name, rect: frameRect(f) }));
+  }
+
+  /** What is in a frame, to draw its picture in the list. */
+  frameElements(id: string): SceneElement[] {
+    const f = this.scene.byId(id);
+    if (!f || f.type !== 'frame') return [];
+    return [f, ...membersOf(f, this.scene.elements)];
+  }
+
+  /** Fly to a frame, fitting it on screen, and pick it. */
+  goToFrame(id: string): void {
+    const f = this.scene.byId(id);
+    if (!f || f.type !== 'frame') return;
+    const r = frameRect(f);
+    const pad = Math.max(r.maxX - r.minX, r.maxY - r.minY) * 0.06;
+    this.animateTo(fitBounds({ minX: r.minX - pad, minY: r.minY - pad, maxX: r.maxX + pad, maxY: r.maxY + pad }, this.width, this.height));
+    this.select([id]);
+    this.request('use-lasso');
+  }
+
+  /** The frame nearest the middle of the view, if any. */
+  private frameInView(): number {
+    const frames = this.frames();
+    const mid = screenToWorld(this.camera, this.width / 2, this.height / 2);
+    let best = -1;
+    let bestD = Infinity;
+    frames.forEach((f, i) => {
+      const d = Math.hypot((f.rect.minX + f.rect.maxX) / 2 - mid.x, (f.rect.minY + f.rect.maxY) / 2 - mid.y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** On to the next frame, or back to the one before. */
+  stepFrame(dir: 1 | -1): boolean {
+    const frames = this.frames();
+    if (frames.length === 0) return false;
+    const at = this.frameInView();
+    const next = Math.max(0, Math.min(frames.length - 1, at + dir));
+    this.goToFrame(frames[next].id);
+    return true;
+  }
+
+  /** Move a frame up or down the list (the list follows the order frames lie in). */
+  moveFrame(id: string, dir: 1 | -1): void {
+    const frames = this.scene.elements.filter(isFrame);
+    const i = frames.findIndex((f) => f.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= frames.length) return;
+    const a = frames[i];
+    const b = frames[j];
+    const ia = this.scene.elements.indexOf(a);
+    const ib = this.scene.elements.indexOf(b);
+    // Swap the two frames' places in the stack.
+    const patches: Patch[] = [];
+    const first = ia < ib ? a : b;
+    const second = ia < ib ? b : a;
+    const lo = Math.min(ia, ib);
+    const hi = Math.max(ia, ib);
+    const r2 = this.scene.remove(second);
+    const r1 = this.scene.remove(first);
+    if (r2) patches.push(r2);
+    if (r1) patches.push(r1);
+    patches.push(this.scene.insert(second, lo));
+    patches.push(this.scene.insert(first, hi));
+    this.commit(patches);
+  }
+
+  /** Which frame's name is to be changed (after a double tap on it). */
+  frameToRename(): { id: string; name: string } | null {
+    const f = this.frameToName ? this.scene.byId(this.frameToName) : null;
+    return f && f.type === 'frame' ? { id: f.id, name: f.name } : null;
+  }
+
+  renameFrame(id: string, name: string): void {
+    const f = this.scene.byId(id);
+    const clean = name.trim();
+    if (!f || f.type !== 'frame' || !clean || clean === f.name) return;
+    const p = this.scene.replace(f, { ...f, name: clean });
+    if (p) this.commit([p]);
+    this.refreshFrame();
+  }
+
+  /** Take the selected frames away and leave what was in them where it is. */
+  removeFramesKeepContents(): void {
+    const patches: Patch[] = [];
+    for (const el of this.selected()) {
+      if (el.type !== 'frame') continue;
+      const p = this.scene.remove(el);
+      if (p) patches.push(p);
+    }
+    this.select([]);
+    this.commit(patches);
   }
 
   /** Turn snapping to other things on or off. */
@@ -1161,7 +1294,7 @@ export class Engine {
   /** Mirror the selection across or down, about its middle. */
   flipSelection(axis: 'x' | 'y'): void {
     if (this.state.selection?.locked) return;
-    const els = this.withTableInk(this.selected());
+    const els = this.withContents(this.selected());
     const b = tightBounds(els);
     if (!b) return;
     const cx = (b.minX + b.maxX) / 2;
@@ -1202,7 +1335,7 @@ export class Engine {
    * returned for the system clipboard. Null when nothing is selected.
    */
   copySelection(cut = false): string | null {
-    const els = this.withTableInk(this.selected());
+    const els = this.withContents(this.selected());
     if (els.length === 0) return null;
     const text = clipboardText(els) || copyMarker(this.selection.length);
     stashCopy(els, text.replace(/\r\n?/g, '\n'));
@@ -1449,6 +1582,7 @@ export class Engine {
       pageCount: activePages(drawnPaper) ? this.pageTotal(activePages(drawnPaper)!) : undefined,
       pageGhost: !!this.pages(),
       noteTitle: this.noteTitle,
+      frameChrome: true,
     };
     if (this.sceneDirty) {
       // Pictures drawn in this pass are stamped with it, so they are never the ones let go.
@@ -1476,10 +1610,10 @@ export class Engine {
       this.renderer.drawLive(
         this.camera,
         {
-          element: this.snapped ?? this.shapeDraft ?? this.live,
+          element: this.snapped ?? this.frameDraft ?? this.shapeDraft ?? this.live,
           cursor: this.cursor,
           lasso: this.lasso,
-          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: locked ? false : this.sideHandles() } : null,
+          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: locked ? false : this.sideHandles(), rotate: !this.hasFrameSelected() } : null,
           marquee: this.marquee,
           outline: this.hoverOutline(),
           guides: this.guides,
@@ -1616,6 +1750,7 @@ export class Engine {
             units: unitsOf(els.filter((el) => !(el.type === 'stroke' && el.anchor))).length,
             grouped: els.some((el) => !!el.groupIds?.length),
             onPages: !!this.pages(),
+            frame: els.length === 1 && els[0].type === 'frame' ? { id: els[0].id, name: els[0].name } : null,
           }
         : null;
     const s = this.state;
@@ -1626,17 +1761,21 @@ export class Engine {
       JSON.stringify(s.selection?.table ?? null) === JSON.stringify(selection?.table ?? null) &&
       JSON.stringify(s.selection?.style ?? null) === JSON.stringify(selection?.style ?? null) &&
       s.selection?.units === selection?.units &&
-      s.selection?.grouped === selection?.grouped;
+      s.selection?.grouped === selection?.grouped &&
+      s.selection?.frame?.name === selection?.frame?.name;
     const canUndo = this.history.canUndo;
     const canRedo = this.history.canRedo;
     const isEmpty = this.scene.elements.length === 0;
     const page = this.pageInView();
     const typing = this.typingKind();
+    let frames = 0;
+    for (const el of this.scene.elements) if (el.type === 'frame') frames++;
     if (
       s.page?.index === page?.index &&
       s.page?.count === page?.count &&
       s.zoomBox === !!this.box &&
       s.typing === typing &&
+      s.frames === frames &&
       s.canUndo === canUndo &&
       s.canRedo === canRedo &&
       s.zoom === this.camera.zoom &&
@@ -1656,6 +1795,7 @@ export class Engine {
       page,
       zoomBox: !!this.box,
       typing,
+      frames,
     };
     for (const fn of this.listeners) fn();
   }
@@ -1726,6 +1866,12 @@ export class Engine {
     }
 
     switch (tool.type) {
+      case 'frame':
+        // Frames are for canvas notes: on pages, the pages are the frames.
+        if (this.pages()) return;
+        this.frameDraft = { id: newId(), type: 'frame', cx: w.x, cy: w.y, w: 0, h: 0, rotation: 0, name: nextFrameName(this.scene.elements.filter(isFrame)) };
+        return;
+
       case 'laser':
         this.laserLive = { points: [w.x, w.y], endedAt: null };
         this.laser.push(this.laserLive);
@@ -1743,7 +1889,7 @@ export class Engine {
         const locked = this.state.selection?.locked ?? false;
         const mouse = p.kind === 'mouse';
         const reach = mouse ? HANDLE_REACH_FINE : HANDLE_REACH;
-        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y, { sides: this.sideHandles(), reach }) : null;
+        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y, { sides: this.sideHandles(), reach, rotate: !this.hasFrameSelected() }) : null;
         // Inside a selected table, its column borders are handles of their own.
         if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
         // Shift-clicking with a mouse adds to the selection or takes from it.
@@ -1766,7 +1912,8 @@ export class Engine {
           }
         }
         if (handle && this.frame) {
-          let originals = this.withTableInk(this.selected());
+          // Moving a frame moves what is in it; stretching it changes only the frame.
+          let originals = handle === 'move' ? this.withContents(this.selected()) : this.withTableInk(this.selected());
           let added: Transforming['added'];
           if (handle === 'move' && mouse && this.keys.alt && !locked) {
             // Alt-drag: the originals stay, and copies of them are dragged away.
@@ -1898,6 +2045,21 @@ export class Engine {
       if (step < 2) return;
       this.lassoLength += step;
       this.lasso.push(w.x, w.y);
+      this.liveDirty = true;
+      this.requestFrame();
+      return;
+    }
+
+    if (this.frameDraft) {
+      const start = screenToWorld(this.camera, this.downX, this.downY);
+      let ex = w.x;
+      let ey = w.y;
+      if (this.keys.shift) {
+        const side = Math.max(Math.abs(ex - start.x), Math.abs(ey - start.y));
+        ex = start.x + Math.sign(ex - start.x || 1) * side;
+        ey = start.y + Math.sign(ey - start.y || 1) * side;
+      }
+      this.frameDraft = { ...this.frameDraft, cx: (start.x + ex) / 2, cy: (start.y + ey) / 2, w: Math.abs(ex - start.x), h: Math.abs(ey - start.y) };
       this.liveDirty = true;
       this.requestFrame();
       return;
@@ -2045,6 +2207,22 @@ export class Engine {
       this.liveDirty = true;
       if (wasTap) this.tapSelect(w.x, w.y, p.t);
       else this.lassoSelect(loop);
+      return;
+    }
+
+    if (this.frameDraft) {
+      const draft = this.frameDraft;
+      this.frameDraft = null;
+      this.liveDirty = true;
+      if (Math.min(draft.w, draft.h) * this.camera.zoom < 16) {
+        this.requestFrame();
+        return;
+      }
+      // Frames sit under what they hold, so the whole page reads as before.
+      this.lastEvent = 'frame';
+      this.commit([this.scene.insert(draft, 0)]);
+      this.select([draft.id]);
+      this.request('use-lasso');
       return;
     }
 
@@ -2395,6 +2573,7 @@ export class Engine {
     }
 
     this.marquee = null;
+    this.frameDraft = null;
     this.lasso = null;
     this.shapeDraft = null;
     this.live = null;
@@ -3396,7 +3575,12 @@ export class Engine {
     const tol = 10 / this.camera.zoom;
     const els = this.scene.elements;
     for (let i = els.length - 1; i >= 0; i--) {
-      if (hitElement(els[i], x, y, tol)) return els[i];
+      const el = els[i];
+      if (el.type === 'frame') {
+        if (hitFrame(el, x, y, tol, this.camera.zoom)) return el;
+        continue;
+      }
+      if (hitElement(el, x, y, tol)) return el;
     }
     return null;
   }
@@ -3474,6 +3658,12 @@ export class Engine {
     if (hit.type === 'table') {
       const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
       if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+    }
+    if (again && hit.type === 'frame' && !hit.locked) {
+      this.select([hit.id]);
+      this.frameToName = hit.id;
+      this.request('frame-name');
+      return;
     }
     const outer = outerGroupOf(hit);
     if (again && outer && outer !== this.enteredGroup) {
@@ -4957,7 +5147,7 @@ export class Engine {
     switch (tool.type) {
       case 'lasso': {
         if (this.frame && !this.state.selection?.locked) {
-          const h = handleAt(this.frame, this.camera, sx, sy, { sides: this.sideHandles(), reach: HANDLE_REACH_FINE });
+          const h = handleAt(this.frame, this.camera, sx, sy, { sides: this.sideHandles(), reach: HANDLE_REACH_FINE, rotate: !this.hasFrameSelected() });
           if (h === 'rotate') return ROTATE_CURSOR;
           if (h === 'move') return 'move';
           if (h) return resizeCursor(h, this.frame.rotation);
@@ -4973,6 +5163,8 @@ export class Engine {
         return 'crosshair';
       case 'text':
         return 'text';
+      case 'frame':
+        return this.pages() ? 'not-allowed' : 'crosshair';
       default:
         return '';
     }
@@ -5234,6 +5426,11 @@ export class Engine {
         this.turnBy(next ? 1 : -1);
         return;
       }
+    }
+
+    if (!setup && (e.key === 'PageDown' || e.key === 'PageUp') && this.stepFrame(e.key === 'PageDown' ? 1 : -1)) {
+      e.preventDefault();
+      return;
     }
 
     const cut = shortcutFor(e);

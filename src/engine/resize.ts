@@ -116,5 +116,5 @@ export function oppositeOf(h: ResizeHandle): ResizeHandle {
  */
 export function stretchable(el: SceneElement): boolean {
   if (el.type === 'shape') return el.kind !== 'line' && el.kind !== 'arrow';
-  return el.type === 'sticky' || el.type === 'image';
+  return el.type === 'sticky' || el.type === 'image' || el.type === 'frame';
 }

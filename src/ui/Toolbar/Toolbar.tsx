@@ -40,6 +40,7 @@ import { penOnlyFor } from '../../engine/input/pen';
 import { SurfaceDark } from '../surface';
 import { TABLE_FILLS } from '../../engine/table/fill';
 import { MARK_KEYS } from '../../engine/richText';
+import { FrameIcon } from '../props/styleIcons';
 import { MarkIcon, MARK_NAMES } from '../props/FormatBar';
 
 /** A touch screen that also has a fine pointer (a pen or a trackpad), such as a Surface. */
@@ -145,6 +146,7 @@ export function Toolbar({
   onPickImage,
   onPickPdf,
   zoomBox,
+  frames,
 }: {
   engine: Engine;
   /** A narrow screen: the lock moves into More. */
@@ -155,6 +157,8 @@ export function Toolbar({
   onPickPdf(): void;
   /** On pages: the zoom writing box, open or not. */
   zoomBox?: { open: boolean; toggle(): void };
+  /** Canvas notes can have frames. */
+  frames?: boolean;
 }) {
   const t = useTools();
   const { active } = t;
@@ -250,7 +254,7 @@ export function Toolbar({
       </ToolButton>
       <ToolButton
         label="More tools"
-        active={active === 'laser' || adding('table')}
+        active={active === 'laser' || active === 'frame' || adding('table')}
         expanded={fly === 'more'}
         onPress={() => toggleFly('more')}
       >
@@ -288,6 +292,7 @@ export function Toolbar({
             {fly === 'more' && (
               <>
                 <PopItem icon={<TableIcon />} label="Table" current={adding('table')} onClick={() => pick('add', 'table')} />
+                {frames && <PopItem icon={<FrameIcon />} label="Frame" keys="F" current={active === 'frame'} onClick={() => pick('frame')} />}
                 <PopItem icon={<ImageIcon />} label="Picture" keys="9" onClick={run(onPickImage)} />
                 <PopItem icon={<PdfIcon />} label="PDF pages" onClick={run(onPickPdf)} />
                 <PopItem icon={<LaserIcon />} label="Laser pointer" keys="K" current={active === 'laser'} onClick={() => pick('laser')} />

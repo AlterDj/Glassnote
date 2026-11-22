@@ -96,12 +96,12 @@ export function handleAt(
   cam: Camera,
   sx: number,
   sy: number,
-  opts: { sides?: boolean | 'ew'; reach?: number } = {},
+  opts: { sides?: boolean | 'ew'; reach?: number; rotate?: boolean } = {},
 ): Handle | null {
   const reach = opts.reach ?? HANDLE_REACH;
   const f = frameOnScreen(frame, cam);
   const near = ([x, y]: [number, number]) => Math.hypot(sx - x, sy - y) <= reach;
-  if (near(f.rotate)) return 'rotate';
+  if (opts.rotate !== false && near(f.rotate)) return 'rotate';
   for (const h of CORNERS) if (near(f.handles[h])) return h;
   // Side handles only where the frame is long enough for them not to crowd the corners.
   if (opts.sides) {

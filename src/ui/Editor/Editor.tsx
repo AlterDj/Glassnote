@@ -62,6 +62,7 @@ import { Tutorial } from '../tutorial/Tutorial';
 import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
 import { Shortcuts } from '../menu/Shortcuts';
 import { FormatBar } from '../props/FormatBar';
+import { FrameNameEditor, FramePanel } from '../pages/FramePanel';
 import { MagnetIcon } from '../props/styleIcons';
 import { shortcutFor, type ToolKey } from '../../engine/input/shortcuts';
 import { stashFor } from '../../engine/clipboard';
@@ -231,6 +232,8 @@ function Chrome({
   const propsPinned = useSettings((s) => s.propsPanel ?? true);
   const leftHanded = useSettings((s) => s.leftHanded);
   const showPagePanel = onPages && roomy;
+  const hasFrames = useSyncExternalStore(engine.subscribe, () => engine.getState().frames > 0);
+  const showFramePanel = !onPages && roomy && hasFrames;
   /** On phones the options panel opens on demand; on roomy screens it stays out. */
   const [propsOpen, setPropsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -307,6 +310,8 @@ function Chrome({
   const [pasteBox, setPasteBox] = useState(false);
   /** Writing from before pages were strict lies outside them: offer to bring it on. */
   const [outside, setOutside] = useState(false);
+  /** The frame being renamed. */
+  const [frameName, setFrameName] = useState<{ id: string; name: string } | null>(null);
   /** The page whose header is being changed. */
   const [headerPage, setHeaderPage] = useState<number | null>(null);
   const say = (text: string, ms = 3500) => {
@@ -456,6 +461,10 @@ function Chrome({
         return t.setLockTool(!t.lockTool);
       case 'picture':
         return pick(fileRef);
+      case 'frame':
+        // On pages notes, the pages are the frames.
+        if (engine.getState().page) return;
+        return t.setActive('frame');
       case 'rect':
       case 'diamond':
       case 'ellipse':
@@ -646,6 +655,10 @@ function Chrome({
         }
         if (req === 'pages-outside') {
           setOutside(true);
+          return;
+        }
+        if (req === 'frame-name') {
+          setFrameName(engine.frameToRename());
           return;
         }
         if (req === 'header-edit') {
@@ -883,6 +896,7 @@ function Chrome({
         onPickImage={() => pick(fileRef)}
         onPickPdf={() => pick(pdfRef)}
         zoomBox={onPages ? { open: state.zoomBox, toggle: () => engine.setZoomBox(!state.zoomBox) } : undefined}
+        frames={!onPages}
       />
 
       {!compact && (
@@ -1006,6 +1020,7 @@ function Chrome({
             selection={selection}
             title={propsTitle}
             roomy={roomy}
+            onExport={() => openSheet('export')}
             onClose={() => (roomy ? useSettings.getState().set({ propsPanel: false }) : setPropsOpen(false))}
           />
         )}
@@ -1187,6 +1202,8 @@ function Chrome({
             onPaste={() => void pasteFromClipboard(pasteAt)}
             onCopyPicture={copyPicture}
             onPaper={() => openSheet('paper')}
+            onExport={() => openSheet('export')}
+            onRename={setFrameName}
             onClose={() => {
               setPasteAt(null);
               engine.dismissPasteMenu();
@@ -1206,6 +1223,10 @@ function Chrome({
 
       {state.zoomBox && <ZoomBoxBar engine={engine} />}
       {showPagePanel && <PagePanel engine={engine} />}
+      <AnimatePresence>
+        {frameName && <FrameNameEditor key="frame-name" engine={engine} frame={frameName} onClose={() => setFrameName(null)} />}
+      </AnimatePresence>
+      {showFramePanel && <FramePanel engine={engine} onRename={setFrameName} />}
       <AnimatePresence>
         {headerPage !== null && (
           <HeaderEditor key="header" engine={engine} page={headerPage} onClose={() => setHeaderPage(null)} />

@@ -6,6 +6,7 @@ import { hasFlag, pieceStyle, type RichLine } from '../richText';
 import { drawnSize } from '../text';
 import type {
   BoxElement,
+  FrameElement,
   ImageElement,
   ShapeElement,
   StickyElement,
@@ -102,6 +103,8 @@ export interface PaintEnv {
   pageGhost?: boolean;
   /** The note's title, which page headers show as their topic. */
   noteTitle?: string;
+  /** On screen (not in exports): frames show their edges and names. */
+  frameChrome?: boolean;
 }
 
 /** Colours for a table on light or dark paper. */
@@ -334,6 +337,20 @@ export function paintBox(ctx: CanvasRenderingContext2D, el: BoxElement, env: Pai
     case 'table':
       paintTable(ctx, el, env);
       break;
+    case 'frame':
+      if (env.frameChrome) paintFrameEdge(ctx, el, env);
+      break;
   }
   ctx.restore();
+}
+
+/** A frame's edge: a thin rounded line, the same width on screen at any zoom. */
+function paintFrameEdge(ctx: CanvasRenderingContext2D, el: FrameElement, env: PaintEnv): void {
+  const m = ctx.getTransform();
+  const px = Math.hypot(m.a, m.b) / (globalThis.devicePixelRatio || 1);
+  ctx.beginPath();
+  ctx.roundRect(-el.w / 2, -el.h / 2, el.w, el.h, 6 / px);
+  ctx.lineWidth = 1.25 / px;
+  ctx.strokeStyle = env.paperDark ? 'rgba(244, 244, 246, 0.42)' : 'rgba(27, 27, 31, 0.32)';
+  ctx.stroke();
 }
