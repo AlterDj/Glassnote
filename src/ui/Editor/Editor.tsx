@@ -287,6 +287,10 @@ function Chrome({
   const [liveOpen, setLiveOpen] = useState(false);
   /** Ended or left while open here: what happened, until the person moves on. */
   const boardOver = live.role === 'guest' && (live.stage === 'ended' || live.stage === 'removed') && live.noteId === boardId;
+  // The board ended, or the host took this person off it: out of the board, back to the notes.
+  useEffect(() => {
+    if (boardOver && onBack) onBack();
+  }, [boardOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Changes another device made to this note, outlined until cleared. */
   const [changes, setChanges] = useState<{ from: string; count: number } | null>(null);

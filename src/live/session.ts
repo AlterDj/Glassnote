@@ -50,6 +50,10 @@ export interface Invite {
 const COLORS = ['#2f7de1', '#e5487a', '#1fa36b', '#e8890c', '#8b5cf6', '#0ea5b7', '#d9465f', '#6b8e23'];
 /** How long a guest tries to reach the host. */
 const CONNECT_MS = 25_000;
+/** The host says it is still there this often... */
+const PING_MS = 4000;
+/** ...and a guest who has heard nothing for this long (while looking) takes the board as ended. */
+const SILENT_MS = 15_000;
 
 type Msg =
   | { t: 'join'; name: string }
@@ -61,6 +65,8 @@ type Msg =
   | { t: 'removed' }
   | { t: 'end' }
   | { t: 'leave' }
+  /** The host is still there; sent every few seconds. */
+  | { t: 'ping' }
   /** What someone is drawing right now (null once done). */
   | { t: 'ink'; from: string; el: SceneElement | null }
   /** Where someone points (null once their pointer leaves the board). */
@@ -114,9 +120,11 @@ export interface LiveState {
   stage: 'idle' | 'connecting' | 'live' | 'ended' | 'removed' | 'error';
   /** What happened, in a sentence, for ended, removed and error. */
   message: string;
+  /** Said once in the library after a guest was taken out of a board that ended. */
+  farewell: string;
 }
 
-const IDLE: LiveState = { role: null, noteId: null, rights: 'edit', keep: 'copy', people: [], invites: [], stage: 'idle', message: '' };
+const IDLE: LiveState = { role: null, noteId: null, rights: 'edit', keep: 'copy', people: [], invites: [], stage: 'idle', message: '', farewell: '' };
 
 export const useLive = create<LiveState>(() => IDLE);
 
@@ -204,10 +212,15 @@ class Line {
       .catch((err) => console.warn('A live message could not be sent', err));
   }
 
+  /** Once everything sent so far has left. */
+  drain(): Promise<void> {
+    return this.out;
+  }
+
   close(): void {
     this.closed = true;
-    // A moment for the last message to leave.
-    setTimeout(() => this.conn.close(), 400);
+    // Only once the last message (an "end", say) has left, and a moment more for it to land.
+    void this.out.then(() => setTimeout(() => this.conn.close(), 400));
   }
 }
 
@@ -553,16 +566,30 @@ export class Host extends Board {
     this.end();
   }
 
-  /** End the board for everyone. */
+  private pinger: ReturnType<typeof setInterval> | undefined;
+  /** Closing the app or the tab ends the board, rather than leaving everyone waiting. */
+  private onPageHide = () => this.end();
+
+  /** Start saying "still here", and end the board if this page goes away. */
+  begin(): void {
+    this.pinger = setInterval(() => this.broadcast({ t: 'ping' }), PING_MS);
+    window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  /** End the board for everyone: each person is told, then let go. */
   end(): void {
     if (this.ended) return;
     this.ended = true;
+    clearInterval(this.pinger);
+    window.removeEventListener('pagehide', this.onPageHide);
     this.unfollow();
     this.broadcast({ t: 'end' });
-    for (const line of this.guests.keys()) line.close();
+    const lines = [...this.guests.keys()];
+    for (const line of lines) line.close();
     this.guests.clear();
     const peers = this.invites.map((r) => r.peer);
-    setTimeout(() => peers.forEach((p) => p.destroy()), 600);
+    // The connections close once "end" has left; the introductions after that.
+    void Promise.all(lines.map((l) => l.drain())).then(() => setTimeout(() => peers.forEach((p) => p.destroy()), 1000));
     void this.agree();
     if (current === this) current = null;
     useLive.setState(IDLE);
@@ -640,17 +667,37 @@ export class Guest extends Board {
 
   private lost(): void {
     if (this.over) return;
-    this.finish('ended', 'The connection to the board was lost.');
+    this.finish('ended', 'The connection to the live board was lost.');
+  }
+
+  /** When the host was last heard from; a silent host has gone. */
+  private heard = Date.now();
+  private watchdog: ReturnType<typeof setInterval> | undefined;
+  /** Back from the background: timers slept too, so start counting afresh. */
+  private onVisible = () => {
+    if (document.visibilityState === 'visible') this.heard = Date.now();
+  };
+
+  private watch(): void {
+    this.heard = Date.now();
+    document.addEventListener('visibilitychange', this.onVisible);
+    this.watchdog = setInterval(() => {
+      if (document.visibilityState === 'visible' && Date.now() - this.heard > SILENT_MS) {
+        this.finish('ended', 'Lost touch with the host, so the live board ended.');
+      }
+    }, 3000);
   }
 
   private async fromHost(m: Msg): Promise<void> {
     if (this.over) return;
+    this.heard = Date.now();
     if (m.t === 'welcome') {
       this.me = m.you;
       this.rights = m.rights;
       this.keep = m.keep;
       this.noteId = m.meta.id;
       set({ role: 'guest', noteId: m.meta.id, rights: m.rights, keep: m.keep, people: m.people, stage: 'live', message: '' });
+      this.watch();
       if (m.keep === 'copy') await keepCopy(m.meta, m.elements);
       this.onWelcome({ meta: m.meta, elements: m.elements, keep: m.keep });
     } else if (m.t === 'change') {
@@ -709,7 +756,7 @@ export class Guest extends Board {
   leave(): void {
     if (this.over) return;
     this.line?.send({ t: 'leave' });
-    this.finish(null, '');
+    this.finish('ended', 'You left the live board.');
   }
 
   private finish(stage: 'ended' | 'removed' | null, message: string): void {
@@ -719,7 +766,8 @@ export class Guest extends Board {
     if (this.keep === 'copy') void this.agree();
     else void this.letGo();
     engine?.setViewOnly(false);
-    if (stage) set({ stage, message, people: [] });
+    // Taken out of the board: the editor closes it, and the library says why.
+    if (stage) set({ stage, message, people: [], farewell: `${message} ${this.keep === 'copy' ? 'Your copy is in your notes.' : 'Nothing was kept on this device.'}` });
     else useLive.setState(IDLE);
   }
 
@@ -731,6 +779,8 @@ export class Guest extends Board {
   private close(): void {
     this.over = true;
     clearTimeout(this.timer);
+    clearInterval(this.watchdog);
+    document.removeEventListener('visibilitychange', this.onVisible);
     this.line?.close();
     const peer = this.peer;
     setTimeout(() => peer?.destroy(), 600);
@@ -772,6 +822,9 @@ export function startHosting(noteId: string, engine: Engine, flush: () => Promis
   host.publish();
   // The editor already has the board open: follow it now; closing the editor ends the board.
   hostDetach = host.attach(engine, flush);
+  host.begin();
+  // For poking at from the browser console during development only; never in a build.
+  if (import.meta.env.DEV) (window as { __live?: Host | Guest }).__live = host;
   return host;
 }
 
@@ -789,11 +842,17 @@ export function joinBoard(code: string, onWelcome: (w: Welcome) => void): Guest 
   else current?.end();
   const guest = new Guest(code, onWelcome);
   current = guest;
+  if (import.meta.env.DEV) (window as { __live?: Host | Guest }).__live = guest;
   guest.start();
   return guest;
 }
 
 /** Back to no board, once its ending has been seen. */
 export function clearLive(): void {
-  if (!current) useLive.setState(IDLE);
+  if (!current) useLive.setState({ ...IDLE, farewell: useLive.getState().farewell });
+}
+
+/** The library has said why the board closed. */
+export function clearFarewell(): void {
+  if (useLive.getState().farewell) useLive.setState({ farewell: '' });
 }
