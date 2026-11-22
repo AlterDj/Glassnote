@@ -136,6 +136,7 @@ import {
   type BoxRect,
   type ZoomTarget,
 } from './zoomBox';
+import { stepOrder } from './arrange';
 import { fitBounds, lerpCamera, MAX_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
 
 export interface SelectionInfo {
@@ -149,6 +150,35 @@ export interface SelectionInfo {
   hasTextBoxes: boolean;
   /** One table is selected: its size, header, and the cell last tapped. */
   table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string; typing: boolean } | null;
+  /** What the selection has in common, so its options can show their current values. */
+  style: SelectionStyle;
+}
+
+/** A value is set only when everything it applies to shares it. */
+export interface SelectionStyle {
+  /** Which kinds of thing are selected. */
+  types: SceneElement['type'][];
+  color?: string;
+  font?: TextFont;
+  fontSize?: number;
+  weight?: number;
+}
+
+function sameValue<T>(values: T[]): T | undefined {
+  return values.length > 0 && values.every((v) => v === values[0]) ? values[0] : undefined;
+}
+
+/** What a selection has in common: its kinds, colour, font, size and weight. */
+export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
+  const texts = els.filter((el): el is TextElement | StickyElement => el.type === 'text' || el.type === 'sticky');
+  const boxes = els.filter((el): el is TextElement => el.type === 'text');
+  return {
+    types: [...new Set(els.map((el) => el.type))],
+    color: sameValue(els.flatMap((el) => (el.type === 'image' ? [] : [el.color]))),
+    font: sameValue(texts.map((el) => styleOf(el).font)),
+    fontSize: sameValue(boxes.map((el) => el.fontSize)),
+    weight: sameValue(boxes.map((el) => styleOf(el).weight)),
+  };
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -471,6 +501,8 @@ export class Engine {
   private rulerAngle = 0;
   /** Where the finger moving the ruler was last seen. */
   private rulerDrag: { x: number; y: number } | null = null;
+  /** The Hand tool is dragging the view: where the pointer was last. */
+  private handPan: { x: number; y: number } | null = null;
   /** The edge the current stroke runs along, or 0 for a freehand stroke. */
   private rulerEdge: 1 | -1 | 0 = 0;
   /** Whether the current two-finger gesture is handling the ruler; null until decided. */
@@ -883,6 +915,13 @@ export class Engine {
   }
 
   /** Bring all content into view, or return to the origin if the note is empty. */
+  /** Zoom in (factor > 1) or out about the middle of the view, as the zoom buttons do. */
+  zoomBy(factor: number): void {
+    const next = zoomAt(this.camera, this.midX(), this.insets.top + (this.height - this.insets.top - this.insets.bottom) / 2, factor);
+    const setup = this.pages();
+    this.animateTo(setup ? this.pagesView(setup, next) : next, 180);
+  }
+
   fitContent(): void {
     // On pages, fit the width of the page in view.
     const setup = this.pages();
@@ -979,6 +1018,38 @@ export class Engine {
       const p = this.scene.remove(el);
       if (p) patches.push(p, this.scene.insert(el, 0));
     }
+    this.commit(patches);
+  }
+
+  /** Move the selection one step towards the front: just above the next thing over it. */
+  bringForward(): void {
+    this.reorder(1);
+  }
+
+  /** Move the selection one step towards the back. */
+  sendBackward(): void {
+    this.reorder(-1);
+  }
+
+  private reorder(dir: 1 | -1): void {
+    const els = this.withTableInk(this.selected());
+    if (els.length === 0) return;
+    const ids = new Set(els.map((el) => el.id));
+    const order = this.scene.elements.map((el) => el.id);
+    const next = stepOrder(order, ids, dir);
+    if (next.every((id, i) => id === order[i])) return;
+    const patches: Patch[] = [];
+    const moving = this.scene.elements.filter((el) => ids.has(el.id));
+    for (const el of moving) {
+      const p = this.scene.remove(el);
+      if (p) patches.push(p);
+    }
+    // Put back in order from the bottom up, each at its new place.
+    const byId = new Map(moving.map((el) => [el.id, el]));
+    next.forEach((id, i) => {
+      const el = byId.get(id);
+      if (el) patches.push(this.scene.insert(el, i));
+    });
     this.commit(patches);
   }
 
@@ -1280,6 +1351,7 @@ export class Engine {
             hasText: els.some((el) => el.type === 'text' || el.type === 'sticky'),
             hasTextBoxes: els.some((el) => el.type === 'text'),
             table: this.tableInfo(els),
+            style: selectionStyle(els),
           }
         : null;
     const s = this.state;
@@ -1287,7 +1359,8 @@ export class Engine {
       s.selection?.count === selection?.count &&
       s.selection?.locked === selection?.locked &&
       s.selection?.allSticky === selection?.allSticky &&
-      JSON.stringify(s.selection?.table ?? null) === JSON.stringify(selection?.table ?? null);
+      JSON.stringify(s.selection?.table ?? null) === JSON.stringify(selection?.table ?? null) &&
+      JSON.stringify(s.selection?.style ?? null) === JSON.stringify(selection?.style ?? null);
     const canUndo = this.history.canUndo;
     const canRedo = this.history.canRedo;
     const isEmpty = this.scene.elements.length === 0;
@@ -1337,6 +1410,14 @@ export class Engine {
   private strokeStart(p: PointerDown): void {
     const w = screenToWorld(this.camera, p.x, p.y);
     const tool = this.tool;
+    if (tool.type === 'hand') {
+      // The Hand tool only moves the view, with any pointer.
+      this.handPan = { x: p.x, y: p.y };
+      this.downX = p.x;
+      this.downY = p.y;
+      this.lastEvent = 'hand';
+      return;
+    }
     this.downX = p.x;
     this.downY = p.y;
     this.rulerEdge = 0;
@@ -1449,6 +1530,13 @@ export class Engine {
   }
 
   private strokeMove(p: PointerSample): void {
+    if (this.handPan) {
+      const next = panBy(this.camera, p.x - this.handPan.x, p.y - this.handPan.y);
+      this.handPan = { x: p.x, y: p.y };
+      const setup = this.pages();
+      this.setCamera(setup ? this.pagesView(setup, next) : next);
+      return;
+    }
     if (this.offPage) return;
     const w = screenToWorld(this.camera, p.x, p.y);
     if (p.t > this.lastTouch.t) {
@@ -1538,6 +1626,19 @@ export class Engine {
 
   private strokeEnd(p: PointerSample): void {
     this.clearTimers();
+    if (this.handPan) {
+      this.handPan = null;
+      const setup = this.pages();
+      const dx = p.x - this.downX;
+      if (setup && flowOf(setup) === 'flip' && this.atFit(setup, this.camera.zoom) && Math.abs(dx) > 60) {
+        // Flipping at the fit: a sideways drag turns the page.
+        this.turnBy(dx < 0 ? 1 : -1);
+      } else if (setup) {
+        this.settleOnPages();
+      }
+      this.persist('camera');
+      return;
+    }
     this.report({ kind: 'end' });
     if (this.offPage) {
       this.offPage = false;
@@ -1927,6 +2028,7 @@ export class Engine {
     this.report({ kind: 'end' });
     this.lastEvent = `cancelled (${reason})`;
     this.rulerDrag = null;
+    this.handPan = null;
     if (this.laserLive) {
       // The touch was not a pointer after all: its trail goes at once.
       this.laser = this.laser.filter((trail) => trail !== this.laserLive);

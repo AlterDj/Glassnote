@@ -490,3 +490,81 @@ export const ZoomBoxIcon = () => (
     <path d="M8 9.5 10.5 5h3L16 9.5" />
   </Icon>
 );
+
+/** Three lines: the main menu. */
+export const MenuIcon = () => (
+  <Icon>
+    <path d="M4.5 7h15M4.5 12h15M4.5 17h15" />
+  </Icon>
+);
+
+/** An open palm: the Hand tool, which only moves the view. */
+export const PanIcon = () => (
+  <Icon>
+    <path d="M8 12.5V7a1.4 1.4 0 0 1 2.8 0v4.5M10.8 11V5.2a1.4 1.4 0 0 1 2.8 0V11M13.6 11V6.5a1.4 1.4 0 0 1 2.8 0V14c0 3.6-2.4 6.5-6 6.5-2.4 0-3.9-1.1-5.2-3.1l-1.8-3a1.4 1.4 0 0 1 2.3-1.5L8 14.6" />
+  </Icon>
+);
+
+export const MinusIcon = () => (
+  <Icon>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+/** A question mark in a circle: help. */
+export const HelpIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" />
+    <circle cx="12" cy="16.9" r="0.6" fill="currentColor" />
+  </Icon>
+);
+
+/** One step up the stack. */
+export const ForwardIcon = () => (
+  <Icon>
+    <path d="M12 19V6" />
+    <path d="M7.5 10.5 12 6l4.5 4.5" />
+  </Icon>
+);
+
+/** One step down the stack. */
+export const BackwardIcon = () => (
+  <Icon>
+    <path d="M12 5v13" />
+    <path d="M7.5 13.5 12 18l4.5-4.5" />
+  </Icon>
+);
+
+/** A wavy line crossed out: the eraser takes the whole line. */
+export const WholeStrokeIcon = () => (
+  <Icon>
+    <path d="M3.5 13c2.2-3.5 4-3.5 5.6 0s3.4 3.5 5.6 0 3.4-3.5 5.3-.5" />
+    <path d="m9.5 7 5 10M14.5 7l-5 10" strokeOpacity="0.55" />
+  </Icon>
+);
+
+/** A wavy line with a gap rubbed out of it: the eraser takes only what it touches. */
+export const PreciseEraseIcon = () => (
+  <Icon>
+    <path d="M3.5 13c2-3.3 3.6-3.4 5-.6M15 13.6c1.6 2 3 1.7 5.5-1.6" />
+    <circle cx="12" cy="12.5" r="2.6" strokeDasharray="2 1.6" />
+  </Icon>
+);
+
+/** A painter's palette: the style of the tool or of what is selected. */
+export const PaletteIcon = () => (
+  <Icon>
+    <path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.3 0 1.8-.9 1.4-1.9-.5-1.2.2-2.4 1.5-2.4h1.8a3.8 3.8 0 0 0 3.8-3.8c0-4.9-3.8-8.9-8.5-8.9Z" />
+    <circle cx="7.8" cy="11.5" r="1" fill="currentColor" />
+    <circle cx="10.5" cy="7.5" r="1" fill="currentColor" />
+    <circle cx="15" cy="8" r="1" fill="currentColor" />
+  </Icon>
+);
+
+/** A small caret: this button opens a menu of more choices. */
+export const CaretIcon = () => (
+  <svg viewBox="0 0 8 8" aria-hidden="true">
+    <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

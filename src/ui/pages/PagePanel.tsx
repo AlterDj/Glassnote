@@ -6,25 +6,10 @@ import { PagesIcon, PlusIcon } from '../icons';
 import { useSettings } from '../state/settings';
 import { Thumb } from './PageStrip';
 
-/** Wide enough for the pages to share the screen with a strip of their thumbnails. */
-export const PANEL_MIN_WIDTH = 900;
-
-/** Whether the screen is wide enough for the pages panel, kept up to date. */
-export function useWideScreen(): boolean {
-  const query = `(min-width: ${PANEL_MIN_WIDTH}px)`;
-  return useSyncExternalStore(
-    (fn) => {
-      const m = matchMedia(query);
-      m.addEventListener('change', fn);
-      return () => m.removeEventListener('change', fn);
-    },
-    () => matchMedia(query).matches,
-  );
-}
-
 /**
- * On tablets and wider screens: a slim strip of page thumbnails beside the pages, on the
- * side away from the writing hand. Tap one to go there; fold it away when not wanted.
+ * On tablets and computers: a slim strip of page thumbnails down the right edge (the left
+ * for a left hand), across from the properties panel. Tap one to go there; fold it away
+ * when not wanted. It fades back while writing. Phones use the page strip instead.
  */
 export function PagePanel({ engine }: { engine: Engine }) {
   const open = useSettings((s) => s.pagePanel ?? true);
@@ -42,12 +27,12 @@ export function PagePanel({ engine }: { engine: Engine }) {
           key="panel"
           className="page-panel glass"
           aria-label="Pages"
-          initial={{ opacity: 0, x: -12 }}
+          initial={{ opacity: 0, x: 12 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -12, transition: { duration: 0.14 } }}
+          exit={{ opacity: 0, x: 12, transition: { duration: 0.14 } }}
           transition={SPRING}
         >
-          <button type="button" className="icon-button page-panel__fold" aria-label="Hide the pages" onClick={() => set({ pagePanel: false })}>
+          <button type="button" className="icon-button page-panel__fold" aria-label="Hide the pages" data-tip="Hide the pages" onClick={() => set({ pagePanel: false })}>
             <PagesIcon />
           </button>
           <ol className="page-panel__list">
@@ -60,7 +45,7 @@ export function PagePanel({ engine }: { engine: Engine }) {
               </li>
             ))}
           </ol>
-          <button type="button" className="icon-button page-panel__add" aria-label="Add a page" onClick={() => engine.addPage()}>
+          <button type="button" className="icon-button page-panel__add" aria-label="Add a page" data-tip="Add a page" onClick={() => engine.addPage()}>
             <PlusIcon />
           </button>
         </motion.nav>
@@ -70,6 +55,7 @@ export function PagePanel({ engine }: { engine: Engine }) {
           type="button"
           className="page-panel-tab glass"
           aria-label="Show the pages"
+          data-tip="Show the pages"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
