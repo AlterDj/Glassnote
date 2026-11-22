@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Engine, SelectionInfo } from '../../engine/engine';
 import { PENS } from '../../engine/pens';
-import { SPRING } from '../controls/controls';
+import { SPRING } from '@/components/ui/motion';
 import {
   AddKindIcon,
   CaretIcon,
@@ -33,7 +33,7 @@ import {
   TrashIcon,
   UnlockIcon,
   ZoomBoxIcon,
-} from '../icons';
+} from '@/components/ui/icons';
 import { isShapeKind, SHAPE_KINDS, useTools, type ActiveTool, type AddKind } from '../state/tools';
 import { useSettings } from '../state/settings';
 import { penOnlyFor } from '../../engine/input/pen';

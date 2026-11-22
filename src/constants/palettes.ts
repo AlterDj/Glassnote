@@ -1,4 +1,4 @@
-import { AUTO_INK } from '../engine/pens';
+import { AUTO_INK } from '@/engine/pens';
 
 export interface NamedColor {
   label: string;

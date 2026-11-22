@@ -8,7 +8,7 @@ describe('My words', () => {
   });
 });
 
-import { shadesOf } from '../palette';
+import { shadesOf } from '@/constants/palettes';
 
 describe('colour shades', () => {
   it('runs from lighter to darker through the colour itself', () => {

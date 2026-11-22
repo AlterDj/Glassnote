@@ -1,4 +1,4 @@
-import type { LineSpacing, Orientation, PageFlow, PageSize, PageTemplate } from '../../engine/pageSetup';
+import type { LineSpacing, Orientation, PageFlow, PageSize, PageTemplate } from '@/engine/pageSetup';
 
 export const PAGE_SIZE_OPTIONS: { value: PageSize; label: string }[] = [
   { value: 'A5', label: 'A5' },

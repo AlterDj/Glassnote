@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Engine, SelectionInfo } from '../../engine/engine';
 import { MOD } from '../../engine/input/shortcuts';
-import { SPRING } from '../controls/controls';
+import { SPRING } from '@/components/ui/motion';
 import {
   BackIcon,
   BackwardIcon,
@@ -19,7 +19,7 @@ import {
   ShareIcon,
   TrashIcon,
   UnlockIcon,
-} from '../icons';
+} from '@/components/ui/icons';
 import { FlipIcon, GroupIcon, StyleIcon, UngroupIcon } from '../props/styleIcons';
 
 /** A scissors: cut. */

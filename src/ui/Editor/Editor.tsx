@@ -10,8 +10,8 @@ import { toCSV, toHTML, toMarkdown, toTSV } from '../../engine/table/edit';
 import { parseClipboardTable, parseTableFile, TABLE_FILE_TYPES, type ImportedTable } from '../../import/table';
 import { fileName } from '../../export';
 import { saveFile } from '../../export/save';
-import { SPRING } from '../controls/controls';
-import { TooltipLayer } from '../controls/Tooltip';
+import { SPRING } from '@/components/ui/motion';
+import { TooltipLayer } from '@/components/ui/Tooltip';
 import { ExportPanel } from '../export/ExportPanel';
 import {
   BackChevronIcon,
@@ -36,7 +36,7 @@ import {
   UndoIcon,
   HandoffIcon,
   PeopleIcon,
-} from '../icons';
+} from '@/components/ui/icons';
 import { addImage, firstImage } from '../images';
 import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '../layout';
 import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';

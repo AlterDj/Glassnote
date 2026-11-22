@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
-import { CloseIcon } from '@/ui/icons';
+import { CloseIcon } from './icons';
 import { SPRING } from './motion';
 
 interface ModalProps {

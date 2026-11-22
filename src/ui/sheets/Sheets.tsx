@@ -1,7 +1,7 @@
 import { PAPER_COLORS, PAPER_PATTERNS } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
-import { Segmented } from '../controls/controls';
-import { PagesIcon } from '../icons';
+import { Segmented } from '@/components/ui/Segmented';
+import { PagesIcon } from '@/components/ui/icons';
 import {
   activePages,
   flowOf,
@@ -18,7 +18,7 @@ import {
   PAGE_SIZE_OPTIONS,
   SPACING_OPTIONS,
   TEMPLATE_OPTIONS,
-} from '../pages/options';
+} from '@/constants/pageOptions';
 import { Sheet } from '@/components/ui/Sheet';
 
 const PICK_MAX = 8;

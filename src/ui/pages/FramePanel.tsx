@@ -2,8 +2,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Engine } from '../../engine/engine';
 import { renderPageThumb } from '../../engine/render/thumbnail';
-import { SPRING } from '../controls/controls';
-import { PagesIcon } from '../icons';
+import { SPRING } from '@/components/ui/motion';
+import { PagesIcon } from '@/components/ui/icons';
 import { useSettings } from '../state/settings';
 import { SheetForm } from '@/components/ui/Sheet';
 

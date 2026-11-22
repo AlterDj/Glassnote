@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { PenKind } from '../engine/types';
+import type { PenKind } from '@/engine/types';
 
 function Icon({ children }: { children: ReactNode }) {
   return (

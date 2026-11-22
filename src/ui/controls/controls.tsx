@@ -1,15 +1,10 @@
-import { motion } from 'motion/react';
 import { useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { strokePathData } from '../../engine/ink/outline';
 import { resolveColor } from '../../engine/pens';
 import { paintStroke } from '../../engine/render/paint';
 import type { PenKind } from '../../engine/types';
-import type { NamedColor } from '../palette';
+import type { NamedColor } from '@/constants/palettes';
 import { SurfaceDark } from '../surface';
-
-import { SPRING } from '@/components/ui/motion';
-
-export { SPRING };
 
 /** A wavy test line, pressed harder in the middle the way a real stroke swells. */
 function samplePoints(width: number, height: number, size: number): number[] {
@@ -133,129 +128,6 @@ export function Swatches({
       ))}
       {children}
     </div>
-  );
-}
-
-export function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { value: T; label: string }[];
-  value: T;
-  onChange(value: T): void;
-}) {
-  const groupId = useId();
-  return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
-        >
-          {o.value === value && <motion.span className="segmented__thumb" layoutId={groupId} transition={SPRING} />}
-          <span className="segmented__text">{o.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** One choice among a few, shown as a row of icons; each says what it is on hover. */
-export interface IconOption<T extends string> {
-  value: T;
-  label: string;
-  icon: ReactNode;
-}
-
-export function IconChoice<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: IconOption<T>[];
-  /** The chosen one; '' when nothing (or a mix) is chosen. */
-  value: T | '';
-  onChange(value: T): void;
-}) {
-  return (
-    <div className="icon-choice" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          className="icon-choice__item"
-          aria-checked={o.value === value}
-          aria-label={o.label}
-          data-tip={o.label}
-          onClick={() => onChange(o.value)}
-        >
-          {o.icon}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A single icon that is on or off. */
-export function IconToggle({
-  label,
-  icon,
-  on,
-  onChange,
-}: {
-  label: string;
-  icon: ReactNode;
-  on: boolean;
-  onChange(on: boolean): void;
-}) {
-  return (
-    <button
-      type="button"
-      className="icon-choice__item"
-      aria-pressed={on}
-      aria-label={label}
-      data-tip={label}
-      onClick={() => onChange(!on)}
-    >
-      {icon}
-    </button>
-  );
-}
-
-/** A plain icon button that does something once. */
-export function IconAction({
-  label,
-  icon,
-  onPress,
-  danger,
-  disabled,
-}: {
-  label: string;
-  icon: ReactNode;
-  onPress(): void;
-  danger?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={danger ? 'icon-choice__item icon-choice__item--danger' : 'icon-choice__item'}
-      aria-label={label}
-      data-tip={label}
-      disabled={disabled}
-      onClick={onPress}
-    >
-      {icon}
-    </button>
   );
 }
 

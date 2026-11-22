@@ -11,7 +11,7 @@ import {
 } from '../../handoff/link';
 import { handoffLink, secretFromCode } from '../../handoff/seal';
 import type { NoteMeta } from '../../store/db';
-import { Segmented } from '../controls/controls';
+import { Segmented } from '@/components/ui/Segmented';
 import { CodeField } from './CodeField';
 
 /** What a status says, in a line. */

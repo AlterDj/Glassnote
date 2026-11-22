@@ -6,7 +6,7 @@ import {
   PAGE_SIZE_OPTIONS,
   STYLE_OPTIONS,
   TEMPLATE_OPTIONS,
-} from '../pages/options';
+} from '@/constants/pageOptions';
 import { activePages, type Orientation, type PageFlow, type PageSize, type PageTemplate } from '../../engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -37,7 +37,7 @@ import { layoutPages } from '../../engine/pages';
 import { fileName } from '../../export';
 import { saveFile } from '../../export/save';
 import { ExportPanel } from '../export/ExportPanel';
-import { SPRING } from '../controls/controls';
+import { SPRING } from '@/components/ui/motion';
 import {
   CheckIcon,
   CloseIcon,
@@ -58,7 +58,7 @@ import {
   SortIcon,
   TrashIcon,
   TutorialIcon,
-} from '../icons';
+} from '@/components/ui/icons';
 import { useLibraryPrefs } from '../state/library';
 import {
   PALM_LEVELS,
@@ -73,7 +73,8 @@ import {
   EFFECTS,
   type EffectsSetting,
 } from '../state/settings';
-import { Segmented, SizeSlider } from '../controls/controls';
+import { SizeSlider } from '../controls/controls';
+import { Segmented } from '@/components/ui/Segmented';
 import { describePdf, importPdf, PAGE_WIDTH } from '../pdfImport';
 import { backfillThumb } from '../thumbs';
 import type { BarrelAction } from '../../engine/engine';
@@ -85,7 +86,7 @@ import { JoinPanel } from '../live/JoinPanel';
 import { clearFarewell, useLive } from '../../live/session';
 import type { OpenedLink } from '../../handoff/seal';
 import { changeMarks, type ChangeMarks } from '../../handoff/payload';
-import { HandoffIcon, ReceiveIcon } from '../icons';
+import { HandoffIcon, ReceiveIcon } from '@/components/ui/icons';
 import { lastInput } from '../../engine/input/pen';
 import { useHandwriting } from '../state/handwriting';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
