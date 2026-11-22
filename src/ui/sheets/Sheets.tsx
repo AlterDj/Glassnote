@@ -1,8 +1,6 @@
-import { motion } from 'motion/react';
-import type { ReactNode } from 'react';
 import { PAPER_COLORS, PAPER_PATTERNS } from '../../engine/pens';
 import { isDarkColor, type Paper } from '../../engine/types';
-import { Segmented, SPRING } from '../controls/controls';
+import { Segmented } from '../controls/controls';
 import { PagesIcon } from '../icons';
 import {
   activePages,
@@ -21,31 +19,7 @@ import {
   SPACING_OPTIONS,
   TEMPLATE_OPTIONS,
 } from '../pages/options';
-
-/** A glass panel that grows out of the control that opened it. */
-export function Sheet({
-  anchor,
-  label,
-  children,
-}: {
-  anchor: 'tools' | 'top' | 'left';
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <motion.div
-      className={`sheet sheet--${anchor} glass`}
-      role="dialog"
-      aria-label={label}
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-      transition={SPRING}
-    >
-      {children}
-    </motion.div>
-  );
-}
+import { Sheet } from '@/components/ui/Sheet';
 
 const PICK_MAX = 8;
 

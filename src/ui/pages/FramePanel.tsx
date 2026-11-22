@@ -5,6 +5,7 @@ import { renderPageThumb } from '../../engine/render/thumbnail';
 import { SPRING } from '../controls/controls';
 import { PagesIcon } from '../icons';
 import { useSettings } from '../state/settings';
+import { SheetForm } from '@/components/ui/Sheet';
 
 /** A frame's picture: what is in it, cut at its edge. */
 function FrameThumb({
@@ -154,14 +155,10 @@ export function FrameNameEditor({
 }) {
   const [name, setName] = useState(frame.name);
   return (
-    <motion.form
-      className="sheet sheet--top glass header-editor"
-      role="dialog"
-      aria-label="Rename frame"
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-      transition={SPRING}
+    <SheetForm
+      anchor="top"
+      label="Rename frame"
+      className="header-editor"
       onSubmit={(e) => {
         e.preventDefault();
         engine.renameFrame(frame.id, name);
@@ -187,6 +184,6 @@ export function FrameNameEditor({
           Done
         </button>
       </div>
-    </motion.form>
+    </SheetForm>
   );
 }

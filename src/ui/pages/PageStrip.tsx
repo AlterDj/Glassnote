@@ -1,9 +1,8 @@
-import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Engine } from '../../engine/engine';
 import { renderPageThumb } from '../../engine/render/thumbnail';
-import { SPRING } from '../controls/controls';
 import { DuplicateIcon, MoreIcon, PlusIcon, RenameIcon, TrashIcon } from '../icons';
+import { Sheet } from '@/components/ui/Sheet';
 
 const THUMB_W = 132;
 
@@ -41,16 +40,7 @@ export function PageStrip({
   };
 
   return (
-    <motion.div
-      key="pages"
-      className="sheet sheet--top glass page-strip"
-      role="dialog"
-      aria-label="Pages"
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-      transition={SPRING}
-    >
+    <Sheet key="pages" anchor="top" label="Pages" className="page-strip">
       <div className="page-strip__head">
         <p className="sheet__label">
           {rects.length} {rects.length === 1 ? 'page' : 'pages'}
@@ -136,7 +126,7 @@ export function PageStrip({
         </div>
       )}
       <p className="sheet__note">Deleting a page takes its writing with it; undo brings both back.</p>
-    </motion.div>
+    </Sheet>
   );
 }
 
