@@ -3,6 +3,8 @@
  * keys themselves, the letters on the toolbar and the shortcuts list.
  */
 
+import type { AlignHow } from '../arrange';
+
 export interface KeyLike {
   key: string;
   code: string;
@@ -52,7 +54,12 @@ export type Shortcut =
   | { kind: 'edit' }
   | { kind: 'deselect' }
   | { kind: 'copyStyle' }
-  | { kind: 'pasteStyle' };
+  | { kind: 'pasteStyle' }
+  | { kind: 'group' }
+  | { kind: 'ungroup' }
+  | { kind: 'flipX' }
+  | { kind: 'flipY' }
+  | { kind: 'align'; how: AlignHow };
 
 /** The letter (and number) for each tool. */
 export const TOOL_KEYS: Record<ToolKey, string[]> = {
@@ -100,6 +107,11 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
     if (e.code === 'BracketLeft') return { kind: e.shiftKey ? 'back' : 'backward' };
     if (e.code === 'BracketRight') return { kind: e.shiftKey ? 'front' : 'forward' };
     if (key === 'l' && e.shiftKey) return { kind: 'lock' };
+    if (key === 'g') return { kind: e.shiftKey ? 'ungroup' : 'group' };
+    if (e.shiftKey) {
+      const how = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' } as const)[e.key as 'ArrowLeft'];
+      if (how) return { kind: 'align', how };
+    }
     return null;
   }
   if (e.altKey || ctrl) return null;
@@ -126,6 +138,8 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
     case 'Escape':
       return { kind: 'deselect' };
   }
+  if (e.shiftKey && key === 'h') return { kind: 'flipX' };
+  if (e.shiftKey && key === 'v') return { kind: 'flipY' };
   if (e.shiftKey) return null;
   const tool = BY_KEY.get(key);
   return tool ? { kind: 'tool', tool } : null;
@@ -174,6 +188,16 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['To the back, to the front', `${MOD} Shift [  ]`],
       ['Lock or unlock', `${MOD} Shift L`],
       ['Deselect', 'Esc'],
+    ],
+  },
+  {
+    title: 'Organizing',
+    items: [
+      ['Group, ungroup', `${MOD} G, ${MOD} Shift G`],
+      ['Pick one thing in a group', 'Double-click it'],
+      ['Align left, right, top, bottom', `${MOD} Shift + arrows`],
+      ['Flip across, flip down', 'Shift H, Shift V'],
+      ['Move without snapping', `Hold ${MOD} while dragging`],
     ],
   },
   {

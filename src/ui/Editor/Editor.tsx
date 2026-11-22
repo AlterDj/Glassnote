@@ -62,6 +62,7 @@ import { Tutorial } from '../tutorial/Tutorial';
 import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
 import { Shortcuts } from '../menu/Shortcuts';
 import { FormatBar } from '../props/FormatBar';
+import { MagnetIcon } from '../props/styleIcons';
 import { shortcutFor, type ToolKey } from '../../engine/input/shortcuts';
 import { stashFor } from '../../engine/clipboard';
 import { MOD as MOD_KEY } from '../../engine/input/shortcuts';
@@ -512,6 +513,8 @@ function Chrome({
     engine.setTool(toolConfig(tools));
   }, [engine, tools]);
 
+  const snap = useSettings((s) => s.snap ?? true);
+  useEffect(() => engine.setSnapping(snap), [engine, snap]);
   const palm = useSettings((s) => s.palm);
   useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
   const neat = useSettings((s) => s.neat);
@@ -1352,9 +1355,28 @@ function MainMenu({
       <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
       <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
       <span className="main-menu__rule" />
+      <SnapItem />
       {onShortcuts && <MenuItem icon={<KeyboardIcon />} label="Keyboard shortcuts" onClick={onShortcuts} />}
       <MenuItem icon={<TutorialIcon />} label="Tutorial" onClick={onTutorial} />
     </motion.div>
+  );
+}
+
+/** Snapping to other things, on or off. */
+function SnapItem() {
+  const on = useSettings((s) => s.snap ?? true);
+  return (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      className="main-menu__item"
+      onClick={() => useSettings.getState().set({ snap: !on })}
+    >
+      <MagnetIcon />
+      <span>Snap to objects</span>
+      <span className="table-pop__check" data-on={on} aria-hidden="true" />
+    </button>
   );
 }
 

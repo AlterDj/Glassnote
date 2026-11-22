@@ -1,4 +1,5 @@
 import {
+  flipElement,
   hitElement,
   lassoHits,
   transformBox,
@@ -62,8 +63,8 @@ import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
 import { Renderer, type Cursor } from './render/renderer';
-import { frameFor, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
-import { cornerScale, handlePoint, isCorner, resizeBox, stretchable } from './resize';
+import { frameFor, tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
+import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from './resize';
 import { clipboardText, cloneElements, copyMarker, stashCopy } from './clipboard';
 import { shortcutFor } from './input/shortcuts';
 import { recognizeShape } from './shapes/recognize';
@@ -109,6 +110,7 @@ import {
   type ToolConfig,
 } from './types';
 import {
+  PAGE_INSET,
   activePages,
   backdropColor,
   fitOnto,
@@ -143,7 +145,9 @@ import {
   type BoxRect,
   type ZoomTarget,
 } from './zoomBox';
-import { stepOrder } from './arrange';
+import { alignMoves, distributeMoves, stepOrder, tidyMoves, type AlignHow, type Move } from './arrange';
+import { expandToGroups, inGroup, outerGroupOf, outOfGroup, unitsOf } from './groups';
+import { snapBox, snapPoint, snapTargets, type Guide, type SnapTargets } from './snap';
 import { markupOf, readMarkup, setAll, type MarkKey, type TextMark } from './richText';
 import { applyStyle, selectionStyle, STICKY_PRESETS, styleFrom, type SelectionStyle, type StylePatch } from './style';
 export type { SelectionStyle, StylePatch } from './style';
@@ -162,6 +166,11 @@ export interface SelectionInfo {
   table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string; typing: boolean } | null;
   /** What the selection has in common, so its options can show their current values. */
   style: SelectionStyle;
+  /** How many things move as one (a group counts once); whether any of them is a group. */
+  units: number;
+  grouped: boolean;
+  /** On a pages note: one thing can line up with its page. */
+  onPages: boolean;
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -302,6 +311,9 @@ const ROTATE_CURSOR =
 /** Whether one box lies wholly inside another. */
 const within = (a: Bounds, b: Bounds) => a.minX >= b.minX && a.minY >= b.minY && a.maxX <= b.maxX && a.maxY <= b.maxY;
 
+/** How close (screen px) an edge comes before it snaps. */
+const SNAP_PX = 6;
+
 const TAP_LENGTH = 10;
 /** A touch that ends this close (px) to where it began is a tap, however much it trembled. */
 const TAP_SLOP = 14;
@@ -339,6 +351,9 @@ interface Transforming {
   changed: boolean;
   /** Alt-dragging: these are copies, added to the page when the drag ends. */
   added?: Extract<Patch, { op: 'add' }>[];
+  /** What a move or a stretch can snap to, and where the moving things began. */
+  snap?: SnapTargets;
+  bounds0?: Bounds;
 }
 
 interface Editing {
@@ -528,7 +543,13 @@ export class Engine {
   private mousePan: { id: number; x: number; y: number } | null = null;
   private spaceHeld = false;
   /** Modifier keys, as the last pointer or key event had them. */
-  private keys = { shift: false, alt: false };
+  private keys = { shift: false, alt: false, ctrl: false };
+  /** The group stepped into with a double tap: its members are picked one at a time. */
+  private enteredGroup: string | null = null;
+  /** Snapping guides showing while something moves. */
+  private guides: Guide[] = [];
+  /** Whether moving and stretching snap to other things. */
+  private snapping = true;
   /** What kind of pointer the current touch is. */
   private downKind: PointerKind = 'touch';
   /** The rectangle a mouse is dragging out to select, in world units. */
@@ -1052,6 +1073,124 @@ export class Engine {
     }
   }
 
+  /** Turn snapping to other things on or off. */
+  setSnapping(on: boolean): void {
+    this.snapping = on;
+  }
+
+  /** What things other than these can snap to: the edges and middles of what is in view, and the pages. */
+  private snapTargetsBesides(moving: readonly SceneElement[]): SnapTargets {
+    const skip = new Set(moving.map((el) => el.id));
+    const view = { minX: this.camera.x, minY: this.camera.y, maxX: this.camera.x + this.width / this.camera.zoom, maxY: this.camera.y + this.height / this.camera.zoom };
+    const others: Bounds[] = [];
+    for (const el of this.scene.elements) {
+      if (skip.has(el.id) || (el.type === 'stroke' && el.anchor)) continue;
+      if (!intersects(boundsOf(el), view)) continue;
+      const b = tightBounds([el]);
+      if (b) others.push(b);
+    }
+    const extra: SnapTargets = { xs: [], ys: [] };
+    const setup = this.pages();
+    if (setup) {
+      for (const r of this.pageRects()) {
+        if (!intersects(r, view)) continue;
+        const inner = { minX: r.minX + PAGE_INSET, minY: r.minY + PAGE_INSET, maxX: r.maxX - PAGE_INSET, maxY: r.maxY - PAGE_INSET };
+        for (const x of [inner.minX, (r.minX + r.maxX) / 2, inner.maxX]) extra.xs.push({ at: x, lo: r.minY, hi: r.maxY });
+        for (const y of [inner.minY, (r.minY + r.maxY) / 2, inner.maxY]) extra.ys.push({ at: y, lo: r.minX, hi: r.maxX });
+      }
+    }
+    return snapTargets(others, extra);
+  }
+
+  /** The selection in the units that move together: each group once, each loose thing alone. */
+  private selectedUnits(): SceneElement[][] {
+    return unitsOf(this.selected().filter((el) => !(el.type === 'stroke' && el.anchor)));
+  }
+
+  /** Move each unit by its own amount, as one undo step (handwriting in tables comes along). */
+  private moveUnits(units: SceneElement[][], moves: Move[]): void {
+    const patches: Patch[] = [];
+    units.forEach((unit, i) => {
+      const m = moves[i];
+      if (!m || (Math.abs(m.dx) < 1e-6 && Math.abs(m.dy) < 1e-6)) return;
+      const sim = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: m.dx, dy: m.dy };
+      for (const el of this.withTableInk(unit)) {
+        const p = this.scene.replace(el, transformElement(el, sim));
+        if (p) patches.push(p);
+      }
+    });
+    if (patches.length === 0) return;
+    this.commit(patches);
+    this.refreshFrame();
+  }
+
+  /**
+   * Line the selection up: left edges, middles, right edges, tops, middles or bottoms.
+   * One thing on its own lines up with its page (on a pages note).
+   */
+  alignSelection(how: AlignHow): void {
+    if (this.state.selection?.locked) return;
+    const units = this.selectedUnits();
+    const boxes = units.map((u) => tightBounds(u)!);
+    let within: Bounds | undefined;
+    if (units.length === 1) {
+      const setup = this.pages();
+      if (!setup) return;
+      const r = pageRect(setup, pageOf(setup, this.pageTotal(setup), boxes[0]));
+      within = { minX: r.minX + PAGE_INSET, minY: r.minY + PAGE_INSET, maxX: r.maxX - PAGE_INSET, maxY: r.maxY - PAGE_INSET };
+    }
+    this.moveUnits(units, alignMoves(boxes, how, within));
+  }
+
+  /** Space the selection out evenly, across or down (three or more). */
+  distributeSelection(axis: 'x' | 'y'): void {
+    if (this.state.selection?.locked) return;
+    const units = this.selectedUnits();
+    if (units.length < 3) return;
+    this.moveUnits(units, distributeMoves(units.map((u) => tightBounds(u)!), axis));
+  }
+
+  /** Tidy the selection into an even grid, in reading order. */
+  tidySelection(): void {
+    if (this.state.selection?.locked) return;
+    const units = this.selectedUnits();
+    if (units.length < 2) return;
+    this.moveUnits(units, tidyMoves(units.map((u) => tightBounds(u)!), 16 / Math.max(0.25, Math.min(1, this.camera.zoom))));
+  }
+
+  /** Mirror the selection across or down, about its middle. */
+  flipSelection(axis: 'x' | 'y'): void {
+    if (this.state.selection?.locked) return;
+    const els = this.withTableInk(this.selected());
+    const b = tightBounds(els);
+    if (!b) return;
+    const cx = (b.minX + b.maxX) / 2;
+    const cy = (b.minY + b.maxY) / 2;
+    const patches: Patch[] = [];
+    for (const el of els) {
+      const p = this.scene.replace(el, flipElement(el, axis, cx, cy));
+      if (p) patches.push(p);
+    }
+    this.commit(patches);
+    this.refreshFrame();
+  }
+
+  /** Group the selection: from now on it is picked and moved as one. */
+  groupSelection(): void {
+    if (this.state.selection?.locked || this.selectedUnits().length < 2) return;
+    const gid = newId();
+    this.updateSelected((el) => (el.type === 'stroke' && el.anchor ? el : inGroup(el, gid)));
+    this.lastEvent = 'group';
+  }
+
+  /** Take the selection out of its outermost groups. */
+  ungroupSelection(): void {
+    if (this.state.selection?.locked) return;
+    this.enteredGroup = null;
+    this.updateSelected((el) => outOfGroup(el));
+    this.lastEvent = 'ungroup';
+  }
+
   /** Lock the selection, or unlock it if it is locked. */
   toggleLock(): void {
     if (this.selection.length === 0) return;
@@ -1229,8 +1368,16 @@ export class Engine {
   }
 
   private select(ids: string[]): void {
+    const g = this.enteredGroup;
+    if (g && !ids.some((id) => this.scene.byId(id)?.groupIds?.includes(g))) this.enteredGroup = null;
     this.selection = ids;
     this.refreshFrame();
+  }
+
+  /** What picking a thing selects: its whole outermost group, unless that group was stepped into. */
+  private pickIds(hit: SceneElement): string[] {
+    const id = hit.type === 'stroke' && hit.anchor ? hit.anchor.table : hit.id;
+    return expandToGroups([id], this.scene.elements, this.enteredGroup);
   }
 
   private refreshFrame(): void {
@@ -1335,6 +1482,7 @@ export class Engine {
           frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: locked ? false : this.sideHandles() } : null,
           marquee: this.marquee,
           outline: this.hoverOutline(),
+          guides: this.guides,
           laser: this.laserLayer(),
           ruler: this.ruler,
           hover: this.hover,
@@ -1465,6 +1613,9 @@ export class Engine {
             hasTextBoxes: els.some((el) => el.type === 'text'),
             table: this.tableInfo(els),
             style: selectionStyle(els),
+            units: unitsOf(els.filter((el) => !(el.type === 'stroke' && el.anchor))).length,
+            grouped: els.some((el) => !!el.groupIds?.length),
+            onPages: !!this.pages(),
           }
         : null;
     const s = this.state;
@@ -1473,7 +1624,9 @@ export class Engine {
       s.selection?.locked === selection?.locked &&
       s.selection?.allSticky === selection?.allSticky &&
       JSON.stringify(s.selection?.table ?? null) === JSON.stringify(selection?.table ?? null) &&
-      JSON.stringify(s.selection?.style ?? null) === JSON.stringify(selection?.style ?? null);
+      JSON.stringify(s.selection?.style ?? null) === JSON.stringify(selection?.style ?? null) &&
+      s.selection?.units === selection?.units &&
+      s.selection?.grouped === selection?.grouped;
     const canUndo = this.history.canUndo;
     const canRedo = this.history.canRedo;
     const isEmpty = this.scene.elements.length === 0;
@@ -1601,13 +1754,13 @@ export class Engine {
           // loop, which has to be able to start on top of writing; a mouse picks ink up too.
           const hit = this.topmostAt(w.x, w.y);
           if (hit && !hit.locked && (hit.type !== 'stroke' || mouse)) {
-            const id = hit.type === 'stroke' && hit.anchor ? hit.anchor.table : hit.id;
+            const ids = this.pickIds(hit);
             if (mouse && this.keys.shift) {
-              const had = this.selection.includes(id);
-              this.select(had ? this.selection.filter((s) => s !== id) : [...this.selection, id]);
+              const had = this.selection.includes(ids[0]);
+              this.select(had ? this.selection.filter((s) => !ids.includes(s)) : [...new Set([...this.selection, ...ids])]);
               if (had) return;
-            } else if (!this.selection.includes(id)) {
-              this.select([id]);
+            } else if (!ids.every((i) => this.selection.includes(i))) {
+              this.select(ids);
             }
             handle = 'move';
           }
@@ -1631,6 +1784,8 @@ export class Engine {
             frame0: this.frame,
             changed: false,
             added,
+            snap: this.snapping && handle !== 'rotate' ? this.snapTargetsBesides(originals) : undefined,
+            bounds0: tightBounds(originals) ?? undefined,
           };
         } else if (mouse && !this.keys.alt) {
           // A mouse drags out a rectangle; Shift adds what it takes to the selection.
@@ -1836,6 +1991,7 @@ export class Engine {
       this.transformTo(w.x, w.y);
       const t = this.transforming;
       this.transforming = null;
+      this.guides = [];
       this.lastEvent = t.mode;
       if (t.mode === 'move' && Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) {
         // It never really went anywhere: a tap, not a drag. Put it back exactly and treat
@@ -1874,7 +2030,8 @@ export class Engine {
         .filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor) && within(boundsOf(el), r))
         .map((el) => el.id);
       this.lastEvent = `rectangle (${ids.length})`;
-      this.select(m.add ? [...new Set([...this.selection, ...ids])] : ids);
+      const picked = expandToGroups(ids, this.scene.elements, this.enteredGroup);
+      this.select(m.add ? [...new Set([...this.selection, ...picked])] : picked);
       return;
     }
 
@@ -2229,6 +2386,7 @@ export class Engine {
     if (this.transforming) {
       const t = this.transforming;
       this.transforming = null;
+      this.guides = [];
       if (t.added) t.current.forEach((el) => this.scene.remove(el));
       else t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
       this.frame = t.frame0;
@@ -3317,7 +3475,16 @@ export class Engine {
       const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
       if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
     }
-    this.select([hit.id]);
+    const outer = outerGroupOf(hit);
+    if (again && outer && outer !== this.enteredGroup) {
+      // A second tap on a group steps into it: its members are picked one at a time.
+      this.select(this.pickIds(hit));
+      this.enteredGroup = outer;
+      this.select([hit.id]);
+      this.lastEvent = 'into the group';
+      return;
+    }
+    this.select(this.pickIds(hit));
     if (again && !hit.locked && (hit.type === 'text' || hit.type === 'sticky')) {
       this.startEditing(hit, false);
     } else if (again && !hit.locked && hit.type === 'table' && this.activeCell) {
@@ -3330,7 +3497,7 @@ export class Engine {
       .filter((el) => !el.locked && lassoHits(el, loop))
       .map((el) => el.id);
     this.lastEvent = `lasso (${ids.length})`;
-    this.select(ids);
+    this.select(expandToGroups(ids, this.scene.elements, this.enteredGroup));
   }
 
   private transformTo(x: number, y: number): void {
@@ -3339,7 +3506,17 @@ export class Engine {
     const o = t.frame0;
     let sim: Similarity;
     if (t.mode === 'move') {
-      sim = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: x - t.startX, dy: y - t.startY };
+      let dx = x - t.startX;
+      let dy = y - t.startY;
+      this.guides = [];
+      if (t.snap && t.bounds0 && !this.keys.ctrl) {
+        const b = t.bounds0;
+        const snapped = snapBox({ minX: b.minX + dx, minY: b.minY + dy, maxX: b.maxX + dx, maxY: b.maxY + dy }, t.snap, SNAP_PX / this.camera.zoom);
+        dx += snapped.dx;
+        dy += snapped.dy;
+        this.guides = snapped.guides;
+      }
+      sim = { ox: 0, oy: 0, scale: 1, rotation: 0, dx, dy };
     } else if (t.mode === 'rotate') {
       const turned =
         Math.atan2(y - o.cy, x - o.cx) - Math.atan2(t.startY - o.cy, t.startX - o.cx);
@@ -3352,7 +3529,17 @@ export class Engine {
         // frame is padded), so that offset is kept. Pictures keep their shape unless Shift.
         const grab = handlePoint(o, t.mode);
         const keep = one.type === 'image' ? !this.keys.shift : this.keys.shift;
-        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), { keepAspect: keep, fromCentre: this.keys.alt });
+        let hx = x - (t.startX - grab.x);
+        let hy = y - (t.startY - grab.y);
+        this.guides = [];
+        if (t.snap && o.rotation === 0 && !this.keys.ctrl) {
+          const [ax, ay] = HANDLE_DIR[t.mode];
+          const p = snapPoint(hx, hy, t.snap, SNAP_PX / this.camera.zoom, { x: ax !== 0, y: ay !== 0 });
+          hx = p.x;
+          hy = p.y;
+          this.guides = p.guides;
+        }
+        const nb = resizeBox(o, t.mode, hx, hy, { keepAspect: keep, fromCentre: this.keys.alt });
         const next = one.type === 'sticky' ? { ...one, scale: stickyScale(one), cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h } : { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
         this.scene.replace(t.current[0], next);
         t.current[0] = next;
@@ -4563,7 +4750,7 @@ export class Engine {
 
   private onPointerDown = (e: PointerEvent): void => {
     this.syncOrigin();
-    this.keys = { shift: e.shiftKey, alt: e.altKey };
+    this.keys = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
     if (this.editing) {
       // Touches inside the text field belong to it; a touch anywhere else finishes typing.
       if (!this.editing.field.contains(e.target as Node)) this.commitEditing();
@@ -4654,12 +4841,12 @@ export class Engine {
       const over = this.box && insideBox(this.box.rect, at.x, at.y);
       if (looksLikePen(e) && e.buttons === 0 && !over) this.penHover(e);
       else if (e.pointerType === 'mouse' && e.buttons === 0) {
-        this.keys = { shift: e.shiftKey, alt: e.altKey };
+        this.keys = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
         this.mouseHover(at.x, at.y);
       }
       return;
     }
-    this.keys = { shift: e.shiftKey, alt: e.altKey };
+    this.keys = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
 
     const hold = this.fingerHold;
     if (hold && hold.id === e.pointerId) {
@@ -4835,6 +5022,11 @@ export class Engine {
     if (!this.hoverId) return null;
     const el = this.scene.byId(this.hoverId);
     if (!el) return null;
+    const outer = outerGroupOf(el);
+    if (outer && outer !== this.enteredGroup) {
+      const b = tightBounds(this.scene.elements.filter((e) => e.groupIds?.includes(outer)));
+      if (b) return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX, h: b.maxY - b.minY, rotation: 0 };
+    }
     if (el.type !== 'stroke') return { cx: el.cx, cy: el.cy, w: el.w, h: el.h, rotation: el.rotation };
     const b = boundsOf(el);
     return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX, h: b.maxY - b.minY, rotation: 0 };
@@ -5008,14 +5200,13 @@ export class Engine {
     const onSelection = this.frame && handleAt(this.frame, this.camera, x, y, { reach: HANDLE_REACH_FINE });
     if (!onSelection) {
       const hit = this.topmostAt(w.x, w.y);
-      const id = hit ? (hit.type === 'stroke' && hit.anchor ? hit.anchor.table : hit.id) : null;
-      this.select(id ? [id] : []);
+      this.select(hit ? this.pickIds(hit) : []);
     }
     this.openMenu(x, y);
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    this.keys = { shift: e.shiftKey, alt: e.altKey };
+    this.keys = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
     if (this.editing) {
       if (e.key === 'Escape') this.commitEditing();
       return;
@@ -5092,6 +5283,16 @@ export class Engine {
       case 'deselect':
         if (has) this.select([]);
         return;
+      case 'group':
+        return run(free, () => this.groupSelection());
+      case 'ungroup':
+        return run(free, () => this.ungroupSelection());
+      case 'flipX':
+        return run(free, () => this.flipSelection('x'));
+      case 'flipY':
+        return run(free, () => this.flipSelection('y'));
+      case 'align':
+        return run(free, () => this.alignSelection(cut.how));
       case 'copyStyle':
         return run(has, () => this.copyStyle());
       case 'pasteStyle':
@@ -5103,7 +5304,7 @@ export class Engine {
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
-    this.keys = { shift: e.shiftKey, alt: e.altKey };
+    this.keys = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
     if (e.code === 'Space') {
       this.spaceHeld = false;
       this.refreshCursor();

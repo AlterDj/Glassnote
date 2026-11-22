@@ -54,10 +54,17 @@ import {
   FillSolidIcon,
   HeadIcon,
   StyleIcon,
+  AlignIcon,
+  DistributeIcon,
+  FlipIcon,
+  GroupIcon,
+  TidyIcon,
+  UngroupIcon,
   VAlignMiddleIcon,
   VAlignTopIcon,
 } from './styleIcons';
 import type { StylePatch } from '../../engine/style';
+import type { AlignHow } from '../../engine/arrange';
 import { MARK_KEYS, type MarkKey } from '../../engine/richText';
 import { MarkIcon, MARK_NAMES } from './FormatBar';
 import { TableSizePicker } from '../sheets/Sheets';
@@ -431,6 +438,14 @@ interface Parts {
 }
 
 const HEADS: Arrowhead[] = ['none', 'arrow', 'triangle', 'dot', 'bar'];
+const ALIGNS: [AlignHow, string][] = [
+  ['left', 'Align left'],
+  ['centerX', 'Centre across'],
+  ['right', 'Align right'],
+  ['top', 'Align top'],
+  ['centerY', 'Centre down'],
+  ['bottom', 'Align bottom'],
+];
 const HEAD_NAMES: Record<Arrowhead, string> = { none: 'No end', arrow: 'Arrow', triangle: 'Triangle', dot: 'Dot', bar: 'Bar' };
 const OPACITIES = [100, 80, 60, 40, 20];
 const TABLE_SIZES = [
@@ -612,7 +627,7 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
         </Section>
       )}
       {parts.align && (
-        <Section label="Align">
+        <Section label="Text align">
           <div className="props__pair">
             <IconChoice
               label="Align across"
@@ -803,6 +818,24 @@ function SelectionProps({ engine, selection }: { engine: Engine; selection: Sele
         }}
         apply={(p) => engine.setStyle(p)}
       />
+      {(selection.units > 1 || selection.onPages) && (
+        <Section label="Align">
+          <div className="icon-choice">
+            {ALIGNS.map(([how, label]) => (
+              <IconAction key={how} label={label} icon={<AlignIcon how={how} />} onPress={() => engine.alignSelection(how)} />
+            ))}
+          </div>
+        </Section>
+      )}
+      {selection.units > 2 && (
+        <Section label="Spacing">
+          <div className="icon-choice">
+            <IconAction label="Even gaps across" icon={<DistributeIcon axis="x" />} onPress={() => engine.distributeSelection('x')} />
+            <IconAction label="Even gaps down" icon={<DistributeIcon axis="y" />} onPress={() => engine.distributeSelection('y')} />
+            <IconAction label="Tidy into a grid" icon={<TidyIcon />} onPress={() => engine.tidySelection()} />
+          </div>
+        </Section>
+      )}
       <Section label="Layers">
         <div className="icon-choice">
           <IconAction label="To the back" icon={<BackIcon />} onPress={() => engine.sendToBack()} />
@@ -814,6 +847,10 @@ function SelectionProps({ engine, selection }: { engine: Engine; selection: Sele
       <Section label="Actions">
         <div className="icon-choice">
           <IconAction label="Duplicate" icon={<DuplicateIcon />} onPress={() => engine.duplicateSelection()} />
+          {selection.units > 1 && <IconAction label="Group" icon={<GroupIcon />} onPress={() => engine.groupSelection()} />}
+          {selection.grouped && <IconAction label="Ungroup" icon={<UngroupIcon />} onPress={() => engine.ungroupSelection()} />}
+          <IconAction label="Flip across" icon={<FlipIcon axis="x" />} onPress={() => engine.flipSelection('x')} />
+          <IconAction label="Flip down" icon={<FlipIcon axis="y" />} onPress={() => engine.flipSelection('y')} />
           <IconAction label="Copy style" icon={<StyleIcon />} onPress={() => engine.copyStyle()} />
           <IconAction label="Paste style" icon={<PasteIcon />} disabled={!engine.hasCopiedStyle()} onPress={() => engine.pasteStyle()} />
           <IconAction label="Lock" icon={<LockIcon />} onPress={() => engine.setSelectionLocked(true)} />
