@@ -152,7 +152,8 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
         ? `<clipPath id="${esc(clip)}"><rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" rx="${n(cornerRadius(el.w, el.h))}"/></clipPath>`
         : '';
       const clipped = el.round ? ` clip-path="url(#${esc(clip)})"` : '';
-      return `${open}${round}<image x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" preserveAspectRatio="none" href="${href}"${clipped}/></g>`;
+      const mirror = el.flipX || el.flipY ? ` transform="scale(${el.flipX ? -1 : 1} ${el.flipY ? -1 : 1})"` : '';
+      return `${open}${round}<g${clipped}><image x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" preserveAspectRatio="none" href="${href}"${mirror}/></g></g>`;
     }
     case 'table': {
       const L = layoutTable(el, src.measure);

@@ -125,3 +125,43 @@ export function lassoHits(el: SceneElement, poly: number[]): boolean {
   for (const [x, y] of boxCorners(el)) if (pointInPolygon(x, y, poly)) corners++;
   return corners >= 3;
 }
+
+/**
+ * A mirrored copy, flipped across (x) or down (y) about a line through (cx, cy). Ink,
+ * shapes and pictures mirror; text, notes and tables only move, so they still read.
+ */
+export function flipElement(el: SceneElement, axis: 'x' | 'y', cx: number, cy: number): SceneElement {
+  const mx = (x: number) => (axis === 'x' ? 2 * cx - x : x);
+  const my = (y: number) => (axis === 'y' ? 2 * cy - y : y);
+  if (el.type === 'stroke') {
+    const points = el.points.slice();
+    for (let i = 0; i < points.length; i += 3) {
+      points[i] = mx(points[i]);
+      points[i + 1] = my(points[i + 1]);
+    }
+    return { ...el, points };
+  }
+  const moved = { ...el, cx: mx(el.cx), cy: my(el.cy) };
+  switch (el.type) {
+    case 'shape': {
+      if (el.kind === 'line' || el.kind === 'arrow') {
+        // A line's turn is its direction: mirroring turns the direction itself.
+        return { ...moved, rotation: axis === 'x' ? Math.PI - el.rotation : -el.rotation } as SceneElement;
+      }
+      if (el.kind === 'triangle') {
+        // Its base stays at the bottom of its own frame: flipping down is a half turn too.
+        const apex = 1 - (el.apex ?? 0.5);
+        return { ...moved, apex, rotation: axis === 'x' ? -el.rotation : Math.PI - el.rotation } as SceneElement;
+      }
+      return { ...moved, rotation: -el.rotation } as SceneElement;
+    }
+    case 'image':
+      return {
+        ...moved,
+        rotation: -el.rotation,
+        ...(axis === 'x' ? { flipX: !el.flipX || undefined } : { flipY: !el.flipY || undefined }),
+      } as SceneElement;
+    default:
+      return moved as SceneElement;
+  }
+}

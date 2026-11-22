@@ -1,6 +1,6 @@
 import { boundsOf, boxCorners, toLocal, unionBounds } from './geometry';
 import { CORNERS, handlePoint, SIDES, type ResizeHandle } from './resize';
-import type { Box, SceneElement } from './types';
+import type { Bounds, Box, SceneElement } from './types';
 import type { Camera } from './viewport';
 
 export type Handle = 'move' | 'rotate' | ResizeHandle;
@@ -46,6 +46,19 @@ export function frameFor(elements: readonly SceneElement[]): Box | null {
     w: maxX - minX,
     h: maxY - minY,
     rotation: 0,
+  };
+}
+
+/** The upright box round some things, hugging ink rather than its generous bounds. */
+export function tightBounds(elements: readonly SceneElement[]): Bounds | null {
+  const f = frameFor(elements);
+  if (!f) return null;
+  const cs = boxCorners(f);
+  return {
+    minX: Math.min(...cs.map((c) => c[0])),
+    minY: Math.min(...cs.map((c) => c[1])),
+    maxX: Math.max(...cs.map((c) => c[0])),
+    maxY: Math.max(...cs.map((c) => c[1])),
   };
 }
 

@@ -3,6 +3,7 @@
 import { transformElement } from './elements';
 import { toTSV } from './table/edit';
 import { newId, type SceneElement } from './types';
+import { renameGroups } from './groups';
 
 /**
  * Copies of some things, moved by (dx, dy), each with a new id. Handwriting in a copied
@@ -17,7 +18,8 @@ export function cloneElements(
   const ids = new Map<string, string>();
   for (const el of els) ids.set(el.id, newId());
   const move = { ox: 0, oy: 0, scale: 1, rotation: 0, dx, dy };
-  const copies = els.map((el) => {
+  // Copies stay grouped among themselves, in groups of their own.
+  const copies = renameGroups(els, newId).map((el) => {
     const copy = { ...(dx || dy ? transformElement(el, move) : el), id: ids.get(el.id)!, locked: undefined } as SceneElement;
     if (copy.type === 'stroke' && copy.anchor) {
       const table = ids.get(copy.anchor.table);

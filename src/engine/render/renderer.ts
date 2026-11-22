@@ -33,6 +33,8 @@ export interface LiveLayer {
   marquee?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** An outline round what a resting mouse would pick, in world units. */
   outline?: Box | null;
+  /** Snapping guides, in world units. */
+  guides?: { axis: 'x' | 'y'; at: number; from: number; to: number }[];
   /** Laser-pointer trails: flat [x, y, …] in world units, each with its current strength 0–1. */
   laser?: { points: number[]; alpha: number }[];
   ruler?: Ruler | null;
@@ -244,6 +246,25 @@ export class Renderer {
       ctx.lineWidth = 1;
       ctx.strokeStyle = paperDark ? 'rgba(244, 244, 246, 0.45)' : 'rgba(27, 27, 31, 0.35)';
       ctx.stroke();
+    }
+
+    if (layer.guides?.length) {
+      ctx.strokeStyle = '#e5487a';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      for (const g of layer.guides) {
+        ctx.beginPath();
+        if (g.axis === 'x') {
+          const x = Math.round((g.at - cam.x) * cam.zoom) + 0.5;
+          ctx.moveTo(x, (g.from - cam.y) * cam.zoom - 8);
+          ctx.lineTo(x, (g.to - cam.y) * cam.zoom + 8);
+        } else {
+          const y = Math.round((g.at - cam.y) * cam.zoom) + 0.5;
+          ctx.moveTo((g.from - cam.x) * cam.zoom - 8, y);
+          ctx.lineTo((g.to - cam.x) * cam.zoom + 8, y);
+        }
+        ctx.stroke();
+      }
     }
 
     if (layer.marquee) {
