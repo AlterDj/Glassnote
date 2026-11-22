@@ -1,9 +1,9 @@
 import { motion } from 'motion/react';
-import { useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Engine, SelectionInfo } from '../../engine/engine';
-import { PENS, resolveColor } from '../../engine/pens';
-import { TEXT_FONTS, type TextFont } from '../../engine/text';
-import type { PenKind, SceneElement } from '../../engine/types';
+import { PENS } from '../../engine/pens';
+import { STICKY_TEXT_SIZES, TEXT_FONTS, type TextFont } from '../../engine/text';
+import type { Arrowhead, Dash, FillStyle, PenKind, SceneElement, ShapeStyle, StickySize, TextAlign } from '../../engine/types';
 import {
   FontGlyph,
   IconAction,
@@ -29,6 +29,7 @@ import {
   LettersIcon,
   LockIcon,
   NeatIcon,
+  PasteIcon,
   PenIcon,
   PlusIcon,
   PreciseEraseIcon,
@@ -38,7 +39,25 @@ import {
   UnlockIcon,
   WholeStrokeIcon,
 } from '../icons';
-import { HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS, type NamedColor } from '../palette';
+import { FILL_COLORS, HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS, type NamedColor } from '../palette';
+import { ColorPicker } from '../controls/ColorPicker';
+import {
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  DashDashedIcon,
+  DashDottedIcon,
+  DashSolidIcon,
+  EdgeRoundIcon,
+  EdgeSharpIcon,
+  FillSoftIcon,
+  FillSolidIcon,
+  HeadIcon,
+  StyleIcon,
+  VAlignMiddleIcon,
+  VAlignTopIcon,
+} from './styleIcons';
+import type { StylePatch } from '../../engine/style';
 import { TableSizePicker } from '../sheets/Sheets';
 import { LETTER_LANGS, useSettings } from '../state/settings';
 import {
@@ -53,7 +72,6 @@ import {
   WRITING_PENS,
   type AddKind,
 } from '../state/tools';
-import { SurfaceDark } from '../surface';
 
 /** Quick sizes for each pen, thin to bold; the slider below gives every size between. */
 const PEN_SIZES: Record<PenKind, number[]> = {
@@ -74,6 +92,7 @@ export const ADD_LABELS: Record<AddKind, string> = {
   text: 'Text',
   table: 'Table',
   rect: 'Rectangle',
+  diamond: 'Diamond',
   ellipse: 'Ellipse',
   triangle: 'Triangle',
   line: 'Line',
@@ -176,53 +195,53 @@ function SizeRow({
   );
 }
 
-/** Colour swatches, and (for inks) any colour mixed by hand, with the recent ones. */
+/** Colour swatches, "none" where it can be taken away, and more colours on demand. */
 function ColourRow({
   label,
   colors,
   value,
   onPick,
   mixed = false,
+  none,
 }: {
   label: string;
   colors: NamedColor[];
   value: string;
   onPick(color: string): void;
-  /** Offer any colour as well as the palette. */
+  /** Offer shades, a hex code and any colour as well as the palette. */
   mixed?: boolean;
+  /** A "none" swatch, and whether it is the choice. */
+  none?: { checked: boolean; pick(): void };
 }) {
-  const dark = useContext(SurfaceDark);
-  const { recentColors, rememberColor } = useTools();
+  const [more, setMore] = useState(false);
   const custom = !!value && !colors.some((c) => c.color === value);
   return (
     <Section label={label}>
-      <Swatches label={label} colors={colors} value={value} onPick={onPick} />
-      {mixed && (
-        <div className="swatch-row">
-          <label className="swatch swatch--custom" data-checked={custom} data-tip="Any colour">
-            <span className="visually-hidden">Choose any colour</span>
-            <input
-              type="color"
-              value={value ? resolveColor(value, dark) : '#000000'}
-              onChange={(e) => {
-                rememberColor(e.target.value);
-                onPick(e.target.value);
-              }}
-            />
-          </label>
-          {recentColors.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className="swatch"
-              aria-label={`Recent colour ${c}`}
-              aria-pressed={c === value}
-              style={{ background: c }}
-              onClick={() => onPick(c)}
-            />
-          ))}
-        </div>
-      )}
+      <Swatches label={label} colors={colors} value={value} onPick={onPick}>
+        {none && (
+          <button
+            type="button"
+            role="radio"
+            className="swatch swatch--fill swatch--none"
+            aria-checked={none.checked}
+            aria-label="None"
+            data-tip="None"
+            onClick={none.pick}
+          />
+        )}
+        {mixed && (
+          <button
+            type="button"
+            className="swatch swatch--custom"
+            data-checked={custom}
+            aria-expanded={more}
+            aria-label="More colours"
+            data-tip="More colours"
+            onClick={() => setMore((m) => !m)}
+          />
+        )}
+      </Swatches>
+      {mixed && more && <ColorPicker value={value} onPick={onPick} />}
     </Section>
   );
 }
@@ -365,34 +384,285 @@ function EraserProps() {
   );
 }
 
+/** What a look has, for the sections that show it. */
+interface Look {
+  color?: string;
+  noteColor?: string;
+  fill?: string | null;
+  fillStyle?: FillStyle;
+  dash?: Dash;
+  round?: boolean;
+  startHead?: Arrowhead;
+  endHead?: Arrowhead;
+  opacity?: number;
+  size?: number;
+  pen?: PenKind;
+  font?: TextFont;
+  fontSize?: number;
+  noteFontSize?: number | null;
+  weight?: number;
+  align?: TextAlign;
+  valign?: 'top' | 'middle';
+  noteSize?: StickySize;
+}
+
+/** Which sections to show. */
+interface Parts {
+  color?: string;
+  noteColor?: boolean;
+  fill?: boolean;
+  dash?: boolean;
+  edges?: boolean;
+  heads?: boolean;
+  shapeWidth?: boolean;
+  ink?: boolean;
+  font?: boolean;
+  textSize?: 'text' | 'note' | 'table';
+  weight?: boolean;
+  align?: boolean;
+  valign?: boolean;
+  noteSize?: boolean;
+  opacity?: boolean;
+}
+
+const HEADS: Arrowhead[] = ['none', 'arrow', 'triangle', 'dot', 'bar'];
+const HEAD_NAMES: Record<Arrowhead, string> = { none: 'No end', arrow: 'Arrow', triangle: 'Triangle', dot: 'Dot', bar: 'Bar' };
+const OPACITIES = [100, 80, 60, 40, 20];
+const TABLE_SIZES = [
+  { value: '12', label: 'S' },
+  { value: '15', label: 'M' },
+  { value: '20', label: 'L' },
+  { value: '26', label: 'XL' },
+];
+const NOTE_TEXT = [
+  { value: 'auto', label: 'Fit' },
+  ...STICKY_TEXT_SIZES.map((v, i) => ({ value: String(v), label: ['S', 'M', 'L'][i] })),
+];
+const NOTE_SIZES: { value: StickySize; label: string }[] = [
+  { value: 'S', label: 'S' },
+  { value: 'M', label: 'M' },
+  { value: 'L', label: 'L' },
+  { value: 'wide', label: 'Wide' },
+];
+const letters = <T extends string>(o: { value: T; label: string }, name: string): IconOption<T> => ({
+  value: o.value,
+  label: `${name} ${o.label}`,
+  icon: <FontGlyph family="inherit" weight={650} text={o.label} scale={o.label.length > 2 ? 0.62 : 0.82} />,
+});
+
+/**
+ * The style sections, in Excalidraw's order: stroke, background, fill, width, stroke
+ * style, edges, arrowheads, font, size, align, opacity. Shared by the tools (where a
+ * choice sets how new things look) and the selection (where it restyles them).
+ */
+function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply(p: StylePatch): void }) {
+  return (
+    <>
+      {parts.color && <ColourRow label={parts.color} colors={INK_COLORS} value={look.color ?? ''} onPick={(color) => apply({ color })} mixed />}
+      {parts.noteColor && (
+        <ColourRow label="Note colour" colors={STICKY_COLORS} value={look.noteColor ?? ''} onPick={(noteColor) => apply({ noteColor })} mixed />
+      )}
+      {parts.fill && (
+        <ColourRow
+          label="Background"
+          colors={FILL_COLORS}
+          value={look.fill ?? ''}
+          onPick={(fill) => apply({ fill })}
+          none={{ checked: look.fill === null, pick: () => apply({ fill: null }) }}
+          mixed
+        />
+      )}
+      {parts.fill && look.fill && (
+        <Section label="Fill">
+          <IconChoice
+            label="Fill"
+            value={look.fillStyle ?? ''}
+            options={[
+              { value: 'solid', label: 'Solid', icon: <FillSolidIcon /> },
+              { value: 'soft', label: 'See-through', icon: <FillSoftIcon /> },
+            ]}
+            onChange={(fillStyle) => apply({ fillStyle })}
+          />
+        </Section>
+      )}
+      {parts.ink && (
+        <Section label="Pen">
+          <IconChoice
+            label="Pen"
+            value={look.pen && look.pen !== 'highlighter' ? look.pen : ''}
+            options={WRITING_PENS.map((k) => ({ value: k, label: PENS[k].label, icon: <PenIcon kind={k} /> }))}
+            onChange={(pen) => apply({ pen })}
+          />
+        </Section>
+      )}
+      {(parts.shapeWidth || parts.ink) && (
+        <PresetRow
+          label="Stroke width"
+          presets={parts.ink && look.pen ? PEN_SIZES[look.pen] : SHAPE_SIZES}
+          value={look.size}
+          onChange={(size) => apply({ size })}
+        />
+      )}
+      {parts.dash && (
+        <Section label="Stroke style">
+          <IconChoice
+            label="Stroke style"
+            value={look.dash ?? ''}
+            options={[
+              { value: 'solid', label: 'Solid', icon: <DashSolidIcon /> },
+              { value: 'dashed', label: 'Dashed', icon: <DashDashedIcon /> },
+              { value: 'dotted', label: 'Dotted', icon: <DashDottedIcon /> },
+            ]}
+            onChange={(dash) => apply({ dash })}
+          />
+        </Section>
+      )}
+      {parts.edges && (
+        <Section label="Edges">
+          <IconChoice
+            label="Edges"
+            value={look.round === undefined ? '' : look.round ? 'round' : 'sharp'}
+            options={[
+              { value: 'sharp', label: 'Sharp', icon: <EdgeSharpIcon /> },
+              { value: 'round', label: 'Round', icon: <EdgeRoundIcon /> },
+            ]}
+            onChange={(v) => apply({ round: v === 'round' })}
+          />
+        </Section>
+      )}
+      {parts.heads && (
+        <Section label="Arrowheads">
+          <IconChoice
+            label="Start"
+            value={look.startHead ?? ''}
+            options={HEADS.map((h) => ({ value: h, label: `Start: ${HEAD_NAMES[h]}`, icon: <HeadIcon kind={h} end={false} /> }))}
+            onChange={(startHead) => apply({ startHead })}
+          />
+          <IconChoice
+            label="End"
+            value={look.endHead ?? ''}
+            options={HEADS.map((h) => ({ value: h, label: `End: ${HEAD_NAMES[h]}`, icon: <HeadIcon kind={h} end /> }))}
+            onChange={(endHead) => apply({ endHead })}
+          />
+        </Section>
+      )}
+      {parts.font && (
+        <Section label="Font">
+          <IconChoice label="Font" value={look.font ?? ''} options={FONT_OPTIONS} onChange={(font) => apply({ font })} />
+        </Section>
+      )}
+      {parts.textSize === 'text' && (
+        <Section label="Text size">
+          <IconChoice
+            label="Text size"
+            value={look.fontSize !== undefined ? String(look.fontSize) : ''}
+            options={TEXT_SIZE_OPTIONS}
+            onChange={(v) => apply({ fontSize: Number(v) })}
+          />
+        </Section>
+      )}
+      {parts.textSize === 'table' && (
+        <Section label="Text size">
+          <IconChoice
+            label="Text size"
+            value={look.fontSize !== undefined ? String(look.fontSize) : ''}
+            options={TABLE_SIZES.map((o) => letters(o, 'Size'))}
+            onChange={(v) => apply({ fontSize: Number(v) })}
+          />
+        </Section>
+      )}
+      {parts.textSize === 'note' && (
+        <Section label="Text size">
+          <IconChoice
+            label="Text size"
+            value={look.noteFontSize === undefined ? '' : look.noteFontSize === null ? 'auto' : String(look.noteFontSize)}
+            options={NOTE_TEXT.map((o) => letters(o, o.value === 'auto' ? 'Shrink to' : 'Size'))}
+            onChange={(v) => apply({ fontSize: v === 'auto' ? null : Number(v) })}
+          />
+        </Section>
+      )}
+      {parts.weight && (
+        <Section label="Weight">
+          <IconChoice
+            label="Weight"
+            value={look.weight !== undefined ? String(look.weight) : ''}
+            options={WEIGHT_OPTIONS}
+            onChange={(v) => apply({ weight: Number(v) })}
+          />
+        </Section>
+      )}
+      {parts.align && (
+        <Section label="Align">
+          <div className="props__pair">
+            <IconChoice
+              label="Align across"
+              value={look.align ?? ''}
+              options={[
+                { value: 'left', label: 'Left', icon: <AlignLeftIcon /> },
+                { value: 'center', label: 'Centre', icon: <AlignCenterIcon /> },
+                { value: 'right', label: 'Right', icon: <AlignRightIcon /> },
+              ]}
+              onChange={(align) => apply({ align })}
+            />
+            {parts.valign && (
+              <IconChoice
+                label="Align down"
+                value={look.valign ?? ''}
+                options={[
+                  { value: 'top', label: 'Top', icon: <VAlignTopIcon /> },
+                  { value: 'middle', label: 'Middle', icon: <VAlignMiddleIcon /> },
+                ]}
+                onChange={(valign) => apply({ valign })}
+              />
+            )}
+          </div>
+        </Section>
+      )}
+      {parts.noteSize && (
+        <Section label="Note size">
+          <IconChoice
+            label="Note size"
+            value={look.noteSize ?? ''}
+            options={NOTE_SIZES.map((o) => letters(o, 'Note'))}
+            onChange={(noteSize) => apply({ noteSize })}
+          />
+        </Section>
+      )}
+      {parts.opacity && (
+        <Section label="Opacity">
+          <IconChoice
+            label="Opacity"
+            value={look.opacity !== undefined ? String(Math.round(look.opacity * 100)) : ''}
+            options={OPACITIES.map((v) => ({
+              value: String(v),
+              label: `${v}%`,
+              icon: <FontGlyph family="inherit" weight={600} text={String(v)} scale={0.66} />,
+            }))}
+            onChange={(v) => apply({ opacity: Number(v) / 100 })}
+          />
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** Quick sizes only: for a selection, where each choice is one undo step. */
+function PresetRow({ label, presets, value, onChange }: { label: string; presets: number[]; value?: number; onChange(v: number): void }) {
+  const at = value === undefined ? -1 : presets.findIndex((p) => Math.abs(p - value) < 0.01);
+  return (
+    <Section label={label}>
+      <IconChoice
+        label={label}
+        value={at >= 0 ? String(at) : ''}
+        options={presets.map((_, i) => ({ value: String(i), label: SIZE_NAMES[i], icon: <SizeGlyph width={GLYPH_WIDTHS[i]} /> }))}
+        onChange={(v) => onChange(presets[Number(v)])}
+      />
+    </Section>
+  );
+}
+
 function AddProps() {
   const t = useTools();
-  if (t.addKind === 'sticky') {
-    return (
-      <>
-        <ColourRow label="Note colour" colors={STICKY_COLORS} value={t.stickyColor} onPick={t.setStickyColor} />
-        <Section label="Font">
-          <IconChoice label="Font" value={t.stickyFont} options={FONT_OPTIONS} onChange={t.setStickyFont} />
-        </Section>
-      </>
-    );
-  }
-  if (t.addKind === 'text') {
-    return (
-      <>
-        <ColourRow label="Colour" colors={INK_COLORS} value={t.penColor} onPick={(c) => t.setPenColor(c)} mixed />
-        <Section label="Font">
-          <IconChoice label="Font" value={t.textFont} options={FONT_OPTIONS} onChange={t.setTextFont} />
-        </Section>
-        <Section label="Text size">
-          <IconChoice label="Text size" value={String(t.textSize)} options={TEXT_SIZE_OPTIONS} onChange={(v) => t.setTextSize(Number(v))} />
-        </Section>
-        <Section label="Weight">
-          <IconChoice label="Weight" value={String(t.textWeight)} options={WEIGHT_OPTIONS} onChange={(v) => t.setTextWeight(Number(v))} />
-        </Section>
-      </>
-    );
-  }
   if (t.addKind === 'table') {
     return (
       <Section label="Size">
@@ -400,13 +670,74 @@ function AddProps() {
       </Section>
     );
   }
+  if (t.addKind === 'sticky') {
+    const n: { size: StickySize; weight: number; align: TextAlign; fontSize: number | null } = Object.assign(
+      { size: 'M', weight: 450, align: 'left', fontSize: null },
+      t.sticky,
+    );
+    return (
+      <StyleSections
+        look={{ noteColor: t.stickyColor, font: t.stickyFont, noteSize: n.size, noteFontSize: n.fontSize, weight: n.weight, align: n.align }}
+        parts={{ noteColor: true, font: true, noteSize: true, textSize: 'note', weight: true, align: true }}
+        apply={(p) => {
+          if (p.noteColor) t.setStickyColor(p.noteColor);
+          if (p.font) t.setStickyFont(p.font);
+          const patch: Partial<typeof n> = {};
+          if (p.noteSize) patch.size = p.noteSize;
+          if (p.fontSize !== undefined) patch.fontSize = p.fontSize;
+          if (p.weight) patch.weight = p.weight;
+          if (p.align) patch.align = p.align;
+          if (Object.keys(patch).length) t.setStickyStyle(patch);
+        }}
+      />
+    );
+  }
+  if (t.addKind === 'text') {
+    return (
+      <StyleSections
+        look={{ color: t.penColor, font: t.textFont, fontSize: t.textSize, weight: t.textWeight, align: t.textAlign ?? 'left' }}
+        parts={{ color: 'Colour', font: true, textSize: 'text', weight: true, align: true }}
+        apply={(p) => {
+          if (p.color) t.setPenColor(p.color);
+          if (p.font) t.setTextFont(p.font);
+          if (p.fontSize) t.setTextSize(p.fontSize);
+          if (p.weight) t.setTextWeight(p.weight);
+          if (p.align) t.setTextAlign(p.align);
+        }}
+      />
+    );
+  }
+  const kind = isShapeKind(t.addKind) ? t.addKind : 'rect';
+  const line = kind === 'line' || kind === 'arrow';
+  const s = t.shapeStyle ?? {};
   return (
     <>
       <Section label="Shape">
         <IconChoice label="Shape" value={isShapeKind(t.addKind) ? t.addKind : ''} options={SHAPE_OPTIONS} onChange={t.setAddKind} />
       </Section>
-      <ColourRow label="Stroke" colors={INK_COLORS} value={t.penColor} onPick={(c) => t.setPenColor(c)} mixed />
-      <SizeRow label="Stroke width" presets={SHAPE_SIZES} value={t.shapeSize} min={1} max={10} onChange={t.setShapeSize} />
+      <StyleSections
+        look={{
+          color: t.penColor,
+          fill: s.fill ?? null,
+          fillStyle: s.fillStyle ?? 'solid',
+          dash: s.dash ?? 'solid',
+          round: !!s.round,
+          startHead: s.startHead ?? 'none',
+          endHead: s.endHead ?? (kind === 'arrow' ? 'arrow' : 'none'),
+          size: t.shapeSize,
+          opacity: s.opacity ?? 1,
+        }}
+        parts={{ color: 'Stroke', fill: !line, dash: true, edges: !line && kind !== 'ellipse', heads: line, opacity: true }}
+        apply={(p) => {
+          if (p.color) t.setPenColor(p.color);
+          if (p.size) t.setShapeSize(p.size);
+          const { color: _c, size: _s, fill, ...rest } = p;
+          const patch: Partial<ShapeStyle> = { ...rest };
+          if (fill !== undefined) patch.fill = fill ?? undefined;
+          if (Object.keys(patch).length) t.setShapeStyle(patch);
+        }}
+      />
+      <SizeSlider label="Stroke width" hideLabel value={t.shapeSize} min={1} max={10} onChange={t.setShapeSize} />
     </>
   );
 }
@@ -422,40 +753,35 @@ function SelectionProps({ engine, selection }: { engine: Engine; selection: Sele
       </Section>
     );
   }
-  const colourable = style.types.some((k) => k !== 'image');
+  const has = (k: SceneElement['type']) => style.types.includes(k);
+  const closed = style.shapes.some((k) => k !== 'line' && k !== 'arrow');
+  const lines = style.shapes.some((k) => k === 'line' || k === 'arrow');
+  const roundable = style.shapes.some((k) => k !== 'line' && k !== 'arrow' && k !== 'ellipse') || has('image');
+  const onlyShapes = style.types.every((k) => k === 'shape');
+  const textual = has('text') || has('sticky') || has('table');
   return (
     <>
-      {colourable &&
-        (selection.allSticky ? (
-          <ColourRow label="Note colour" colors={STICKY_COLORS} value={style.color ?? ''} onPick={(c) => engine.recolorSelection(c)} />
-        ) : (
-          <ColourRow label="Colour" colors={INK_COLORS} value={style.color ?? ''} onPick={(c) => engine.recolorSelection(c)} mixed />
-        ))}
-      {selection.hasText && (
-        <Section label="Font">
-          <IconChoice label="Font" value={style.font ?? ''} options={FONT_OPTIONS} onChange={(font) => engine.setTextStyle({ font })} />
-        </Section>
-      )}
-      {selection.hasTextBoxes && (
-        <>
-          <Section label="Text size">
-            <IconChoice
-              label="Text size"
-              value={style.fontSize !== undefined ? String(style.fontSize) : ''}
-              options={TEXT_SIZE_OPTIONS}
-              onChange={(v) => engine.setTextStyle({ fontSize: Number(v) })}
-            />
-          </Section>
-          <Section label="Weight">
-            <IconChoice
-              label="Weight"
-              value={style.weight !== undefined ? String(style.weight) : ''}
-              options={WEIGHT_OPTIONS}
-              onChange={(v) => engine.setTextStyle({ weight: Number(v) })}
-            />
-          </Section>
-        </>
-      )}
+      <StyleSections
+        look={style}
+        parts={{
+          color: has('stroke') || has('shape') || has('text') || has('table') ? (onlyShapes ? 'Stroke' : 'Colour') : undefined,
+          noteColor: has('sticky'),
+          fill: closed,
+          shapeWidth: has('shape') && !has('stroke'),
+          ink: has('stroke') && !has('shape'),
+          dash: has('shape'),
+          edges: roundable,
+          heads: lines,
+          font: textual,
+          textSize: style.types.length === 1 ? ({ text: 'text', sticky: 'note', table: 'table' } as Record<string, Parts['textSize']>)[style.types[0]] : undefined,
+          weight: (has('text') || has('sticky')) && !has('table'),
+          align: (has('text') || has('sticky')) && !has('table'),
+          valign: style.types.length === 1 && has('sticky'),
+          noteSize: style.types.length === 1 && has('sticky'),
+          opacity: true,
+        }}
+        apply={(p) => engine.setStyle(p)}
+      />
       <Section label="Layers">
         <div className="icon-choice">
           <IconAction label="To the back" icon={<BackIcon />} onPress={() => engine.sendToBack()} />
@@ -467,6 +793,8 @@ function SelectionProps({ engine, selection }: { engine: Engine; selection: Sele
       <Section label="Actions">
         <div className="icon-choice">
           <IconAction label="Duplicate" icon={<DuplicateIcon />} onPress={() => engine.duplicateSelection()} />
+          <IconAction label="Copy style" icon={<StyleIcon />} onPress={() => engine.copyStyle()} />
+          <IconAction label="Paste style" icon={<PasteIcon />} disabled={!engine.hasCopiedStyle()} onPress={() => engine.pasteStyle()} />
           <IconAction label="Lock" icon={<LockIcon />} onPress={() => engine.setSelectionLocked(true)} />
           <IconAction label="Delete" icon={<TrashIcon />} danger onPress={() => engine.deleteSelection()} />
         </div>

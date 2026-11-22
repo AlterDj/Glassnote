@@ -83,7 +83,7 @@ export function handleAt(
   cam: Camera,
   sx: number,
   sy: number,
-  opts: { sides?: boolean; reach?: number } = {},
+  opts: { sides?: boolean | 'ew'; reach?: number } = {},
 ): Handle | null {
   const reach = opts.reach ?? HANDLE_REACH;
   const f = frameOnScreen(frame, cam);
@@ -93,6 +93,7 @@ export function handleAt(
   // Side handles only where the frame is long enough for them not to crowd the corners.
   if (opts.sides) {
     for (const h of SIDES) {
+      if (opts.sides === 'ew' && (h === 'n' || h === 's')) continue;
       const along = h === 'n' || h === 's' ? f.box.w : f.box.h;
       if (along > reach * 3 && near(f.handles[h])) return h;
     }

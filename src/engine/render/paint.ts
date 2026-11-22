@@ -1,5 +1,7 @@
 import { PENS, resolveColor } from '../pens';
-import { canvasMeasure, fitSticky, fontFor, LINE_HEIGHT, STICKY_SIZE, styleOf, type TextStyle } from '../text';
+import { alignX, canvasMeasure, fontFor, layoutText, LINE_HEIGHT, stickyInk, stickyLayout, stickyScale, styleOf, type TextStyle } from '../text';
+import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData, SOFT_FILL, withAlpha } from '../shapeGeometry';
+import type { TextAlign } from '../types';
 import type {
   BoxElement,
   ImageElement,
@@ -68,14 +70,14 @@ function grainPattern(ctx: CanvasRenderingContext2D, color: string): CanvasPatte
  */
 export function paintStroke(
   ctx: CanvasRenderingContext2D,
-  el: Pick<StrokeElement, 'pen' | 'color'>,
+  el: Pick<StrokeElement, 'pen' | 'color' | 'opacity'>,
   path: Path2D,
   paperDark: boolean,
   blend = true,
 ): void {
   const spec = PENS[el.pen];
   const color = resolveColor(el.color, paperDark);
-  ctx.globalAlpha = spec.opacity;
+  ctx.globalAlpha = spec.opacity * (el.opacity ?? 1);
   if (spec.tints && blend) ctx.globalCompositeOperation = paperDark ? 'screen' : 'multiply';
   ctx.fillStyle = spec.grain ? grainPattern(ctx, color) : color;
   ctx.fill(path);
@@ -182,46 +184,43 @@ function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintE
   );
 }
 
-function shapePath(ctx: CanvasRenderingContext2D, el: ShapeElement): void {
-  const hw = el.w / 2;
-  const hh = el.h / 2;
-  ctx.beginPath();
-  switch (el.kind) {
-    case 'rect':
-      ctx.rect(-hw, -hh, el.w, el.h);
-      break;
-    case 'ellipse':
-      ctx.ellipse(0, 0, Math.max(hw, 0.01), Math.max(hh, 0.01), 0, 0, Math.PI * 2);
-      break;
-    case 'triangle':
-      ctx.moveTo(-hw, hh);
-      ctx.lineTo(hw, hh);
-      ctx.lineTo(-hw + (el.apex ?? 0.5) * el.w, -hh);
-      ctx.closePath();
-      break;
-    case 'line':
-    case 'arrow': {
-      ctx.moveTo(-hw, 0);
-      ctx.lineTo(hw, 0);
-      if (el.kind === 'arrow') {
-        const head = Math.min(el.w * 0.45, Math.max(10, el.size * 4.5));
-        const spread = head * 0.55;
-        ctx.moveTo(hw - head, -spread);
-        ctx.lineTo(hw, 0);
-        ctx.lineTo(hw - head, spread);
-      }
-      break;
-    }
-  }
+/** A closed shape's fill colour as drawn, or null for none. */
+export function shapeFill(el: ShapeElement, paperDark: boolean): string | null {
+  if (!el.fill || isLineKind(el.kind)) return null;
+  const color = resolveColor(el.fill, paperDark);
+  return el.fillStyle === 'soft' ? withAlpha(color, SOFT_FILL) : color;
 }
 
 function paintShape(ctx: CanvasRenderingContext2D, el: ShapeElement, env: PaintEnv): void {
-  shapePath(ctx, el);
-  ctx.strokeStyle = resolveColor(el.color, env.paperDark);
+  const ink = resolveColor(el.color, env.paperDark);
+  ctx.strokeStyle = ink;
   ctx.lineWidth = el.size;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.stroke();
+  if (isLineKind(el.kind)) {
+    ctx.setLineDash(dashPattern(el.dash, el.size));
+    ctx.stroke(new Path2D(shaftData(el)));
+    ctx.setLineDash([]);
+    // Heads are always solid, whatever the line.
+    for (const head of headsData(el)) {
+      const p = new Path2D(head.d);
+      if (head.fill) {
+        ctx.fillStyle = ink;
+        ctx.fill(p);
+      }
+      ctx.stroke(p);
+    }
+    return;
+  }
+  const path = new Path2D(outlineData(el));
+  const fill = shapeFill(el, env.paperDark);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill(path);
+  }
+  ctx.setLineDash(dashPattern(el.dash, el.size));
+  ctx.stroke(path);
+  ctx.setLineDash([]);
 }
 
 function paintLines(
@@ -231,22 +230,27 @@ function paintLines(
   left: number,
   top: number,
   style: TextStyle,
+  align: TextAlign = 'left',
+  width = 0,
 ): void {
   ctx.font = fontFor(fontSize, style);
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
+  ctx.textAlign = align;
+  const x = alignX(align, left, width);
   const lineHeight = fontSize * LINE_HEIGHT;
-  lines.forEach((line, i) => ctx.fillText(line, left, top + lineHeight * (i + 0.5)));
+  lines.forEach((line, i) => ctx.fillText(line, x, top + lineHeight * (i + 0.5)));
+  ctx.textAlign = 'left';
 }
 
 function paintText(ctx: CanvasRenderingContext2D, el: TextElement, env: PaintEnv): void {
   if (env.editingId === el.id) return;
   ctx.fillStyle = resolveColor(el.color, env.paperDark);
-  paintLines(ctx, el.text.split('\n'), el.fontSize, -el.w / 2, -el.h / 2, styleOf(el));
+  const { lines } = layoutText(el, canvasMeasure);
+  paintLines(ctx, lines, el.fontSize, -el.w / 2, -el.h / 2, styleOf(el), el.align, el.w);
 }
 
 function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: PaintEnv): void {
-  const k = el.w / STICKY_SIZE;
+  const k = stickyScale(el);
   // A soft shadow below the note lifts it off the page.
   ctx.shadowColor = 'rgba(20, 22, 34, 0.22)';
   ctx.shadowBlur = 10 * k;
@@ -261,13 +265,26 @@ function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: Pain
 
   if (env.editingId === el.id || !el.text) return;
   const style = styleOf(el);
-  const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style);
-  ctx.fillStyle = 'rgba(27, 27, 31, 0.9)';
-  paintLines(ctx, fit.lines, fit.fontSize, -el.w / 2 + fit.pad, -el.h / 2 + fit.pad, style);
+  const fit = stickyLayout(el, canvasMeasure);
+  const textH = fit.lines.length * fit.fontSize * LINE_HEIGHT;
+  const top = el.valign === 'middle' ? Math.max(-textH / 2, -el.h / 2 + fit.pad) : -el.h / 2 + fit.pad;
+  ctx.save();
+  // A set size may write more than the note holds: what does not fit is cut at its edge.
+  ctx.beginPath();
+  ctx.rect(-el.w / 2, -el.h / 2, el.w, el.h);
+  ctx.clip();
+  ctx.fillStyle = stickyInk(el.color);
+  paintLines(ctx, fit.lines, fit.fontSize, -el.w / 2 + fit.pad, top, style, el.align, el.w - fit.pad * 2);
+  ctx.restore();
 }
 
 function paintImage(ctx: CanvasRenderingContext2D, el: ImageElement, env: PaintEnv): void {
   const picture = env.image(el.assetId);
+  if (el.round) {
+    ctx.beginPath();
+    ctx.roundRect(-el.w / 2, -el.h / 2, el.w, el.h, cornerRadius(el.w, el.h));
+    ctx.clip();
+  }
   if (picture) {
     ctx.drawImage(picture, -el.w / 2, -el.h / 2, el.w, el.h);
   } else {
@@ -281,6 +298,7 @@ export function paintBox(ctx: CanvasRenderingContext2D, el: BoxElement, env: Pai
   ctx.save();
   ctx.translate(el.cx, el.cy);
   if (el.rotation) ctx.rotate(el.rotation);
+  if (el.opacity !== undefined && el.opacity < 1) ctx.globalAlpha = Math.max(0, el.opacity);
   switch (el.type) {
     case 'shape':
       paintShape(ctx, el, env);

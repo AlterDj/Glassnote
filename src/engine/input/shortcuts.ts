@@ -20,6 +20,7 @@ export type ToolKey =
   | 'highlighter'
   | 'eraser'
   | 'rect'
+  | 'diamond'
   | 'ellipse'
   | 'arrow'
   | 'line'
@@ -49,7 +50,9 @@ export type Shortcut =
   | { kind: 'lock' }
   | { kind: 'nudge'; dx: number; dy: number }
   | { kind: 'edit' }
-  | { kind: 'deselect' };
+  | { kind: 'deselect' }
+  | { kind: 'copyStyle' }
+  | { kind: 'pasteStyle' };
 
 /** The letter (and number) for each tool. */
 export const TOOL_KEYS: Record<ToolKey, string[]> = {
@@ -59,6 +62,7 @@ export const TOOL_KEYS: Record<ToolKey, string[]> = {
   highlighter: ['i'],
   eraser: ['e', '0'],
   rect: ['r', '2'],
+  diamond: ['d', '3'],
   ellipse: ['o', '4'],
   arrow: ['a', '5'],
   line: ['l', '6'],
@@ -80,6 +84,11 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
+  if (ctrl && e.altKey && !e.shiftKey) {
+    if (key === 'c' || e.code === 'KeyC') return { kind: 'copyStyle' };
+    if (key === 'v' || e.code === 'KeyV') return { kind: 'pasteStyle' };
+    return null;
+  }
   if (ctrl && !e.altKey) {
     if (key === 'z') return { kind: e.shiftKey ? 'redo' : 'undo' };
     if (key === 'y') return { kind: 'redo' };
@@ -137,6 +146,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Highlighter', 'I'],
       ['Eraser', 'E or 0'],
       ['Rectangle', 'R or 2'],
+      ['Diamond', 'D or 3'],
       ['Ellipse', 'O or 4'],
       ['Arrow', 'A or 5'],
       ['Line', 'L or 6'],
@@ -154,6 +164,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Redo', `${MOD} Shift Z  or  ${MOD} Y`],
       ['Cut, copy, paste', `${MOD} X, C, V`],
       ['Duplicate', `${MOD} D, or Alt + drag`],
+      ['Copy and paste a style', `${MOD} Alt C, V`],
       ['Select all', `${MOD} A`],
       ['Add to the selection', 'Shift + click'],
       ['Delete', 'Delete'],

@@ -70,6 +70,9 @@ import { recognizeShape } from './shapes/recognize';
 import {
   canvasMeasure,
   fitSticky,
+  layoutText,
+  stickyInk,
+  stickyScale,
   drawnSize,
   forgetMeasurements,
   styleOf,
@@ -78,7 +81,6 @@ import {
   LINE_HEIGHT,
   measureTextBox,
   wrapText,
-  STICKY_SIZE,
 } from './text';
 import { erasePartial, strokeHit } from './tools/eraser';
 import {
@@ -98,6 +100,7 @@ import {
   type Paper,
   type SceneElement,
   type ShapeElement,
+  type ShapeStyle,
   type StickyElement,
   type StrokeElement,
   type TableCell,
@@ -141,6 +144,8 @@ import {
   type ZoomTarget,
 } from './zoomBox';
 import { stepOrder } from './arrange';
+import { applyStyle, selectionStyle, STICKY_PRESETS, styleFrom, type SelectionStyle, type StylePatch } from './style';
+export type { SelectionStyle, StylePatch } from './style';
 import { fitBounds, lerpCamera, MAX_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
 
 export interface SelectionInfo {
@@ -156,33 +161,6 @@ export interface SelectionInfo {
   table: { rows: number; cols: number; header: boolean; row: number; col: number; fill: string; typing: boolean } | null;
   /** What the selection has in common, so its options can show their current values. */
   style: SelectionStyle;
-}
-
-/** A value is set only when everything it applies to shares it. */
-export interface SelectionStyle {
-  /** Which kinds of thing are selected. */
-  types: SceneElement['type'][];
-  color?: string;
-  font?: TextFont;
-  fontSize?: number;
-  weight?: number;
-}
-
-function sameValue<T>(values: T[]): T | undefined {
-  return values.length > 0 && values.every((v) => v === values[0]) ? values[0] : undefined;
-}
-
-/** What a selection has in common: its kinds, colour, font, size and weight. */
-export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
-  const texts = els.filter((el): el is TextElement | StickyElement => el.type === 'text' || el.type === 'sticky');
-  const boxes = els.filter((el): el is TextElement => el.type === 'text');
-  return {
-    types: [...new Set(els.map((el) => el.type))],
-    color: sameValue(els.flatMap((el) => (el.type === 'image' ? [] : [el.color]))),
-    font: sameValue(texts.map((el) => styleOf(el).font)),
-    fontSize: sameValue(boxes.map((el) => el.fontSize)),
-    weight: sameValue(boxes.map((el) => styleOf(el).weight)),
-  };
 }
 
 /** What the table buttons do, to the cell last tapped. */
@@ -563,6 +541,8 @@ export class Engine {
   private lastEmptyClick = { x: 0, y: 0, t: 0 };
   /** Whether the context menu is about the selection or the paper. */
   private menuOnObject = false;
+  /** The look kept by "copy style". */
+  private copiedStyle: StylePatch | null = null;
 
   private state: EngineState = {
     canUndo: false,
@@ -1168,12 +1148,7 @@ export class Engine {
 
   /** Recolour the selection. Notes take paper colours; everything else takes ink colours. */
   recolorSelection(color: string): void {
-    const stickies = this.state.selection?.allSticky ?? false;
-    this.updateSelected((el) => {
-      if (el.type === 'image') return el;
-      if ((el.type === 'sticky') !== stickies) return el;
-      return { ...el, color };
-    });
+    this.setStyle(this.state.selection?.allSticky ? { noteColor: color } : { color });
   }
 
   /** Finish typing in a text box, note or table cell. */
@@ -1187,26 +1162,41 @@ export class Engine {
   }
 
   /**
-   * Change the font, weight or size of selected text and notes, as one undo step. Text
-   * boxes are re-measured so they still fit their text, with the top-left corner kept.
+   * Restyle what is selected, as one undo step: each thing takes the parts of the patch
+   * that mean something for it. Text boxes are re-measured (top-left kept), tables refit.
    */
-  setTextStyle(patch: { font?: TextFont; weight?: number; fontSize?: number }): void {
+  setStyle(patch: StylePatch): void {
     this.updateSelected((el) => {
-      if (el.type === 'sticky') return patch.font ? { ...el, font: patch.font } : el;
-      if (el.type !== 'text') return el;
-      const next: TextElement = { ...el, ...patch };
-      const box = measureTextBox(next.text, next.fontSize, canvasMeasure, styleOf(next));
-      const [left, top] = boxCorners(el)[0];
-      const cos = Math.cos(el.rotation);
-      const sin = Math.sin(el.rotation);
-      return {
-        ...next,
-        w: box.w,
-        h: box.h,
-        cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
-        cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
-      };
+      const next = applyStyle(el, patch);
+      if (next === el) return el;
+      if (next.type === 'text' && el.type === 'text') return this.refitText(next, el);
+      if (next.type === 'table') return this.fitTable(next);
+      return next;
     });
+  }
+
+  /** Change the font, weight or size of selected text and notes. */
+  setTextStyle(patch: { font?: TextFont; weight?: number; fontSize?: number }): void {
+    this.setStyle(patch);
+  }
+
+  /** Keep the look of the (first) selected thing, to paste onto others. */
+  copyStyle(): boolean {
+    const el = this.selected().find((e) => !(e.type === 'stroke' && e.anchor));
+    if (!el) return false;
+    this.copiedStyle = styleFrom(el);
+    return true;
+  }
+
+  /** Give the selection the look copied last. */
+  pasteStyle(): boolean {
+    if (!this.copiedStyle || this.selection.length === 0 || this.state.selection?.locked) return false;
+    this.setStyle(this.copiedStyle);
+    return true;
+  }
+
+  hasCopiedStyle(): boolean {
+    return !!this.copiedStyle;
   }
 
   private updateSelected(change: (el: SceneElement) => SceneElement): void {
@@ -1330,7 +1320,7 @@ export class Engine {
           element: this.snapped ?? this.shapeDraft ?? this.live,
           cursor: this.cursor,
           lasso: this.lasso,
-          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: !locked && !!this.singleStretchable() } : null,
+          frame: this.frame && !this.editing ? { box: this.frame, handles: !locked, sides: locked ? false : this.sideHandles() } : null,
           marquee: this.marquee,
           outline: this.hoverOutline(),
           laser: this.laserLayer(),
@@ -1577,7 +1567,7 @@ export class Engine {
         const locked = this.state.selection?.locked ?? false;
         const mouse = p.kind === 'mouse';
         const reach = mouse ? HANDLE_REACH_FINE : HANDLE_REACH;
-        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y, { sides: !!this.singleStretchable(), reach }) : null;
+        let handle = this.frame && !locked ? handleAt(this.frame, this.camera, p.x, p.y, { sides: this.sideHandles(), reach }) : null;
         // Inside a selected table, its column borders are handles of their own.
         if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
         // Shift-clicking with a mouse adds to the selection or takes from it.
@@ -1632,7 +1622,7 @@ export class Engine {
       }
 
       case 'shape':
-        this.shapeDraft = this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size, this.keys.shift);
+        this.shapeDraft = { ...this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size, this.keys.shift), ...shapeLook(tool.kind, tool.style) };
         this.armLongPress();
         return;
 
@@ -1740,6 +1730,7 @@ export class Engine {
       const t = this.tool;
       this.shapeDraft = {
         ...this.makeShape(t.kind, start.x, start.y, w.x, w.y, t.color, t.size, this.keys.shift),
+        ...shapeLook(t.kind, t.style),
         id: this.shapeDraft.id,
       };
       this.liveDirty = true;
@@ -3084,7 +3075,7 @@ export class Engine {
   private fingerGrab(x: number, y: number): boolean {
     if (!this.frame || this.selection.length === 0 || this.editing) return false;
     if (this.state.selection?.locked) return false;
-    return handleAt(this.frame, this.camera, x, y, { sides: !!this.singleStretchable() }) !== null;
+    return handleAt(this.frame, this.camera, x, y, { sides: this.sideHandles() }) !== null;
   }
 
   private releaseFinger(): void {
@@ -3199,10 +3190,25 @@ export class Engine {
 
   /** A text box's size for its text, its top-left kept. */
   private textBoxSize(el: TextElement): Pick<TextElement, 'w' | 'h' | 'cx' | 'cy'> {
-    const box = measureTextBox(el.text, el.fontSize, canvasMeasure, styleOf(el));
+    const box = layoutText(el, canvasMeasure);
     const left = el.cx - el.w / 2;
     const top = el.cy - el.h / 2;
     return { w: box.w, h: box.h, cx: left + box.w / 2, cy: top + box.h / 2 };
+  }
+
+  /** A text box re-measured after a change, its (turned) top-left corner kept where `was` had it. */
+  private refitText(next: TextElement, was: TextElement): TextElement {
+    const box = layoutText(next, canvasMeasure);
+    const [left, top] = boxCorners(was)[0];
+    const cos = Math.cos(was.rotation);
+    const sin = Math.sin(was.rotation);
+    return {
+      ...next,
+      w: box.w,
+      h: box.h,
+      cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
+      cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
+    };
   }
 
   private topmostAt(x: number, y: number): SceneElement | null {
@@ -3324,11 +3330,35 @@ export class Engine {
         const grab = handlePoint(o, t.mode);
         const keep = one.type === 'image' ? !this.keys.shift : this.keys.shift;
         const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), { keepAspect: keep, fromCentre: this.keys.alt });
-        const next = { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
+        const next = one.type === 'sticky' ? { ...one, scale: stickyScale(one), cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h } : { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
         this.scene.replace(t.current[0], next);
         t.current[0] = next;
         t.changed = true;
         this.frame = nb;
+        this.sceneDirty = true;
+        this.liveDirty = true;
+        this.requestFrame();
+        return;
+      }
+      if (one && one.type === 'text' && (t.mode === 'e' || t.mode === 'w')) {
+        // A text box's side sets the width its text wraps in; it grows down as it wraps.
+        const grab = handlePoint(o, t.mode);
+        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), { keepAspect: false, fromCentre: this.keys.alt });
+        const width = Math.max(one.fontSize * 1.5, nb.w);
+        const lay = layoutText({ ...one, width }, canvasMeasure);
+        const down = (lay.h - o.h) / 2;
+        const next: TextElement = {
+          ...one,
+          width,
+          w: lay.w,
+          h: lay.h,
+          cx: nb.cx - Math.sin(o.rotation) * down,
+          cy: nb.cy + Math.cos(o.rotation) * down,
+        };
+        this.scene.replace(t.current[0], next);
+        t.current[0] = next;
+        t.changed = true;
+        this.frame = { cx: next.cx, cy: next.cy, w: next.w, h: next.h, rotation: next.rotation };
         this.sceneDirty = true;
         this.liveDirty = true;
         this.requestFrame();
@@ -3391,17 +3421,22 @@ export class Engine {
 
     let el: TextElement | StickyElement;
     if (tool.type === 'sticky') {
+      const size = STICKY_PRESETS[tool.size ?? 'M'];
       el = {
         id: newId(),
         type: 'sticky',
         cx: x,
         cy: y,
-        w: STICKY_SIZE,
-        h: STICKY_SIZE,
+        w: size.w,
+        h: size.h,
         rotation: 0,
         text: '',
         color: tool.color,
         font: tool.font,
+        scale: 1,
+        ...(tool.weight && tool.weight !== 450 ? { weight: tool.weight } : {}),
+        ...(tool.align && tool.align !== 'left' ? { align: tool.align } : {}),
+        ...(tool.fontSize ? { fontSize: tool.fontSize } : {}),
       };
     } else {
       const box = measureTextBox('', tool.fontSize, canvasMeasure, { font: tool.font, weight: tool.weight });
@@ -3419,6 +3454,7 @@ export class Engine {
         fontSize: tool.fontSize,
         font: tool.font,
         weight: tool.weight,
+        ...(tool.align && tool.align !== 'left' ? { align: tool.align } : {}),
       };
     }
     this.scene.add(el);
@@ -3450,7 +3486,8 @@ export class Engine {
       userSelect: 'text',
       webkitUserSelect: 'text',
       touchAction: 'manipulation',
-      whiteSpace: el.type === 'text' ? 'pre' : 'pre-wrap',
+      whiteSpace: el.type === 'text' && !el.width ? 'pre' : 'pre-wrap',
+      textAlign: el.type === 'text' || el.type === 'sticky' ? el.align ?? 'left' : 'left',
       overflowWrap: 'anywhere',
     });
     ta.addEventListener('input', this.onEditorInput);
@@ -3496,7 +3533,7 @@ export class Engine {
     let next: TextElement | StickyElement;
     if (el.type === 'text') {
       // The box grows down and to the right; its top-left corner stays put.
-      const box = measureTextBox(text, el.fontSize, canvasMeasure, styleOf(el));
+      const box = layoutText({ ...el, text }, canvasMeasure);
       const [left, top] = boxCorners(el)[0];
       const cos = Math.cos(el.rotation);
       const sin = Math.sin(el.rotation);
@@ -3556,7 +3593,7 @@ export class Engine {
 
     if (el.type === 'sticky') {
       const style = styleOf(el);
-      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style);
+      const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style, { scale: stickyScale(el), fontSize: el.fontSize });
       s.width = `${el.w}px`;
       s.height = `${el.h}px`;
       s.padding = `${fit.pad}px`;
@@ -3564,11 +3601,13 @@ export class Engine {
       s.lineHeight = `${fit.fontSize * LINE_HEIGHT}px`;
       s.fontFamily = TEXT_FONTS[style.font].family;
       s.fontWeight = String(style.weight);
-      s.color = 'rgba(27, 27, 31, 0.9)';
-      s.caretColor = '#1b1b1f';
+      s.color = stickyInk(el.color);
+      s.caretColor = s.color;
+      s.textAlign = el.align ?? 'left';
     } else {
-      // A little spare width so the caret never forces a wrap.
-      s.width = `${el.w + el.fontSize}px`;
+      // A little spare width so the caret never forces a wrap (unless it wraps by design).
+      s.width = el.width ? `${el.w}px` : `${el.w + el.fontSize}px`;
+      s.textAlign = el.align ?? 'left';
       s.height = `${el.h}px`;
       s.padding = '0';
       const style = styleOf(el);
@@ -4583,11 +4622,16 @@ export class Engine {
 
   // ── The mouse: what is under it, and the cursor ───────────────────────────
 
-  /** The one selected thing, when it can be stretched by the middles of its sides. */
-  private singleStretchable(): SceneElement | null {
-    if (this.selection.length !== 1) return null;
+  /**
+   * Which side handles the one selected thing has: all four for what stretches, the
+   * left and right for a text box (they set the width its text wraps in), else none.
+   */
+  private sideHandles(): boolean | 'ew' {
+    if (this.selection.length !== 1) return false;
     const el = this.scene.byId(this.selection[0]);
-    return el && !el.locked && stretchable(el) ? el : null;
+    if (!el || el.locked) return false;
+    if (stretchable(el)) return true;
+    return el.type === 'text' ? 'ew' : false;
   }
 
   private setCursor(css: string): void {
@@ -4614,7 +4658,7 @@ export class Engine {
     switch (tool.type) {
       case 'lasso': {
         if (this.frame && !this.state.selection?.locked) {
-          const h = handleAt(this.frame, this.camera, sx, sy, { sides: !!this.singleStretchable(), reach: HANDLE_REACH_FINE });
+          const h = handleAt(this.frame, this.camera, sx, sy, { sides: this.sideHandles(), reach: HANDLE_REACH_FINE });
           if (h === 'rotate') return ROTATE_CURSOR;
           if (h === 'move') return 'move';
           if (h) return resizeCursor(h, this.frame.rotation);
@@ -4936,6 +4980,10 @@ export class Engine {
       case 'deselect':
         if (has) this.select([]);
         return;
+      case 'copyStyle':
+        return run(has, () => this.copyStyle());
+      case 'pasteStyle':
+        return run(free, () => this.pasteStyle());
       default:
         // Tools and help belong to the interface.
         return;
@@ -4972,3 +5020,23 @@ function realPressure(e: PointerEvent): number | undefined {
   return looksLikePen(e) && e.pressure > 0 && !(e.pointerType !== 'pen' && e.pressure === 0.5) ? e.pressure : undefined;
 }
 
+
+/** A new shape's look from its tool: fill and corners for closed shapes, ends for lines. */
+function shapeLook(kind: ShapeElement['kind'], style: ShapeStyle | undefined): Partial<ShapeElement> {
+  if (!style) return {};
+  const line = kind === 'line' || kind === 'arrow';
+  const out: Partial<ShapeElement> = {};
+  if (style.dash && style.dash !== 'solid') out.dash = style.dash;
+  if (style.opacity !== undefined && style.opacity < 1) out.opacity = style.opacity;
+  if (line) {
+    if (style.startHead) out.startHead = style.startHead;
+    if (style.endHead && kind === 'line') out.endHead = style.endHead;
+  } else {
+    if (style.fill) {
+      out.fill = style.fill;
+      if (style.fillStyle) out.fillStyle = style.fillStyle;
+    }
+    if (style.round && kind !== 'ellipse') out.round = true;
+  }
+  return out;
+}

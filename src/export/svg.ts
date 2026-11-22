@@ -1,15 +1,20 @@
 import { strokePathData } from '../engine/ink/outline';
 import { PENS, resolveColor } from '../engine/pens';
 import {
+  alignX,
   drawnSize,
-  fitSticky,
+  layoutText,
   LINE_HEIGHT,
-  STICKY_SIZE,
+  stickyInk,
+  stickyLayout,
+  stickyScale,
   styleOf,
   TEXT_FONTS,
   type Measure,
   type TextStyle,
 } from '../engine/text';
+import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData } from '../engine/shapeGeometry';
+import { shapeFill } from '../engine/render/paint';
 import {
   isDarkColor,
   type Bounds,
@@ -17,6 +22,7 @@ import {
   type Paper,
   type SceneElement,
   type ShapeElement,
+  type TextAlign,
 } from '../engine/types';
 import { tableColors } from '../engine/render/paint';
 import { tableFillColor } from '../engine/table/fill';
@@ -36,30 +42,19 @@ const esc = (s: string) =>
 
 const n = (v: number) => String(+v.toFixed(2));
 
-function shapeData(el: ShapeElement): string {
-  const hw = el.w / 2;
-  const hh = el.h / 2;
-  switch (el.kind) {
-    case 'rect':
-      return `M${n(-hw)} ${n(-hh)}H${n(hw)}V${n(hh)}H${n(-hw)}Z`;
-    case 'ellipse': {
-      const rx = n(Math.max(hw, 0.01));
-      const ry = n(Math.max(hh, 0.01));
-      return `M${n(-hw)} 0A${rx} ${ry} 0 1 0 ${n(hw)} 0A${rx} ${ry} 0 1 0 ${n(-hw)} 0Z`;
-    }
-    case 'triangle':
-      return `M${n(-hw)} ${n(hh)}L${n(hw)} ${n(hh)}L${n(-hw + (el.apex ?? 0.5) * el.w)} ${n(-hh)}Z`;
-    case 'line':
-      return `M${n(-hw)} 0L${n(hw)} 0`;
-    case 'arrow': {
-      const head = Math.min(el.w * 0.45, Math.max(10, el.size * 4.5));
-      const spread = head * 0.55;
-      return (
-        `M${n(-hw)} 0L${n(hw)} 0` +
-        `M${n(hw - head)} ${n(-spread)}L${n(hw)} 0L${n(hw - head)} ${n(spread)}`
-      );
-    }
+/** A shape as SVG: the same outline, fill, dashes and line ends the canvas draws. */
+function shapeSvg(el: ShapeElement, paperDark: boolean): string {
+  const ink = resolveColor(el.color, paperDark);
+  const stroke = `stroke="${ink}" stroke-width="${n(el.size)}" stroke-linejoin="round" stroke-linecap="round"`;
+  const dash = dashPattern(el.dash, el.size);
+  const dashed = dash.length ? ` stroke-dasharray="${dash.map(n).join(' ')}"` : '';
+  if (isLineKind(el.kind)) {
+    let out = `<path d="${shaftData(el)}" fill="none" ${stroke}${dashed}/>`;
+    for (const head of headsData(el)) out += `<path d="${head.d}" fill="${head.fill ? ink : 'none'}" ${stroke}/>`;
+    return out;
   }
+  const fill = shapeFill(el, paperDark) ?? 'none';
+  return `<path d="${outlineData(el)}" fill="${fill}" ${stroke}${dashed}/>`;
 }
 
 function textLines(
@@ -69,13 +64,17 @@ function textLines(
   top: number,
   fill: string,
   style: TextStyle,
+  align: TextAlign = 'left',
+  width = 0,
 ): string {
   const lh = fontSize * LINE_HEIGHT;
+  const x = alignX(align, left, width);
   const spans = lines
-    .map((line, i) => `<tspan x="${n(left)}" y="${n(top + lh * (i + 0.5))}">${esc(line)}</tspan>`)
+    .map((line, i) => `<tspan x="${n(x)}" y="${n(top + lh * (i + 0.5))}">${esc(line)}</tspan>`)
     .join('');
+  const anchor = align === 'center' ? ' text-anchor="middle"' : align === 'right' ? ' text-anchor="end"' : '';
   return (
-    `<text font-family="${esc(TEXT_FONTS[style.font].family)}" font-weight="${style.weight}" ` +
+    `<text font-family="${esc(TEXT_FONTS[style.font].family)}" font-weight="${style.weight}"${anchor} ` +
     `font-size="${n(drawnSize(fontSize, style))}" ` +
     `fill="${fill}" dominant-baseline="central" xml:space="preserve">${spans}</text>`
   );
@@ -83,32 +82,43 @@ function textLines(
 
 function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
   const turn = el.rotation ? ` rotate(${n((el.rotation * 180) / Math.PI)})` : '';
-  const open = `<g transform="translate(${n(el.cx)} ${n(el.cy)})${turn}">`;
+  const faded = el.opacity !== undefined && el.opacity < 1 ? ` opacity="${n(Math.max(0, el.opacity))}"` : '';
+  const open = `<g transform="translate(${n(el.cx)} ${n(el.cy)})${turn}"${faded}>`;
   const x = -el.w / 2;
   const y = -el.h / 2;
   switch (el.type) {
     case 'shape':
-      return (
-        `${open}<path d="${shapeData(el)}" fill="none" stroke="${resolveColor(el.color, paperDark)}" ` +
-        `stroke-width="${n(el.size)}" stroke-linejoin="round" stroke-linecap="round"/></g>`
-      );
-    case 'text':
-      return `${open}${textLines(el.text.split('\n'), el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el))}</g>`;
+      return `${open}${shapeSvg(el, paperDark)}</g>`;
+    case 'text': {
+      const { lines } = layoutText(el, src.measure);
+      return `${open}${textLines(lines, el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el), el.align, el.w)}</g>`;
+    }
     case 'sticky': {
-      const k = el.w / STICKY_SIZE;
+      const k = stickyScale(el);
       let inner = `<rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" rx="${n(3 * k)}" fill="${el.color}" filter="url(#note-shadow)"/>`;
       if (el.text) {
         const style = styleOf(el);
-        const fit = fitSticky(el.text, el.w, el.h, src.measure, style);
-        inner += textLines(fit.lines, fit.fontSize, x + fit.pad, y + fit.pad, 'rgba(27,27,31,0.9)', style);
+        const fit = stickyLayout(el, src.measure);
+        const textH = fit.lines.length * fit.fontSize * LINE_HEIGHT;
+        const top = el.valign === 'middle' ? Math.max(-textH / 2, y + fit.pad) : y + fit.pad;
+        const clip = `note-${el.id}`;
+        inner +=
+          `<clipPath id="${esc(clip)}"><rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}"/></clipPath>` +
+          `<g clip-path="url(#${esc(clip)})">` +
+          textLines(fit.lines, fit.fontSize, x + fit.pad, top, stickyInk(el.color), style, el.align, el.w - fit.pad * 2) +
+          '</g>';
       }
       return `${open}${inner}</g>`;
     }
     case 'image': {
       const href = src.imageHref(el.assetId);
-      return href
-        ? `${open}<image x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" preserveAspectRatio="none" href="${href}"/></g>`
+      if (!href) return '';
+      const clip = `img-${el.id}`;
+      const round = el.round
+        ? `<clipPath id="${esc(clip)}"><rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" rx="${n(cornerRadius(el.w, el.h))}"/></clipPath>`
         : '';
+      const clipped = el.round ? ` clip-path="url(#${esc(clip)})"` : '';
+      return `${open}${round}<image x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" preserveAspectRatio="none" href="${href}"${clipped}/></g>`;
     }
     case 'table': {
       const L = layoutTable(el, src.measure);
@@ -197,7 +207,7 @@ export function buildSvg(src: SvgSource, bounds: Bounds): string {
     const spec = PENS[el.pen];
     const blend = spec.tints ? ` style="mix-blend-mode:${paperDark ? 'screen' : 'multiply'}"` : '';
     // Pencil grain is a texture and cannot be carried over; it becomes a slightly lighter line.
-    const opacity = spec.grain ? spec.opacity * 0.8 : spec.opacity;
+    const opacity = (spec.grain ? spec.opacity * 0.8 : spec.opacity) * (el.opacity ?? 1);
     const alpha = opacity < 1 ? ` fill-opacity="${n(opacity)}"` : '';
     out.push(
       `<path d="${strokePathData(el, true)}" fill="${resolveColor(el.color, paperDark)}"${alpha}${blend}/>`,

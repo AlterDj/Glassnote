@@ -139,6 +139,12 @@ const RectIcon = () => (
   </Icon>
 );
 
+const DiamondIcon = () => (
+  <Icon>
+    <path d="M12 3.5 20.5 12 12 20.5 3.5 12z" />
+  </Icon>
+);
+
 const EllipseIcon = () => (
   <Icon>
     <ellipse cx="12" cy="12" rx="8" ry="6.5" />
@@ -173,6 +179,8 @@ export function AddKindIcon({ kind }: { kind: string }) {
       return <TextIcon />;
     case 'rect':
       return <RectIcon />;
+    case 'diamond':
+      return <DiamondIcon />;
     case 'ellipse':
       return <EllipseIcon />;
     case 'triangle':

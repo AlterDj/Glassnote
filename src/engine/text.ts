@@ -1,5 +1,7 @@
 /** Text layout shared by the canvas renderer and the on-canvas text editor. */
 
+import { isDarkColor } from './types';
+
 export type TextFont = 'sans' | 'mono' | 'hand';
 
 /** How typed text looks: its font and how bold. */
@@ -110,13 +112,36 @@ export function wrapText(
   return lines;
 }
 
-/** The largest font size at which the text fits inside a sticky note, and its lines at that size. */
-export function fitSticky(text: string, w: number, h: number, measure: Measure, style?: TextStyle) {
-  // A note scaled by the lasso scales its padding and type with it.
-  const k = w / STICKY_SIZE;
-  const pad = STICKY_PAD * k;
-  const innerW = w - pad * 2;
+/** How large a note's writing is drawn: its own scale, or (older notes) its width over the standard. */
+export const stickyScale = (el: { w: number; scale?: number }) => el.scale ?? el.w / STICKY_SIZE;
+
+/** The text colour that reads on a note's paper. */
+export const stickyInk = (paper: string) => (isDarkColor(paper) ? 'rgba(244, 244, 246, 0.94)' : 'rgba(27, 27, 31, 0.9)');
+
+/** The sizes a note's text can be set to (before its scale); absent is "shrink to fit". */
+export const STICKY_TEXT_SIZES = [14, 18, 24];
+
+/**
+ * The text of a sticky note laid out inside it: the largest size at which it fits (or the
+ * size set), its lines at that size, and the padding. `scale` is the note's own (see
+ * `stickyScale`), so stretching a note gives its text more room rather than more size.
+ */
+export function fitSticky(
+  text: string,
+  w: number,
+  h: number,
+  measure: Measure,
+  style?: TextStyle,
+  opts: { scale?: number; fontSize?: number } = {},
+) {
+  const k = opts.scale ?? w / STICKY_SIZE;
+  const pad = Math.min(STICKY_PAD * k, w / 4, h / 4);
+  const innerW = Math.max(1, w - pad * 2);
   const innerH = h - pad * 2;
+  if (opts.fontSize) {
+    const fontSize = opts.fontSize * k;
+    return { fontSize, lines: wrapText(text, innerW, fontSize, measure, style), pad };
+  }
   let fontSize = STICKY_FONT_MAX * k;
   let lines = wrapText(text, innerW, fontSize, measure, style);
   while (fontSize > STICKY_FONT_MIN * k && lines.length * fontSize * LINE_HEIGHT > innerH) {
@@ -124,6 +149,33 @@ export function fitSticky(text: string, w: number, h: number, measure: Measure, 
     lines = wrapText(text, innerW, fontSize, measure, style);
   }
   return { fontSize, lines, pad };
+}
+
+/** A note's text as drawn: `fitSticky` with the note's own settings. */
+export function stickyLayout(
+  el: { text: string; w: number; h: number; scale?: number; fontSize?: number; font?: TextFont; weight?: number },
+  measure: Measure,
+) {
+  return fitSticky(el.text, el.w, el.h, measure, styleOf(el), { scale: stickyScale(el), fontSize: el.fontSize });
+}
+
+/**
+ * A text box's lines and size: one line per line typed, or wrapped within its set width.
+ * Empty boxes keep room for the caret.
+ */
+export function layoutText(
+  el: { text: string; fontSize: number; width?: number; font?: TextFont; weight?: number },
+  measure: Measure,
+) {
+  const style = styleOf(el);
+  if (!el.width) return measureTextBox(el.text, el.fontSize, measure, style);
+  const lines = wrapText(el.text, el.width, el.fontSize, measure, style);
+  return { w: el.width, h: Math.max(1, lines.length) * el.fontSize * LINE_HEIGHT, lines };
+}
+
+/** Where a line starts across a box of width `w` from `left`, for an alignment. */
+export function alignX(align: 'left' | 'center' | 'right' | undefined, left: number, w: number): number {
+  return align === 'center' ? left + w / 2 : align === 'right' ? left + w : left;
 }
 
 /** The exact box a block of unwrapped text occupies. */

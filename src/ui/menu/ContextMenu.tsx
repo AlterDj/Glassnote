@@ -18,6 +18,7 @@ import {
   TrashIcon,
   UnlockIcon,
 } from '../icons';
+import { StyleIcon } from '../props/styleIcons';
 
 /** A scissors: cut. */
 const CutIcon = () => (
@@ -120,6 +121,10 @@ export function ContextMenu({
             </>
           )}
           <Rule />
+          <Item icon={<StyleIcon />} label="Copy style" keys={`${MOD} Alt C`} onClick={run(() => engine.copyStyle())} />
+          {!locked && engine.hasCopiedStyle() && (
+            <Item icon={<StyleIcon />} label="Paste style" keys={`${MOD} Alt V`} onClick={run(() => engine.pasteStyle())} />
+          )}
           <Item icon={<ImageIcon />} label="Copy as picture" onClick={run(onCopyPicture)} />
           <Item
             icon={locked ? <UnlockIcon /> : <LockIcon />}
