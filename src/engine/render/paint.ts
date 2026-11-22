@@ -303,6 +303,7 @@ function paintImage(ctx: CanvasRenderingContext2D, el: ImageElement, env: PaintE
     ctx.roundRect(-el.w / 2, -el.h / 2, el.w, el.h, cornerRadius(el.w, el.h));
     ctx.clip();
   }
+  if (el.flipX || el.flipY) ctx.scale(el.flipX ? -1 : 1, el.flipY ? -1 : 1);
   if (picture) {
     ctx.drawImage(picture, -el.w / 2, -el.h / 2, el.w, el.h);
   } else {

@@ -118,6 +118,8 @@ interface Settings {
   pagePanel: boolean;
   /** The properties panel stays out on roomy screens (it can be folded away). */
   propsPanel: boolean;
+  /** Moving and stretching snap to other things, with guides. */
+  snap: boolean;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -152,6 +154,7 @@ export const useSettings = create<Settings>()(
       newPageFlow: 'scroll',
       pagePanel: true,
       propsPanel: true,
+      snap: true,
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),
