@@ -1,10 +1,10 @@
-import type { Orientation, PageFlow, PageSize, PageTemplate } from '../../engine/pageSetup';
+import type { Orientation, PageFlow, PageSize, PageTemplate } from '@/engine/pageSetup';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { BarrelAction } from '../../engine/engine';
-import type { FingerMode } from '../../engine/input/pen';
-import type { LetterLang } from '../../engine/letters/recognize';
-import type { LetterStyle } from '../../engine/letters/typeset';
+import type { BarrelAction } from '@/engine/engine';
+import type { FingerMode } from '@/engine/input/pen';
+import type { LetterLang } from '@/engine/letters/recognize';
+import type { LetterStyle } from '@/engine/letters/typeset';
 
 export type PalmLevel = 'off' | 'normal' | 'strict';
 

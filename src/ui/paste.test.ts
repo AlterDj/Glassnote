@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { parseClipboardTable } from '../import/table';
+import { parseClipboardTable } from '@/features/import/table';
 import { htmlText, isEmpty } from './paste';
 
 describe('pasting', () => {

@@ -1,7 +1,7 @@
-import { unionBounds } from '../engine/geometry';
-import { frameOf, frameRect, isFrame } from '../engine/frames';
-import { Renderer } from '../engine/render/renderer';
-import type { Bounds, Paper, SceneElement } from '../engine/types';
+import { unionBounds } from '@/engine/geometry';
+import { frameOf, frameRect, isFrame } from '@/engine/frames';
+import { Renderer } from '@/engine/render/renderer';
+import type { Bounds, Paper, SceneElement } from '@/engine/types';
 
 /** What an export is made from. */
 export interface ExportSource {

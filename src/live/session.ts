@@ -28,7 +28,7 @@ import {
   secretFromCode,
 } from '../handoff/seal';
 import { deleteAsset, getAsset, loadNote, putAsset, saveNote, type NoteMeta } from '../store/db';
-import { useSettings } from '../ui/state/settings';
+import { useSettings } from '@/features/settings/settings';
 import { assetsIn, diff, type Change } from './sync';
 
 /** What an invited person may do. */

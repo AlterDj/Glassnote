@@ -4,8 +4,8 @@
  * the first sheet: text, numbers, dates, bold cells and merged cells.
  */
 
-import type { TableData } from '../../engine/engine';
-import type { TableCell } from '../../engine/types';
+import type { TableData } from '@/engine/engine';
+import type { TableCell } from '@/engine/types';
 
 // ── Zip ──────────────────────────────────────────────────────────────────────
 

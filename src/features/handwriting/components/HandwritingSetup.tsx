@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { strokePathData } from '../../engine/ink/outline';
-import { typesetWord } from '../../engine/letters/typeset';
+import { strokePathData } from '@/engine/ink/outline';
+import { typesetWord } from '@/engine/letters/typeset';
 import {
   addSample,
   emptyHandwriting,
@@ -9,10 +9,10 @@ import {
   MAX_SAMPLES,
   removeSamples,
   sampleToGlyph,
-} from '../../store/handwriting';
+} from '@/lib/storage/handwriting';
 import { Segmented } from '@/components/ui/Segmented';
 import { SPRING } from '@/components/ui/motion';
-import { useHandwriting } from '../state/handwriting';
+import { useHandwriting } from '@/features/handwriting/state';
 
 /** A pause this long after the pen lifts means the letter is finished. */
 const ACCEPT_MS = 1100;

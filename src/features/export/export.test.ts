@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import type { SceneElement, StrokeElement } from '../engine/types';
-import { buildBackup, describeImport, backupBlob, importBackup, importNoteFile, parseBackup } from '../store/backup';
+import type { SceneElement, StrokeElement } from '@/engine/types';
+import { buildBackup, describeImport, backupBlob, importBackup, importNoteFile, parseBackup } from '@/store/backup';
 import {
   createFolder,
   createNote,
@@ -12,8 +12,8 @@ import {
   loadNote,
   putAsset,
   saveNote,
-} from '../store/db';
-import { fileName } from './index';
+} from '@/store/db';
+import { fileName } from './exportNote';
 import { buildPdf, buildPdfPages } from './pdf';
 import { exportBounds, exportScale, EXPORT_MARGIN } from './raster';
 import { buildSvg } from './svg';
