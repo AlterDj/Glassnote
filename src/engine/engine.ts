@@ -63,6 +63,7 @@ import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
 import { Renderer, type ChangeOutlines, type Cursor } from './render/renderer';
+import { applyChange, type Change } from '../live/sync';
 import { frameFor, tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
 import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from './resize';
 import { clipboardText, cloneElements, copyMarker, stashCopy } from './clipboard';
@@ -570,6 +571,8 @@ export class Engine {
   private marquee: { x0: number; y0: number; x1: number; y1: number; add: boolean } | null = null;
   /** Where another device changed this note: outlined over it, never part of it. */
   private marks: ChangeOutlines | null = null;
+  /** A guest who may only look: nothing on the board can be changed from here. */
+  private viewOnly = false;
   /** What a mouse resting on the page with Select in hand is over. */
   private hoverId: string | null = null;
   /** The cursor last set on the page. */
@@ -936,6 +939,7 @@ export class Engine {
 
   /** Choose what the next touch does. Takes effect from the next stroke. */
   setTool(tool: ToolConfig): void {
+    if (this.viewOnly && tool.type !== 'hand' && tool.type !== 'laser') return;
     if (tool.type !== 'pen') this.closeWords();
     this.tool = tool;
     // A selection only makes sense while the lasso is in hand.
@@ -945,6 +949,7 @@ export class Engine {
   }
 
   setPaper(paper: Paper): void {
+    if (this.viewOnly) return;
     const before = this.paper;
     const was = activePages(before);
     const now = activePages(paper);
@@ -963,7 +968,7 @@ export class Engine {
   }
 
   undo(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.viewOnly) return;
     this.commitEditing();
     this.finishTweens();
     this.closeWords();
@@ -974,7 +979,7 @@ export class Engine {
   }
 
   redo(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.viewOnly) return;
     this.commitEditing();
     this.finishTweens();
     this.closeWords();
@@ -1004,6 +1009,39 @@ export class Engine {
     const target = fitBounds(b, this.width, this.height);
     const setup = this.pages();
     this.animateTo(setup ? this.pagesView(setup, target) : target);
+  }
+
+  /**
+   * Only look: the board can be moved about, zoomed and pointed at with the laser, but
+   * nothing on it can be changed from this device.
+   */
+  setViewOnly(on: boolean): void {
+    this.viewOnly = on;
+    if (!on) return;
+    this.commitEditing();
+    this.select([]);
+    if (this.tool.type !== 'hand' && this.tool.type !== 'laser') this.tool = { type: 'hand' };
+    this.refreshCursor();
+  }
+
+  /**
+   * A change made on another device in a live session: applied as it came, outside this
+   * device's undo, then drawn and saved like any other change.
+   */
+  applyRemote(c: Change): void {
+    const next = applyChange(this.scene.elements, c);
+    const els = this.scene.elements;
+    els.length = 0;
+    for (const el of next) els.push(el);
+    if (c.paper) {
+      this.paper = c.paper;
+      this.request('paper');
+    }
+    const gone = new Set(c.removes);
+    if (this.selection.some((id) => gone.has(id))) this.select(this.selection.filter((id) => !gone.has(id)));
+    else if (this.selection.length) this.refreshFrame();
+    this.afterDocChange();
+    if (c.paper) this.persist('meta');
   }
 
   /** Outline where another device changed the note (or stop, with null). */
@@ -1556,6 +1594,18 @@ export class Engine {
 
   private commit(patches: Patch[], keepTweens = false): void {
     if (patches.length === 0) return;
+    if (this.viewOnly) {
+      // Looking only: whatever slipped through is put straight back.
+      for (let i = patches.length - 1; i >= 0; i--) {
+        const p = patches[i];
+        if (p.op === 'paper') this.paper = p.before;
+        else this.scene.revert(p);
+      }
+      this.sceneDirty = true;
+      this.liveDirty = true;
+      this.requestFrame();
+      return;
+    }
     if (!keepTweens) this.finishTweens();
     this.history.commit(patches);
     this.afterDocChange();
