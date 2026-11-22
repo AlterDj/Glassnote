@@ -5,6 +5,7 @@ import { startReceiving, startSending, startSendingTo, startShowingToReceive, ty
 import { handoffLink, secretFromCode } from '../../handoff/seal';
 import type { NoteMeta } from '../../store/db';
 import { Segmented } from '../controls/controls';
+import { CodeField } from './CodeField';
 
 /** What a status says, in a line. */
 function statusLine(s: Status | null): string {
@@ -73,11 +74,39 @@ function ShowCode({ showing, note }: { showing: Showing | null; note: string }) 
       <p className="sheet__note">{note}</p>
       <div className="handoff__qr" aria-label="QR code to scan" dangerouslySetInnerHTML={{ __html: svg }} />
       {showing && (
-        <p className="handoff__code" aria-label={`Or type this code: ${showing.code}`}>
-          {showing.code}
-        </p>
+        <div className="handoff__code-row">
+          <p className="handoff__code" aria-label={`Or type this code: ${showing.code}`}>
+            {showing.code}
+          </p>
+          <CopyButton text={showing.code} />
+        </div>
       )}
     </>
+  );
+}
+
+/** Copies a code, for pasting on another computer or sending in a message. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  if (!navigator.clipboard) return null;
+  return (
+    <button
+      type="button"
+      className="soft-button handoff__copy"
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(
+          () => setCopied(true),
+          () => undefined,
+        )
+      }
+    >
+      {copied ? 'Copied' : 'Copy'}
+    </button>
   );
 }
 
@@ -94,17 +123,21 @@ export function HandoffPanel({ noteIds, notes, to, onClose }: { noteIds: string[
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [showing, setShowing] = useState<Showing | null>(null);
+  /** A code typed from the other device (it chose Receive and shows a code): send there. */
+  const [typed, setTyped] = useState<{ code: string; n: number } | null>(null);
+  const target = to ?? typed?.code;
 
   useEffect(() => {
     if (!chosen) return;
-    if (to) {
-      const s = startSendingTo(to, chosen, setStatus);
+    if (target) {
+      setStatus(null);
+      const s = startSendingTo(target, chosen, setStatus);
       return () => s.cancel();
     }
     const s = startSending(chosen, setStatus);
     setShowing(s);
     return () => s.cancel();
-  }, [chosen, to]);
+  }, [chosen, target, typed?.n]);
 
   if (!chosen) {
     const list = notes ?? [];
@@ -151,10 +184,17 @@ export function HandoffPanel({ noteIds, notes, to, onClose }: { noteIds: string[
   const over = status?.stage === 'done' || status?.stage === 'error';
   return (
     <div className="handoff">
-      {!to && !over && !moving(status) && (
-        <ShowCode showing={showing} note="Scan this with your other device’s camera, or open Glassnote there, tap Receive and scan it." />
+      {!target && !over && !moving(status) && (
+        <ShowCode showing={showing} note="Scan this with your other device’s camera, or type the code there under Receive." />
       )}
       <StatusLine status={status} />
+      {!to && status?.stage !== 'done' && !moving(status) && (
+        <CodeField
+          label="Or type a code shown on the other device"
+          focus={false}
+          onCode={(code) => setTyped((t) => ({ code, n: (t?.n ?? 0) + 1 }))}
+        />
+      )}
       <Foot status={status} onClose={onClose} />
     </div>
   );
@@ -197,13 +237,16 @@ export function ReceivePanel({
 }) {
   const [mode, setMode] = useState<ReceiveMode>(() => (initialCode || !showsByDefault() ? 'scan' : 'show'));
   const [status, setStatus] = useState<Status | null>(null);
+  /** A typed code, used in place of the camera or the code shown here; `n` lets the same code be tried again. */
+  const [typed, setTyped] = useState<{ code: string; n: number } | null>(null);
+  const code = typed?.code ?? initialCode;
   const report = (s: Status) => {
     setStatus(s);
     if (s.stage === 'done') onReceived();
   };
   return (
     <div className="handoff">
-      {!moving(status) && !initialCode && (
+      {!moving(status) && !code && (
         <Segmented<ReceiveMode>
           label="How to connect"
           value={mode}
@@ -217,12 +260,23 @@ export function ReceivePanel({
           ]}
         />
       )}
-      {mode === 'show' ? (
+      {code ? (
+        <ScanToReceive key={`code-${typed?.n ?? 0}`} status={status} onStatus={report} initialCode={code} onSendTo={onSendTo} />
+      ) : mode === 'show' ? (
         <ShowToReceive key="show" status={status} onStatus={report} />
       ) : (
-        <ScanToReceive key="scan" status={status} onStatus={report} initialCode={initialCode} onSendTo={onSendTo} />
+        <ScanToReceive key="scan" status={status} onStatus={report} onSendTo={onSendTo} />
       )}
       <StatusLine status={status} />
+      {!moving(status) && status?.stage !== 'done' && (
+        <CodeField
+          label="Or type the code shown on the other device"
+          onCode={(c) => {
+            setStatus(null);
+            setTyped((t) => ({ code: c, n: (t?.n ?? 0) + 1 }));
+          }}
+        />
+      )}
       <Foot status={status} onClose={onClose} />
     </div>
   );
@@ -253,7 +307,6 @@ function ScanToReceive({
   onSendTo?(code: string): void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [typed, setTyped] = useState(initialCode ?? '');
   const [camera, setCamera] = useState<'starting' | 'on' | 'off'>('starting');
   const session = useRef<{ cancel(): void } | null>(null);
   const started = status !== null && status.stage !== 'error';
@@ -266,7 +319,7 @@ function ScanToReceive({
     session.current = startReceiving(text, (s) => {
       if (s.stage === 'error') session.current = null;
       // The code was shown by a device waiting to receive: send to it instead.
-      if (s.swap && onSendTo) return onSendTo(link.code);
+      if (s.swap === 'send' && onSendTo) return onSendTo(link.code);
       onStatus(s);
     });
   };
@@ -343,33 +396,13 @@ function ScanToReceive({
     };
   }, [started]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (started) return null;
+  // A typed code shows only its progress; the field to retype it sits below.
+  if (started || initialCode) return null;
   return (
     <>
       <p className="sheet__note">On the other device, choose “Hand off” (or Receive → Show a code), then point this camera at the code.</p>
       {camera !== 'off' && !initialCode && <video ref={video} className="handoff__video" muted playsInline aria-label="Camera, looking for the code" />}
-      {camera === 'off' && <p className="sheet__note">The camera isn't available here: type the code instead.</p>}
-      <form
-        className="handoff__type"
-        onSubmit={(e) => {
-          e.preventDefault();
-          session.current = null;
-          use(typed);
-        }}
-      >
-        <input
-          aria-label="Handoff code"
-          placeholder="XXXX-XXXX-XXXX-XXXX-X"
-          value={typed}
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-        <button type="submit" className="solid-button" disabled={handoffLink(typed).code.replace(/[\s-]/g, '').length < 17}>
-          Connect
-        </button>
-      </form>
+      {camera === 'off' && <p className="sheet__note">The camera isn't available here: type the code below.</p>}
     </>
   );
 }
