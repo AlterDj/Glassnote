@@ -10,7 +10,7 @@
 
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
-import { agreedTimes, applyHandoff, describeHandoff, deviceName, packNotes, payloadBytes, payloadFrom, rememberAgreed } from './payload';
+import { agreedTimes, applyHandoff, clearMarks, describeHandoff, deviceName, packNotes, payloadBytes, payloadFrom, rememberAgreed } from './payload';
 import { appAddress, codeOf, keyOf, meetingIdOf, newSecret, open, qrTextOf, seal, secretFromCode } from './seal';
 
 export type Stage = 'preparing' | 'waiting' | 'connecting' | 'sending' | 'receiving' | 'saving' | 'done' | 'error';
@@ -199,9 +199,11 @@ function sender(secret: Uint8Array, noteIds: string[], onStatus: (s: Status) => 
         if (msg.t === 'progress') ctx.status({ stage: 'sending', progress: msg.p });
         else if (msg.t === 'fail') ctx.fail(msg.message);
         else if (msg.t === 'ok') {
-          void rememberAgreed(Object.fromEntries(file.notes.map((nt) => [nt.meta.id, nt.meta.updatedAt]))).then(() =>
-            ctx.finish({ stage: 'done', message: `Handed over: ${describeHandoff(msg)}` }),
-          );
+          // Both devices now hold the same notes, so marks of earlier changes are done with.
+          void Promise.all([
+            rememberAgreed(Object.fromEntries(file.notes.map((nt) => [nt.meta.id, nt.meta.updatedAt]))),
+            clearMarks(noteIds),
+          ]).then(() => ctx.finish({ stage: 'done', message: `Handed over: ${describeHandoff(msg)}` }));
         }
       });
     };
@@ -216,11 +218,13 @@ function receiver(secret: Uint8Array): () => Promise<Handler> {
       let parts: (Uint8Array | undefined)[] = [];
       let got = 0;
       let size = 0;
+      let from: string | undefined;
       conn.on('data', (raw) => {
         const msg = raw as Message;
         if (msg.t === 'start') {
           parts = new Array(msg.n);
           size = msg.size;
+          from = msg.from;
           ctx.status({ stage: 'receiving', progress: 0 });
         } else if (msg.t === 'part') {
           if (!parts[msg.i]) got++;
@@ -241,7 +245,7 @@ function receiver(secret: Uint8Array): () => Promise<Handler> {
               ctx.status({ stage: 'saving' });
               // Opened and read in full before anything is saved: a handoff lands whole or not at all.
               const file = payloadFrom(await open(key, all));
-              const result = await applyHandoff(file, await agreedTimes());
+              const result = await applyHandoff(file, await agreedTimes(), deviceName(), from);
               await rememberAgreed(result.agreed);
               const { added, updated, kept, both } = result;
               conn.send({ t: 'ok', added, updated, kept, both } satisfies Message);

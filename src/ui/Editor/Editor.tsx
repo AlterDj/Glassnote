@@ -63,6 +63,7 @@ import { Tutorial } from '../tutorial/Tutorial';
 import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
 import { Shortcuts } from '../menu/Shortcuts';
 import { HandoffPanel } from '../handoff/Handoff';
+import { clearMarks, marksFor } from '../../handoff/payload';
 import { FormatBar } from '../props/FormatBar';
 import { FrameNameEditor, FramePanel } from '../pages/FramePanel';
 import { MagnetIcon } from '../props/styleIcons';
@@ -200,6 +201,7 @@ export function Editor({
             onRename={rename}
             onBack={onBack}
             noteFile={unsaved ? undefined : noteFile}
+            noteId={unsaved ? undefined : note.meta.id}
             onHandoff={
               unsaved
                 ? undefined
@@ -225,10 +227,13 @@ function Chrome({
   onRename,
   onBack,
   noteFile,
+  noteId,
   onHandoff,
 }: {
   engine: Engine;
   unsaved: boolean;
+  /** The saved note being edited, for marks of changes made on another device. */
+  noteId?: string;
   paper: Paper;
   onPaper(paper: Paper): void;
   title: string;
@@ -241,6 +246,38 @@ function Chrome({
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
   /** The note being handed to another device. */
   const [handoffId, setHandoffId] = useState<string | null>(null);
+  /** Changes another device made to this note, outlined until cleared. */
+  const [changes, setChanges] = useState<{ from: string; count: number } | null>(null);
+  const [changeAt, setChangeAt] = useState(-1);
+
+  useEffect(() => {
+    if (!noteId) return;
+    let alive = true;
+    void marksFor(noteId).then((m) => {
+      if (!alive || !m) return;
+      engine.setMarks(m);
+      const count = engine.markCount();
+      if (count) setChanges({ from: m.from, count });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [engine, noteId]);
+
+  const stepChange = (dir: 1 | -1) => {
+    if (!changes) return;
+    const n = changes.count;
+    const i = changeAt < 0 ? (dir > 0 ? 0 : n - 1) : (changeAt + dir + n) % n;
+    setChangeAt(i);
+    engine.goToMark(i);
+  };
+
+  const clearChanges = () => {
+    engine.setMarks(null);
+    setChanges(null);
+    setChangeAt(-1);
+    if (noteId) void clearMarks([noteId]);
+  };
 
   const onPages = !!state.page;
   const roomy = useRoomy();
@@ -1282,6 +1319,24 @@ function Chrome({
       </AnimatePresence>
 
       <div className="toasts">
+        {changes && (
+          <div className="glass notice notice--action notice--changes" role="status">
+            <span className="notice__dot" aria-hidden />
+            <span>
+              {changes.count === 1 ? '1 change' : `${changes.count} changes`} from your {changes.from}
+              {changeAt >= 0 && changes.count > 1 && <span className="notice__count"> · {changeAt + 1} of {changes.count}</span>}
+            </span>
+            <button type="button" className="icon-button notice__close" aria-label="Previous change" onClick={() => stepChange(-1)}>
+              <BackChevronIcon />
+            </button>
+            <button type="button" className="icon-button notice__close notice__next" aria-label="Next change" onClick={() => stepChange(1)}>
+              <BackChevronIcon />
+            </button>
+            <button type="button" className="icon-button notice__close" aria-label="Clear the marks" onClick={clearChanges}>
+              <CloseIcon />
+            </button>
+          </div>
+        )}
         {outside && (
           <div className="glass notice notice--action" role="status">
             <span>Some writing is outside the pages</span>
