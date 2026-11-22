@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSettings, type EffectsSetting } from '@/features/settings/settings';
+import { type EffectsSetting, useSettings } from '@/features/settings';
 
 /**
  * Light effects: no glass blur and quick, plain animations, for devices where the blur

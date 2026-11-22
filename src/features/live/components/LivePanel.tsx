@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Guest, Host, liveBoard, useLive, type Keep, type Rights } from '@/features/live/session';
-import { useSettings } from '@/features/settings/settings';
+import { useSettings } from '@/features/settings';
 import { Segmented } from '@/components/ui/Segmented';
-import { CopyButton, ShowCode } from '@/features/handoff/components/Handoff';
+import { CopyButton, ShowCode } from '@/features/handoff';
 import { CloseIcon } from '@/components/ui/icons';
 
 const RIGHTS: { value: Rights; label: string }[] = [

@@ -35,7 +35,7 @@ import {
   ZoomBoxIcon,
 } from '@/components/ui/icons';
 import { isShapeKind, SHAPE_KINDS, useTools, type ActiveTool, type AddKind } from '@/features/editor/tools';
-import { useSettings } from '@/features/settings/settings';
+import { useSettings } from '@/features/settings';
 import { penOnlyFor } from '@/engine/input/pen';
 import { SurfaceDark } from '@/components/ui/surface';
 import { TABLE_FILLS } from '@/engine/table/fill';

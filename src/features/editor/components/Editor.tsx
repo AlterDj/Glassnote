@@ -7,12 +7,17 @@ import { createAutosave } from '@/lib/storage/autosave';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '@/lib/storage/db';
 import { backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
 import { toCSV, toHTML, toMarkdown, toTSV } from '@/engine/table/edit';
-import { parseClipboardTable, parseTableFile, TABLE_FILE_TYPES, type ImportedTable } from '@/features/import/table';
-import { fileName } from '@/features/export/exportNote';
-import { saveFile } from '@/features/export/save';
+import {
+  describePdf,
+  type ImportedTable,
+  importPdf,
+  parseClipboardTable,
+  parseTableFile,
+  TABLE_FILE_TYPES,
+} from '@/features/import';
+import { exportNote, ExportPanel, fileName, saveFile } from '@/features/export';
 import { SPRING } from '@/components/ui/motion';
 import { TooltipLayer } from '@/components/ui/Tooltip';
-import { ExportPanel } from '@/features/export/components/ExportPanel';
 import {
   BackChevronIcon,
   CloseIcon,
@@ -40,25 +45,22 @@ import {
 import { addImage, firstImage } from '@/features/editor/images';
 import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '@/hooks/layout';
 import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '@/features/editor/paste';
-import { describePdf, importPdf } from '@/features/import/pdfImport';
 import { PaperSheet } from './EditorSheets';
 import { PageStrip } from '@/features/editor/components/pages/PageStrip';
 import { PagePanel } from '@/features/editor/components/pages/PagePanel';
 import { panelTitle, PropertiesPanel } from '@/features/editor/components/properties/PropertiesPanel';
-import { useHandwriting } from '@/features/handwriting/state';
-import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '@/features/settings/settings';
+import { useHandwriting } from '@/features/handwriting';
+import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '@/features/settings';
 import { toolConfig, useTools } from '@/features/editor/tools';
 import { setStatusBar } from '@/lib/statusBar';
 import { SurfaceDark } from '@/components/ui/surface';
 import { writeThumb } from '@/lib/thumbs';
 import { TableBar, Toolbar } from './Toolbar';
-import { Tutorial } from '@/features/tutorial/components/Tutorial';
+import { Tutorial } from '@/features/tutorial';
 import { ContextMenu, type MenuAt } from './ContextMenu';
 import { Shortcuts } from './Shortcuts';
-import { HandoffPanel } from '@/features/handoff/components/Handoff';
-import { clearLive, Guest, Host, liveBoard, startHosting, stopHosting, useLive } from '@/features/live/session';
-import { LivePanel } from '@/features/live/components/LivePanel';
-import { clearMarks, marksFor } from '@/features/handoff/payload';
+import { clearMarks, HandoffPanel, marksFor } from '@/features/handoff';
+import { clearLive, Guest, Host, liveBoard, LivePanel, startHosting, stopHosting, useLive } from '@/features/live';
 import { FormatBar } from '@/features/editor/components/properties/FormatBar';
 import { FrameNameEditor, FramePanel } from '@/features/editor/components/pages/FramePanel';
 import { MagnetIcon } from '@/features/editor/components/properties/styleIcons';
@@ -66,7 +68,6 @@ import { PAPER_COLORS, PAPER_PATTERNS } from '@/engine/pens';
 import { shortcutFor, type ToolKey } from '@/engine/input/shortcuts';
 import { stashFor } from '@/engine/clipboard';
 import { MOD as MOD_KEY } from '@/engine/input/shortcuts';
-import { exportNote } from '@/features/export/exportNote';
 import { useMedia } from '@/hooks/layout';
 import { Sheet, SheetForm } from '@/components/ui/Sheet';
 import { Row } from '@/components/ui/Row';
