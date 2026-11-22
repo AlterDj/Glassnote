@@ -45,6 +45,16 @@ export interface LiveLayer {
   hover?: { x: number; y: number; r: number; color: string } | null;
   /** Where the zoom writing box writes on the page, in world units. */
   zoomTarget?: { x: number; y: number; w: number; h: number } | null;
+  /** Where another device changed the note; `current` is the one being looked at. */
+  marks?: ChangeOutlines | null;
+}
+
+/** Outlines over the places another device changed, in world units. */
+export interface ChangeOutlines {
+  changed: Bounds[];
+  removed: Bounds[];
+  /** The one in view, drawn stronger; -1 for none. */
+  current: number;
 }
 
 /**
@@ -202,6 +212,34 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * Soft amber outlines round what another device changed, dashed where something was
+   * taken away. In screen pixels, so they stay the same weight at any zoom.
+   */
+  private drawMarks(ctx: CanvasRenderingContext2D, cam: Camera, marks: ChangeOutlines, paperDark: boolean): void {
+    const pad = 8;
+    const color = paperDark ? '255, 184, 77' : '226, 132, 10';
+    const all: [Bounds, boolean][] = [...marks.changed.map((b) => [b, false] as [Bounds, boolean]), ...marks.removed.map((b) => [b, true] as [Bounds, boolean])];
+    all.forEach(([b, gone], i) => {
+      const x = (b.minX - cam.x) * cam.zoom - pad;
+      const y = (b.minY - cam.y) * cam.zoom - pad;
+      const w = (b.maxX - b.minX) * cam.zoom + pad * 2;
+      const h = (b.maxY - b.minY) * cam.zoom + pad * 2;
+      const now = i === marks.current;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 10);
+      if (!gone) {
+        ctx.fillStyle = `rgba(${color}, ${now ? 0.14 : 0.08})`;
+        ctx.fill();
+      }
+      ctx.setLineDash(gone ? [6, 5] : []);
+      ctx.lineWidth = now ? 2.5 : 1.75;
+      ctx.strokeStyle = `rgba(${color}, ${now ? 1 : 0.8})`;
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  }
+
   drawLive(cam: Camera, layer: LiveLayer, paper: Paper, env: Omit<PaintEnv, 'paperDark'>): void {
     const ctx = this.lctx;
     const { dpr } = this;
@@ -274,6 +312,8 @@ export class Renderer {
     if (layer.ruler) this.drawRuler(ctx, layer.ruler, paperDark);
     const line = paperDark ? '#f4f4f6' : '#1b1b1f';
     const halo = paperDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)';
+
+    if (layer.marks) this.drawMarks(ctx, cam, layer.marks, paperDark);
 
     if (layer.outline) {
       const o = frameOnScreen(layer.outline, cam);

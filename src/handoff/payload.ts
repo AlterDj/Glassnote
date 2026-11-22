@@ -5,7 +5,8 @@
 
 import { buildBackup, importAssetsAndFolders, parseBackup, type BackupFile } from '../store/backup';
 import { dropThumb, getPref, listNotes, loadNote, saveNote, setPref, type NoteMeta } from '../store/db';
-import { newId } from '../engine/types';
+import { newId, type Bounds, type SceneElement } from '../engine/types';
+import { boundsOf } from '../engine/geometry';
 
 /** What happens to one arriving note. */
 export type MergeChoice = 'add' | 'replace' | 'keep' | 'both';
@@ -63,6 +64,92 @@ export function deviceName(): string {
   return 'computer';
 }
 
+/** Where another device changed a note, kept until looked at and cleared. */
+export interface ChangeMarks {
+  /** The device the change came from: phone, tablet or computer. */
+  from: string;
+  at: number;
+  /** Areas with new or changed writing, shapes or notes. */
+  changed: Bounds[];
+  /** Areas where something was taken away. */
+  removed: Bounds[];
+}
+
+const CHANGES = 'handoff.changes';
+/** At most this many marks per note: nearby ones are joined until they fit. */
+const MAX_MARKS = 20;
+
+function near(a: Bounds, b: Bounds, gap: number): boolean {
+  return a.minX - gap <= b.maxX && b.minX - gap <= a.maxX && a.minY - gap <= b.maxY && b.minY - gap <= a.maxY;
+}
+
+const union = (a: Bounds, b: Bounds): Bounds => ({
+  minX: Math.min(a.minX, b.minX),
+  minY: Math.min(a.minY, b.minY),
+  maxX: Math.max(a.maxX, b.maxX),
+  maxY: Math.max(a.maxY, b.maxY),
+});
+
+/**
+ * Areas joined where they touch or sit close, so a line of handwriting is one mark,
+ * not one per word; read top to bottom, left to right.
+ */
+export function joinAreas(areas: Bounds[], gap = 24, max = MAX_MARKS): Bounds[] {
+  let out = areas.filter((b) => Number.isFinite(b.minX) && Number.isFinite(b.maxY));
+  for (let g = gap; ; g *= 2) {
+    let merged = true;
+    while (merged) {
+      merged = false;
+      for (let i = 0; i < out.length && !merged; i++) {
+        for (let j = i + 1; j < out.length; j++) {
+          if (near(out[i], out[j], g)) {
+            out = [...out.slice(0, i), union(out[i], out[j]), ...out.slice(i + 1, j), ...out.slice(j + 1)];
+            merged = true;
+            break;
+          }
+        }
+      }
+    }
+    if (out.length <= max) break;
+  }
+  return out.sort((a, b) => a.minY - b.minY || a.minX - b.minX);
+}
+
+/** What differs between this device's copy of a note and the one arriving, by element. */
+export function changedAreas(before: SceneElement[], after: SceneElement[]): { changed: Bounds[]; removed: Bounds[] } {
+  const old = new Map(before.map((el) => [el.id, el]));
+  const kept = new Set<string>();
+  const changed: Bounds[] = [];
+  for (const el of after) {
+    const was = old.get(el.id);
+    kept.add(el.id);
+    if (was && JSON.stringify(was) === JSON.stringify(el)) continue;
+    changed.push(boundsOf(el));
+  }
+  const removed = before.filter((el) => !kept.has(el.id)).map(boundsOf);
+  return { changed: joinAreas(changed), removed: joinAreas(removed) };
+}
+
+export async function changeMarks(): Promise<Record<string, ChangeMarks>> {
+  return (await getPref<Record<string, ChangeMarks>>(CHANGES)) ?? {};
+}
+
+export async function marksFor(noteId: string): Promise<ChangeMarks | null> {
+  return (await changeMarks())[noteId] ?? null;
+}
+
+/** Forget the marks on these notes: looked at, or handed on again. */
+export async function clearMarks(noteIds: string[]): Promise<void> {
+  const all = await changeMarks();
+  if (!noteIds.some((id) => id in all)) return;
+  for (const id of noteIds) delete all[id];
+  await setPref(CHANGES, all);
+}
+
+async function keepMarks(marks: Record<string, ChangeMarks>): Promise<void> {
+  if (Object.keys(marks).length) await setPref(CHANGES, { ...(await changeMarks()), ...marks });
+}
+
 export interface HandoffResult {
   added: number;
   updated: number;
@@ -73,8 +160,21 @@ export interface HandoffResult {
   agreed: Record<string, number>;
 }
 
-/** Bring handed-over notes in, merging each with any copy here. */
-export async function applyHandoff(file: BackupFile, agreed: Record<string, number>, device = deviceName()): Promise<HandoffResult> {
+/**
+ * Bring handed-over notes in, merging each with any copy here. Where an arriving note
+ * replaces this device's copy, what it changed is marked, from the device `from`.
+ */
+export async function applyHandoff(
+  file: BackupFile,
+  agreed: Record<string, number>,
+  device = deviceName(),
+  from = 'other device',
+): Promise<HandoffResult> {
+  const marks: Record<string, ChangeMarks> = {};
+  const mark = (id: string, before: SceneElement[], after: SceneElement[]) => {
+    const { changed, removed } = changedAreas(before, after);
+    if (changed.length || removed.length) marks[id] = { from, at: Date.now(), changed, removed };
+  };
   const folderFor = await importAssetsAndFolders(file);
   const here = new Map((await listNotes()).map((n) => [n.id, n]));
   const result: HandoffResult = { added: 0, updated: 0, kept: 0, both: 0, agreed: {} };
@@ -91,6 +191,8 @@ export async function applyHandoff(file: BackupFile, agreed: Record<string, numb
       await saveNote(meta, note.elements);
       result.added++;
     } else if (choice === 'replace') {
+      const local = await loadNote(meta.id);
+      if (local) mark(meta.id, local.elements, note.elements);
       await saveNote(meta, note.elements);
       await dropThumb(meta.id);
       result.updated++;
@@ -99,6 +201,7 @@ export async function applyHandoff(file: BackupFile, agreed: Record<string, numb
       const local = await loadNote(meta.id);
       if (local) {
         await saveNote({ ...local.meta, id: newId(), pinned: false, title: `${local.meta.title} (from this ${device})` }, local.elements);
+        mark(meta.id, local.elements, note.elements);
       }
       await saveNote(meta, note.elements);
       await dropThumb(meta.id);
@@ -109,6 +212,7 @@ export async function applyHandoff(file: BackupFile, agreed: Record<string, numb
     // What both devices now hold in common is the version that was sent.
     result.agreed[meta.id] = meta.updatedAt;
   }
+  await keepMarks(marks);
   return result;
 }
 
