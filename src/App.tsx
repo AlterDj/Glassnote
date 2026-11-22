@@ -6,7 +6,7 @@ import { useSettings } from './ui/state/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from './store/db';
 import { Editor } from './ui/Editor/Editor';
 import { Library } from './ui/Library/Library';
-import { RECEIVE_HASH, receiveCodeFrom } from './handoff/seal';
+import { handoffLink, type OpenedLink } from './handoff/seal';
 
 type View =
   | { kind: 'loading' }
@@ -34,15 +34,15 @@ function remembered(): string | null {
 }
 
 /**
- * A handoff code the app was opened with (a scanned link, `#receive=…`), taken out of
+ * The handoff link the app was opened with (`#receive=…` or `#send=…`), taken out of
  * the address so it stays in neither the address bar nor the history.
  */
-function takeReceiveCode(): string | null {
+function takeHandoffLink(): OpenedLink | null {
   try {
-    if (!location.hash.startsWith(RECEIVE_HASH)) return null;
-    const code = receiveCodeFrom(location.hash);
+    const { kind, code } = handoffLink(location.hash);
+    if (!kind) return null;
     history.replaceState(history.state, '', location.pathname + location.search);
-    return code || null;
+    return code ? { kind, code } : null;
   } catch {
     return null;
   }
@@ -65,9 +65,9 @@ function clipFrom(rect: DOMRect | undefined): string {
 
 export function App() {
   const [view, setView] = useState<View>({ kind: 'loading' });
-  /** A handoff code from a link that opened the app, waiting to be received. */
-  const [receiveCode, setReceiveCode] = useState<string | null>(() => takeReceiveCode());
-  const receiving = useRef(receiveCode !== null);
+  /** A handoff link that opened the app, waiting for the library to take it up. */
+  const [link, setLink] = useState<OpenedLink | null>(() => takeHandoffLink());
+  const receiving = useRef(link !== null);
   // Where on screen the open note came from; it closes back to the same place.
   const [origin, setOrigin] = useState(() => clipFrom(undefined));
   const viewRef = useRef(view);
@@ -132,9 +132,9 @@ export function App() {
   // A handoff link opened while the app was already open.
   useEffect(() => {
     const onHash = () => {
-      const code = takeReceiveCode();
-      if (!code) return;
-      setReceiveCode(code);
+      const opened = takeHandoffLink();
+      if (!opened) return;
+      setLink(opened);
       if (viewRef.current.kind === 'editor') void toLibrary();
     };
     window.addEventListener('hashchange', onHash);
@@ -189,7 +189,7 @@ export function App() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
         >
-          <Library onOpen={open} receiveCode={receiveCode} onReceiveCode={() => setReceiveCode(null)} />
+          <Library onOpen={open} link={link} onLink={() => setLink(null)} />
         </motion.div>
       )}
       {view.kind === 'editor' && (

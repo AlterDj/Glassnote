@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '../store/db';
 import type { ImageElement } from '../engine/types';
 import { applyHandoff, mergeChoice, packNotes, payloadBytes, payloadFrom } from './payload';
-import { codeOf, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
+import { codeOf, handoffLink, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
 
 describe('the handoff code', () => {
   it('reads back the same secret, typed or scanned, in any case and with spaces', async () => {
@@ -28,6 +28,20 @@ describe('the handoff code', () => {
     const bad = link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A');
     expect(secretFromCode(bad)).toBeNull();
     expect(secretFromCode('https://notes.example/app/')).toBeNull();
+  });
+
+  it('says which way the notes go: a send link asks the device opening it to send', () => {
+    const secret = newSecret();
+    const send = qrTextOf(secret, 'https://notes.example/', 'send');
+    expect(send).toBe(`https://notes.example/#send=${codeOf(secret)}`);
+    expect(handoffLink(send)).toEqual({ kind: 'send', code: codeOf(secret) });
+    expect(secretFromCode(send)).toEqual(secret);
+    expect(handoffLink(qrTextOf(secret, 'https://notes.example/')).kind).toBe('receive');
+    // Where no link can be made, the marked text still says which way.
+    expect(handoffLink(qrTextOf(secret, null, 'send'))).toEqual({ kind: 'send', code: codeOf(secret) });
+    expect(secretFromCode(qrTextOf(secret, null, 'send'))).toEqual(secret);
+    // A typed code says nothing about the way.
+    expect(handoffLink(codeOf(secret)).kind).toBeNull();
   });
 
   it('catches a mistyped letter and refuses anything else', () => {
