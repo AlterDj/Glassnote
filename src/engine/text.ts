@@ -1,6 +1,7 @@
 /** Text layout shared by the canvas renderer and the on-canvas text editor. */
 
 import { isDarkColor } from './types';
+import { layoutRich, type RichLine, type TextMark } from './richText';
 
 export type TextFont = 'sans' | 'mono' | 'hand';
 
@@ -8,6 +9,8 @@ export type TextFont = 'sans' | 'mono' | 'hand';
 export interface TextStyle {
   font: TextFont;
   weight: number;
+  /** Slanted (italic pieces of rich text). */
+  italic?: boolean;
 }
 
 /**
@@ -42,7 +45,7 @@ export const drawnSize = (fontSize: number, style: TextStyle = DEFAULT_TEXT_STYL
   fontSize * TEXT_FONTS[style.font].scale;
 
 export const fontFor = (fontSize: number, style: TextStyle = DEFAULT_TEXT_STYLE) =>
-  `${style.weight} ${drawnSize(fontSize, style)}px ${TEXT_FONTS[style.font].family}`;
+  `${style.italic ? 'italic ' : ''}${style.weight} ${drawnSize(fontSize, style)}px ${TEXT_FONTS[style.font].family}`;
 
 /** Width of one line of text at a font size, in the same units as the font size. */
 export type Measure = (text: string, fontSize: number, style?: TextStyle) => number;
@@ -132,31 +135,28 @@ export function fitSticky(
   h: number,
   measure: Measure,
   style?: TextStyle,
-  opts: { scale?: number; fontSize?: number } = {},
+  opts: { scale?: number; fontSize?: number; marks?: readonly TextMark[] } = {},
 ) {
   const k = opts.scale ?? w / STICKY_SIZE;
   const pad = Math.min(STICKY_PAD * k, w / 4, h / 4);
   const innerW = Math.max(1, w - pad * 2);
   const innerH = h - pad * 2;
-  if (opts.fontSize) {
-    const fontSize = opts.fontSize * k;
-    return { fontSize, lines: wrapText(text, innerW, fontSize, measure, style), pad };
-  }
-  let fontSize = STICKY_FONT_MAX * k;
-  let lines = wrapText(text, innerW, fontSize, measure, style);
-  while (fontSize > STICKY_FONT_MIN * k && lines.length * fontSize * LINE_HEIGHT > innerH) {
+  const lay = (size: number): RichLine[] => layoutRich(text, opts.marks, size, measure, style ?? DEFAULT_TEXT_STYLE, innerW);
+  let fontSize = opts.fontSize ? opts.fontSize * k : STICKY_FONT_MAX * k;
+  let rich = lay(fontSize);
+  while (!opts.fontSize && fontSize > STICKY_FONT_MIN * k && rich.length * fontSize * LINE_HEIGHT > innerH) {
     fontSize -= k;
-    lines = wrapText(text, innerW, fontSize, measure, style);
+    rich = lay(fontSize);
   }
-  return { fontSize, lines, pad };
+  return { fontSize, lines: rich.map((l) => l.text), rich, pad };
 }
 
 /** A note's text as drawn: `fitSticky` with the note's own settings. */
 export function stickyLayout(
-  el: { text: string; w: number; h: number; scale?: number; fontSize?: number; font?: TextFont; weight?: number },
+  el: { text: string; w: number; h: number; scale?: number; fontSize?: number; font?: TextFont; weight?: number; marks?: TextMark[] },
   measure: Measure,
 ) {
-  return fitSticky(el.text, el.w, el.h, measure, styleOf(el), { scale: stickyScale(el), fontSize: el.fontSize });
+  return fitSticky(el.text, el.w, el.h, measure, styleOf(el), { scale: stickyScale(el), fontSize: el.fontSize, marks: el.marks });
 }
 
 /**
@@ -164,13 +164,14 @@ export function stickyLayout(
  * Empty boxes keep room for the caret.
  */
 export function layoutText(
-  el: { text: string; fontSize: number; width?: number; font?: TextFont; weight?: number },
+  el: { text: string; fontSize: number; width?: number; font?: TextFont; weight?: number; marks?: TextMark[] },
   measure: Measure,
 ) {
-  const style = styleOf(el);
-  if (!el.width) return measureTextBox(el.text, el.fontSize, measure, style);
-  const lines = wrapText(el.text, el.width, el.fontSize, measure, style);
-  return { w: el.width, h: Math.max(1, lines.length) * el.fontSize * LINE_HEIGHT, lines };
+  const rich = layoutRich(el.text, el.marks, el.fontSize, measure, styleOf(el), el.width);
+  const h = Math.max(1, rich.length) * el.fontSize * LINE_HEIGHT;
+  // An empty box still needs room for the caret.
+  const w = el.width ?? Math.max(el.fontSize * 0.6, ...rich.map((l) => l.w));
+  return { w, h, lines: rich.map((l) => l.text), rich };
 }
 
 /** Where a line starts across a box of width `w` from `left`, for an alignment. */
