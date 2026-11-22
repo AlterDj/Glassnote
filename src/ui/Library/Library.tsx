@@ -67,6 +67,7 @@ import type { LetterStyle } from '../../engine/letters/typeset';
 import { HandwritingSetup } from '../handwriting/HandwritingSetup';
 import { Tutorial } from '../tutorial/Tutorial';
 import { HandoffPanel, ReceivePanel } from '../handoff/Handoff';
+import type { OpenedLink } from '../../handoff/seal';
 import { HandoffIcon, ReceiveIcon } from '../icons';
 import { lastInput } from '../../engine/input/pen';
 import { useHandwriting } from '../state/handwriting';
@@ -86,21 +87,21 @@ type Menu =
   | { kind: 'tutorial' }
   | { kind: 'new-note'; from: DOMRect }
   /** Handing notes to another device: these, or pick them. */
-  | { kind: 'handoff'; ids: string[] | null }
+  | { kind: 'handoff'; ids: string[] | null; to?: string }
   | { kind: 'receive'; code?: string }
   | null;
 
 export function Library({
   onOpen,
-  receiveCode,
-  onReceiveCode,
+  link,
+  onLink,
 }: {
   /** Open a note; `from` is where its card sits on screen, for the opening animation. */
   onOpen(id: string, from?: DOMRect): void;
-  /** A handoff code from a link the app was opened with: received at once. */
-  receiveCode?: string | null;
-  /** The code has been taken up. */
-  onReceiveCode?(): void;
+  /** A handoff link the app was opened with: receive at once, or pick notes to send. */
+  link?: OpenedLink | null;
+  /** The link has been taken up. */
+  onLink?(): void;
 }) {
   const dark = useSystemDark();
   const tutorialSeen = useSettings((s) => s.tutorialSeen);
@@ -158,12 +159,12 @@ export function Library({
     };
   }, [refresh]);
 
-  // Opened by a handoff link: receive straight away.
+  // Opened by a handoff link: receive straight away, or pick the notes to send.
   useEffect(() => {
-    if (!receiveCode) return;
-    setMenu({ kind: 'receive', code: receiveCode });
-    onReceiveCode?.();
-  }, [receiveCode]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!link) return;
+    setMenu(link.kind === 'send' ? { kind: 'handoff', ids: null, to: link.code } : { kind: 'receive', code: link.code });
+    onLink?.();
+  }, [link]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A remembered folder may have been deleted since.
   const folder = folders.find((f) => f.id === prefs.folderId) ?? null;
@@ -525,13 +526,18 @@ export function Library({
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
         {menu?.kind === 'handoff' && (
-          <Sheet key="handoff" title="Hand off to another device" onClose={() => setMenu(null)}>
-            <HandoffPanel noteIds={menu.ids} notes={(notes ?? []).filter((n) => !n.deletedAt)} onClose={() => setMenu(null)} />
+          <Sheet key={`handoff-${menu.to ?? ''}`} title={menu.to ? 'Send to your other device' : 'Hand off to another device'} onClose={() => setMenu(null)}>
+            <HandoffPanel noteIds={menu.ids} to={menu.to} notes={(notes ?? []).filter((n) => !n.deletedAt)} onClose={() => setMenu(null)} />
           </Sheet>
         )}
         {menu?.kind === 'receive' && (
           <Sheet key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
-            <ReceivePanel initialCode={menu.code} onReceived={() => void refresh()} onClose={() => setMenu(null)} />
+            <ReceivePanel
+              initialCode={menu.code}
+              onReceived={() => void refresh()}
+              onSendTo={(code) => setMenu({ kind: 'handoff', ids: null, to: code })}
+              onClose={() => setMenu(null)}
+            />
           </Sheet>
         )}
         {menu?.kind === 'new-note' && (
