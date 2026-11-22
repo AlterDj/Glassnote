@@ -64,6 +64,7 @@ import { Shortcuts } from '../menu/Shortcuts';
 import { FormatBar } from '../props/FormatBar';
 import { FrameNameEditor, FramePanel } from '../pages/FramePanel';
 import { MagnetIcon } from '../props/styleIcons';
+import { PAPER_COLORS, PAPER_PATTERNS } from '../../engine/pens';
 import { shortcutFor, type ToolKey } from '../../engine/input/shortcuts';
 import { stashFor } from '../../engine/clipboard';
 import { MOD as MOD_KEY } from '../../engine/input/shortcuts';
@@ -995,6 +996,8 @@ function Chrome({
             onRename={onRename}
             onBack={onBack}
             pages={onPages}
+            paper={paper}
+            onPaper={onPaper}
             onSheet={openSheet}
             onTutorial={() => {
               setMenuOpen(false);
@@ -1341,6 +1344,8 @@ function MainMenu({
   onRename,
   onBack,
   pages,
+  paper,
+  onPaper,
   onSheet,
   onTutorial,
   onShortcuts,
@@ -1350,6 +1355,9 @@ function MainMenu({
   onRename(title: string): void;
   onBack?: () => void;
   pages: boolean;
+  /** The note's paper: its background colour and pattern, chosen right here. */
+  paper: Paper;
+  onPaper(paper: Paper): void;
   onSheet(sheet: ChromeSheet): void;
   onTutorial(): void;
   /** Where there may be a keyboard. */
@@ -1371,7 +1379,42 @@ function MainMenu({
         </div>
       )}
       {onBack && <MenuItem icon={<BackChevronIcon />} label="All notes" onClick={onBack} />}
-      <MenuItem icon={<PaperIcon />} label={pages ? 'Paper and pages' : 'Paper'} onClick={() => onSheet('paper')} />
+      <div className="main-menu__section">
+        <span className="main-menu__label">Background</span>
+        <div className="main-menu__swatches" role="radiogroup" aria-label="Background colour">
+          {PAPER_COLORS.map((p) => (
+            <button
+              key={p.color}
+              type="button"
+              role="radio"
+              className="main-menu__paper"
+              aria-checked={p.color === paper.color}
+              aria-label={p.label}
+              data-tip={p.label}
+              style={{ background: p.color }}
+              onClick={() => onPaper({ ...paper, color: p.color })}
+            />
+          ))}
+        </div>
+        <span className="main-menu__label">Pattern</span>
+        <div className="main-menu__swatches" role="radiogroup" aria-label="Paper pattern">
+          {PAPER_PATTERNS.map((p) => (
+            <button
+              key={p.pattern}
+              type="button"
+              role="radio"
+              className={`main-menu__paper pattern pattern--${p.pattern}`}
+              aria-checked={p.pattern === paper.pattern}
+              aria-label={p.label}
+              data-tip={p.label}
+              data-dark={isDarkColor(paper.color)}
+              style={{ backgroundColor: paper.color }}
+              onClick={() => onPaper({ ...paper, pattern: p.pattern })}
+            />
+          ))}
+        </div>
+      </div>
+      {pages && <MenuItem icon={<PaperIcon />} label="Page options" onClick={() => onSheet('paper')} />}
       {pages && <MenuItem icon={<PagesIcon />} label="All pages" onClick={() => onSheet('pages')} />}
       <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
       <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
