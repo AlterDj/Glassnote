@@ -83,7 +83,8 @@ describe('the handoff code', () => {
     const link = qrTextOf(secret, 'https://notes.example/');
     expect(formatCode(link)).toEqual({ text: link, complete: true, valid: true });
     // One letter wrong: complete, but not right.
-    const typo = plain.slice(0, 5) + (plain[5] === 'A' ? 'B' : 'A') + plain.slice(6);
+    // The check letter works modulo 31 over 32 characters, so A and 9 count alike: never swap those.
+    const typo = plain.slice(0, 5) + (plain[5] === 'C' ? 'D' : 'C') + plain.slice(6);
     expect(formatCode(typo)).toMatchObject({ complete: true, valid: false });
     // Nothing past the check letter.
     expect(formatCode(plain + 'XYZ').text).toBe(code);
@@ -92,7 +93,7 @@ describe('the handoff code', () => {
   it('catches a mistyped letter and refuses anything else', () => {
     const code = codeOf(newSecret());
     const i = 2;
-    const wrong = code.slice(0, i) + (code[i] === 'A' ? 'B' : 'A') + code.slice(i + 1);
+    const wrong = code.slice(0, i) + (code[i] === 'C' ? 'D' : 'C') + code.slice(i + 1);
     expect(secretFromCode(wrong)).toBeNull();
     expect(secretFromCode('hello')).toBeNull();
     expect(secretFromCode('https://example.com')).toBeNull();
