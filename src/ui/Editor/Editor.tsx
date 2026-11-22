@@ -42,6 +42,7 @@ import {
   TableIcon,
   TutorialIcon,
   UndoIcon,
+  HandoffIcon,
 } from '../icons';
 import { addImage, firstImage } from '../images';
 import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '../layout';
@@ -61,6 +62,7 @@ import { TableBar, Toolbar } from '../Toolbar/Toolbar';
 import { Tutorial } from '../tutorial/Tutorial';
 import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
 import { Shortcuts } from '../menu/Shortcuts';
+import { HandoffPanel } from '../handoff/Handoff';
 import { FormatBar } from '../props/FormatBar';
 import { FrameNameEditor, FramePanel } from '../pages/FramePanel';
 import { MagnetIcon } from '../props/styleIcons';
@@ -198,6 +200,15 @@ export function Editor({
             onRename={rename}
             onBack={onBack}
             noteFile={unsaved ? undefined : noteFile}
+            onHandoff={
+              unsaved
+                ? undefined
+                : async () => {
+                    engine.settle();
+                    await autosaveRef.current?.flush();
+                    return note.meta.id;
+                  }
+            }
           />
         )}
       </div>
@@ -214,6 +225,7 @@ function Chrome({
   onRename,
   onBack,
   noteFile,
+  onHandoff,
 }: {
   engine: Engine;
   unsaved: boolean;
@@ -223,8 +235,12 @@ function Chrome({
   onRename(title: string): void;
   onBack?: () => void;
   noteFile?: () => Promise<Blob>;
+  /** Save the note, then give its id to hand it to another device. */
+  onHandoff?: () => Promise<string>;
 }) {
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
+  /** The note being handed to another device. */
+  const [handoffId, setHandoffId] = useState<string | null>(null);
 
   const onPages = !!state.page;
   const roomy = useRoomy();
@@ -1024,6 +1040,14 @@ function Chrome({
               setMenuOpen(false);
               setTutorial(true);
             }}
+            onHandoff={
+              onHandoff
+                ? () => {
+                    setMenuOpen(false);
+                    void onHandoff().then(setHandoffId);
+                  }
+                : undefined
+            }
             onShortcuts={
               compact
                 ? undefined
@@ -1291,6 +1315,24 @@ function Chrome({
       </div>
 
       <AnimatePresence>
+        {handoffId && (
+          <motion.div
+            key="handoff"
+            className="sheet sheet--left glass"
+            role="dialog"
+            aria-label="Hand off this note"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
+            transition={SPRING}
+          >
+            <p className="sheet__label">Hand off this note</p>
+            <HandoffPanel noteIds={[handoffId]} onClose={() => setHandoffId(null)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {shortcuts && (
           <Shortcuts
             key="shortcuts"
@@ -1370,6 +1412,7 @@ function MainMenu({
   onSheet,
   onTutorial,
   onShortcuts,
+  onHandoff,
 }: {
   up: boolean;
   title: string;
@@ -1383,6 +1426,8 @@ function MainMenu({
   onTutorial(): void;
   /** Where there may be a keyboard. */
   onShortcuts?: () => void;
+  /** Hand this note to another device. */
+  onHandoff?: () => void;
 }) {
   return (
     <motion.div
@@ -1439,6 +1484,7 @@ function MainMenu({
       {pages && <MenuItem icon={<PagesIcon />} label="All pages" onClick={() => onSheet('pages')} />}
       <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
       <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
+      {onHandoff && <MenuItem icon={<HandoffIcon />} label="Hand off this note" onClick={onHandoff} />}
       <span className="main-menu__rule" />
       <SnapItem />
       {onShortcuts && <MenuItem icon={<KeyboardIcon />} label="Keyboard shortcuts" onClick={onShortcuts} />}
