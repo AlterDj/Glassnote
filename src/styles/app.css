@@ -2293,3 +2293,32 @@ input:focus-visible,
   flex-wrap: wrap;
   gap: 8px 12px;
 }
+
+/* ── Formatting while typing ─────────────────────────────────────────────── */
+
+.format-bar {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
+  translate: -50% 0;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+}
+
+.chrome--pages .format-bar {
+  top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 8px);
+}
+
+.mark-icon {
+  font-size: 16px;
+  line-height: 1;
+  color: inherit;
+}
+
+.table-bar .mark-icon {
+  font-size: 18px;
+}

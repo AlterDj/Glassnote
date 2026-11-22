@@ -15,6 +15,7 @@ import {
 } from '../engine/text';
 import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData } from '../engine/shapeGeometry';
 import { shapeFill } from '../engine/render/paint';
+import { hasFlag, pieceStyle, type RichLine } from '../engine/richText';
 import {
   isDarkColor,
   type Bounds,
@@ -80,6 +81,39 @@ function textLines(
   );
 }
 
+/** Styled lines as SVG: a <tspan> for each piece, at its place, with its weight, slant and lines. */
+function richLines(
+  lines: RichLine[],
+  fontSize: number,
+  left: number,
+  top: number,
+  fill: string,
+  base: TextStyle,
+  align: TextAlign = 'left',
+  width = 0,
+): string {
+  const lh = fontSize * LINE_HEIGHT;
+  let spans = '';
+  lines.forEach((line, i) => {
+    const start = align === 'center' ? left + (width - line.w) / 2 : align === 'right' ? left + width - line.w : left;
+    const y = top + lh * (i + 0.5);
+    for (const p of line.pieces) {
+      const st = pieceStyle(base, p.flags);
+      const deco = [hasFlag(p.flags, 'u') && 'underline', hasFlag(p.flags, 's') && 'line-through'].filter(Boolean).join(' ');
+      spans +=
+        `<tspan x="${n(start + p.x)}" y="${n(y)}"` +
+        (st.weight !== base.weight ? ` font-weight="${st.weight}"` : '') +
+        (st.italic ? ' font-style="italic"' : '') +
+        (deco ? ` text-decoration="${deco}"` : '') +
+        `>${esc(p.text)}</tspan>`;
+    }
+  });
+  return (
+    `<text font-family="${esc(TEXT_FONTS[base.font].family)}" font-weight="${base.weight}" ` +
+    `font-size="${n(drawnSize(fontSize, base))}" fill="${fill}" dominant-baseline="central" xml:space="preserve">${spans}</text>`
+  );
+}
+
 function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
   const turn = el.rotation ? ` rotate(${n((el.rotation * 180) / Math.PI)})` : '';
   const faded = el.opacity !== undefined && el.opacity < 1 ? ` opacity="${n(Math.max(0, el.opacity))}"` : '';
@@ -90,8 +124,8 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
     case 'shape':
       return `${open}${shapeSvg(el, paperDark)}</g>`;
     case 'text': {
-      const { lines } = layoutText(el, src.measure);
-      return `${open}${textLines(lines, el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el), el.align, el.w)}</g>`;
+      const { rich } = layoutText(el, src.measure);
+      return `${open}${richLines(rich, el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el), el.align, el.w)}</g>`;
     }
     case 'sticky': {
       const k = stickyScale(el);
@@ -105,7 +139,7 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
         inner +=
           `<clipPath id="${esc(clip)}"><rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}"/></clipPath>` +
           `<g clip-path="url(#${esc(clip)})">` +
-          textLines(fit.lines, fit.fontSize, x + fit.pad, top, stickyInk(el.color), style, el.align, el.w - fit.pad * 2) +
+          richLines(fit.rich, fit.fontSize, x + fit.pad, top, stickyInk(el.color), style, el.align, el.w - fit.pad * 2) +
           '</g>';
       }
       return `${open}${inner}</g>`;
@@ -139,7 +173,10 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
           grid += `M${n(x + b.x + b.w)} ${n(y + b.y)}v${n(b.h)}M${n(x + b.x)} ${n(y + b.y + b.h)}h${n(b.w)}`;
           const cell = el.rows[r][c];
           if (!cell?.text) return;
-          const lines = textLines(cl.lines, el.fontSize, x + b.x + L.pad, y + b.y + L.pad, cell.href ? colors.link : ink, cellStyle(el, r, c));
+          const color = cell.href ? colors.link : ink;
+          const lines = cl.rich
+            ? richLines(cl.rich, el.fontSize, x + b.x + L.pad, y + b.y + L.pad, color, cellStyle(el, r, c))
+            : textLines(cl.lines, el.fontSize, x + b.x + L.pad, y + b.y + L.pad, color, cellStyle(el, r, c));
           inner += cell.href ? `<a href="${esc(cell.href)}">${lines}</a>` : lines;
         }),
       );

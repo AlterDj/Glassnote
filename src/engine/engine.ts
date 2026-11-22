@@ -144,6 +144,7 @@ import {
   type ZoomTarget,
 } from './zoomBox';
 import { stepOrder } from './arrange';
+import { markupOf, readMarkup, setAll, type MarkKey, type TextMark } from './richText';
 import { applyStyle, selectionStyle, STICKY_PRESETS, styleFrom, type SelectionStyle, type StylePatch } from './style';
 export type { SelectionStyle, StylePatch } from './style';
 import { fitBounds, lerpCamera, MAX_ZOOM, panBy, screenToWorld, worldToScreen, zoomAt, type Camera } from './viewport';
@@ -184,6 +185,8 @@ export interface EngineState {
   page: { index: number; count: number } | null;
   /** The zoom writing box is open. */
   zoomBox: boolean;
+  /** Typing in a text box, a note or a table cell: the formatting bar shows. */
+  typing: 'text' | 'sticky' | 'cell' | null;
 }
 
 export interface DebugInfo {
@@ -342,7 +345,8 @@ interface Editing {
   id: string;
   isNew: boolean;
   original: TextElement | StickyElement | TableElement | null;
-  textarea: HTMLTextAreaElement;
+  /** The field typed into: editable markup, so words can be bold, italic and so on. */
+  field: HTMLDivElement;
   /** In a table: the cell being typed into. */
   cell?: [number, number];
   /** Handwriting in that table as it was, since typing can move it with its rows. */
@@ -553,6 +557,7 @@ export class Engine {
     page: null,
     zoomBox: false,
     ruler: false,
+    typing: null,
   };
   private listeners = new Set<() => void>();
   private persistListeners = new Set<(kind: PersistKind) => void>();
@@ -1168,6 +1173,13 @@ export class Engine {
   setStyle(patch: StylePatch): void {
     this.updateSelected((el) => {
       const next = applyStyle(el, patch);
+      if (patch.mark && next.type === 'table') {
+        const { key, on } = patch.mark;
+        return this.fitTable({
+          ...next,
+          rows: next.rows.map((row) => row.map((cell) => (cell.text ? { ...cell, marks: setAll(cell.text, cell.marks, key, on) } : cell))),
+        });
+      }
       if (next === el) return el;
       if (next.type === 'text' && el.type === 'text') return this.refitText(next, el);
       if (next.type === 'table') return this.fitTable(next);
@@ -1466,10 +1478,12 @@ export class Engine {
     const canRedo = this.history.canRedo;
     const isEmpty = this.scene.elements.length === 0;
     const page = this.pageInView();
+    const typing = this.typingKind();
     if (
       s.page?.index === page?.index &&
       s.page?.count === page?.count &&
       s.zoomBox === !!this.box &&
+      s.typing === typing &&
       s.canUndo === canUndo &&
       s.canRedo === canRedo &&
       s.zoom === this.camera.zoom &&
@@ -1488,8 +1502,17 @@ export class Engine {
       ruler: !!this.ruler,
       page,
       zoomBox: !!this.box,
+      typing,
     };
     for (const fn of this.listeners) fn();
+  }
+
+  private typingKind(): EngineState['typing'] {
+    const ed = this.editing;
+    if (!ed) return null;
+    if (ed.cell) return 'cell';
+    const el = this.scene.byId(ed.id);
+    return el?.type === 'sticky' ? 'sticky' : el?.type === 'text' ? 'text' : null;
   }
 
   private persist(kind: PersistKind): void {
@@ -3463,9 +3486,13 @@ export class Engine {
 
   private startEditing(el: TextElement | StickyElement | TableElement, isNew: boolean, cell?: [number, number]): void {
     this.commitEditing();
-    const ta = document.createElement('textarea');
+    const ta = document.createElement('div');
     const inTable = el.type === 'table' && cell;
-    ta.value = inTable ? (el.rows[cell[0]]?.[cell[1]]?.text ?? '') : el.type === 'table' ? '' : el.text;
+    const source = inTable ? el.rows[cell[0]]?.[cell[1]] : el.type === 'table' ? null : el;
+    ta.contentEditable = 'true';
+    ta.innerHTML = markupOf(source?.text ?? '', source?.marks);
+    ta.setAttribute('role', 'textbox');
+    ta.setAttribute('aria-multiline', 'true');
     ta.setAttribute('aria-label', inTable ? 'Table cell' : el.type === 'sticky' ? 'Sticky note text' : 'Text');
     ta.spellcheck = false;
     ta.autocapitalize = 'sentences';
@@ -3492,6 +3519,9 @@ export class Engine {
     });
     ta.addEventListener('input', this.onEditorInput);
     ta.addEventListener('blur', this.onEditorBlur);
+    ta.addEventListener('keydown', this.onFieldKey);
+    ta.addEventListener('beforeinput', this.onFieldBeforeInput);
+    ta.addEventListener('paste', this.onFieldPaste);
     if (inTable) ta.addEventListener('keydown', this.onCellKey);
     this.host.appendChild(ta);
     window.visualViewport?.addEventListener('resize', this.keepEditorVisible);
@@ -3501,7 +3531,7 @@ export class Engine {
       id: el.id,
       isNew,
       original: isNew ? null : el,
-      textarea: ta,
+      field: ta,
       cell: inTable ? cell : undefined,
       inkBefore: inTable ? this.tableInk(el.id) : undefined,
     };
@@ -3511,7 +3541,79 @@ export class Engine {
     this.liveDirty = true;
     this.requestFrame();
     ta.focus({ preventScroll: true });
-    ta.setSelectionRange(ta.value.length, ta.value.length);
+    // Styled words stay as tags (<b>, <i>…), which is what the field reads back.
+    try {
+      document.execCommand('styleWithCSS', false, 'false');
+    } catch {
+      // Not supported: tags are the default anyway.
+    }
+    const range = document.createRange();
+    range.selectNodeContents(ta);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }
+
+  /** Enter makes a new line in the field (in a table, Shift+Enter does; Enter moves on). */
+  private onFieldKey = (e: KeyboardEvent): void => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && (!this.editing?.cell || e.shiftKey)) {
+      e.preventDefault();
+      document.execCommand('insertLineBreak');
+      return;
+    }
+    // Strikethrough has no key of its own in browsers; Ctrl+B, I and U they do themselves.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'x') {
+      e.preventDefault();
+      this.formatText('s');
+    }
+  };
+
+  /** Phone keyboards send a new paragraph without a key press: it becomes a new line. */
+  private onFieldBeforeInput = (e: InputEvent): void => {
+    if (e.inputType !== 'insertParagraph') return;
+    e.preventDefault();
+    if (this.editing?.cell) this.nextCell(1, 0);
+    else document.execCommand('insertLineBreak');
+  };
+
+  /** Pasted text keeps its bold, italic, underline and strikethrough, and nothing else. */
+  private onFieldPaste = (e: ClipboardEvent): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    const html = e.clipboardData?.getData('text/html');
+    const plain = e.clipboardData?.getData('text/plain') ?? '';
+    let rich: { text: string; marks: TextMark[] | undefined } = { text: plain.replace(/\r\n?/g, '\n'), marks: undefined };
+    if (html) {
+      const read = readMarkup(new DOMParser().parseFromString(html, 'text/html').body);
+      if (read.text.trim()) rich = read;
+    }
+    const text = rich.text.replace(/\n+$/, '');
+    if (!text) return;
+    document.execCommand('insertHTML', false, markupOf(text, rich.marks).replace(/<br>$/, ''));
+  };
+
+  /** Bold, italic, underline or strike the words selected while typing (or what is typed next). */
+  formatText(key: MarkKey): void {
+    const ed = this.editing;
+    if (!ed) return;
+    if (document.activeElement !== ed.field) ed.field.focus({ preventScroll: true });
+    const command = { b: 'bold', i: 'italic', u: 'underline', s: 'strikeThrough' }[key];
+    document.execCommand(command);
+    this.onEditorInput();
+  }
+
+  /** Which styles the words at the caret have, for the formatting bar. */
+  formatState(): Record<MarkKey, boolean> {
+    const q = (c: string) => {
+      try {
+        return document.queryCommandState(c);
+      } catch {
+        return false;
+      }
+    };
+    return { b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough') };
   }
 
   private onEditorInput = (): void => {
@@ -3519,7 +3621,12 @@ export class Engine {
     const el = ed && this.scene.byId(ed.id);
     if (ed && el?.type === 'table' && ed.cell) {
       // The row grows or shrinks with its text, and handwriting below moves with it.
-      const next = this.fitTable(setCellText(el, ed.cell[0], ed.cell[1], ed.textarea.value).table);
+      const read = readMarkup(ed.field);
+      const typed = setCellText(el, ed.cell[0], ed.cell[1], read.text).table;
+      const [r, c] = ed.cell;
+      typed.rows[r][c] = { ...typed.rows[r][c], marks: read.marks };
+      if (!read.marks) delete typed.rows[r][c].marks;
+      const next = this.fitTable(typed);
       this.applyTable(el, next);
       this.layoutEditor();
       this.keepEditorVisible();
@@ -3528,26 +3635,28 @@ export class Engine {
       return;
     }
     if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
-    const text = ed.textarea.value;
+    const { text, marks } = readMarkup(ed.field);
 
     let next: TextElement | StickyElement;
     if (el.type === 'text') {
       // The box grows down and to the right; its top-left corner stays put.
-      const box = layoutText({ ...el, text }, canvasMeasure);
+      const box = layoutText({ ...el, text, marks }, canvasMeasure);
       const [left, top] = boxCorners(el)[0];
       const cos = Math.cos(el.rotation);
       const sin = Math.sin(el.rotation);
       next = {
         ...el,
         text,
+        marks,
         w: box.w,
         h: box.h,
         cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
         cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
       };
     } else {
-      next = { ...el, text };
+      next = { ...el, text, marks };
     }
+    if (!marks) delete next.marks;
     this.scene.replace(el, next);
     this.layoutEditor();
     this.keepEditorVisible();
@@ -3564,7 +3673,7 @@ export class Engine {
     const ed = this.editing;
     const el = ed && this.scene.byId(ed.id);
     if (ed && el?.type === 'table' && ed.cell) {
-      const s = ed.textarea.style;
+      const s = ed.field.style;
       const cam = this.camera;
       const L = layoutTable(el, canvasMeasure);
       const [r, c] = ed.cell;
@@ -3587,7 +3696,7 @@ export class Engine {
       return;
     }
     if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
-    const s = ed.textarea.style;
+    const s = ed.field.style;
     const cam = this.camera;
     const dark = isDarkColor(this.paper.color);
 
@@ -3661,10 +3770,13 @@ export class Engine {
     if (pan && this.camera.x === pan.after.x && this.camera.y === pan.after.y && this.camera.zoom === pan.after.zoom) {
       this.animateTo(pan.before, 260);
     }
-    ed.textarea.removeEventListener('blur', this.onEditorBlur);
-    ed.textarea.removeEventListener('input', this.onEditorInput);
-    ed.textarea.removeEventListener('keydown', this.onCellKey);
-    ed.textarea.remove();
+    ed.field.removeEventListener('blur', this.onEditorBlur);
+    ed.field.removeEventListener('input', this.onEditorInput);
+    ed.field.removeEventListener('keydown', this.onCellKey);
+    ed.field.removeEventListener('keydown', this.onFieldKey);
+    ed.field.removeEventListener('beforeinput', this.onFieldBeforeInput);
+    ed.field.removeEventListener('paste', this.onFieldPaste);
+    ed.field.remove();
 
     const table = this.scene.byId(ed.id);
     if (table?.type === 'table' && ed.original?.type === 'table') {
@@ -3698,7 +3810,7 @@ export class Engine {
           this.scene.replace(el, ed.original);
           const removed = this.scene.remove(ed.original);
           if (removed) this.history.commit([removed]);
-        } else if (ed.original.type !== 'table' && el.text !== ed.original.text) {
+        } else if (ed.original.type !== 'table' && (el.text !== ed.original.text || JSON.stringify(el.marks) !== JSON.stringify(ed.original.marks))) {
           this.history.commit([{ op: 'update', before: ed.original, after: el }]);
         }
       }
@@ -3888,7 +4000,7 @@ export class Engine {
       e.preventDefault();
       this.nextCell(0, e.shiftKey ? -1 : 1);
     } else if (e.key === 'Escape') {
-      this.editing?.textarea.blur();
+      this.editing?.field.blur();
     }
   };
 
@@ -4454,7 +4566,7 @@ export class Engine {
     this.keys = { shift: e.shiftKey, alt: e.altKey };
     if (this.editing) {
       // Touches inside the text field belong to it; a touch anywhere else finishes typing.
-      if (e.target !== this.editing.textarea) this.commitEditing();
+      if (!this.editing.field.contains(e.target as Node)) this.commitEditing();
       return;
     }
     this.stopMotion();
