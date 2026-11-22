@@ -2634,3 +2634,107 @@ input:focus-visible,
 .notice__next svg {
   transform: scaleX(-1);
 }
+
+/* ── Live boards ─────────────────────────────────────────────────────────── */
+
+.notice--live {
+  padding-left: 12px;
+}
+
+.notice--action > .live-dot,
+.live-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1fa36b;
+  box-shadow: 0 0 0 3px rgba(31, 163, 107, 0.22);
+}
+
+.live__people {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live__people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 4px;
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.live__swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.live__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live__rights {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.live__remove {
+  width: 32px;
+  height: 32px;
+}
+
+.live__remove svg {
+  width: 15px;
+  height: 15px;
+}
+
+.live__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.live__name-input {
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--well-strong);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.live__name-input:focus {
+  box-shadow: inset 0 0 0 2px var(--solid);
+}
+
+.live__invite-kind {
+  margin: -4px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.live__end {
+  color: #d3332b;
+}
+
+.surface-dark .live__end {
+  color: #ff7a6e;
+}

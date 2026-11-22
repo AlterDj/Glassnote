@@ -68,12 +68,15 @@ export const RECEIVE_HASH = '#receive=';
 export const SEND_HASH = '#send=';
 /** QR text for sending, where a link cannot be made. */
 const SEND_PREFIX = 'GLASSNOTE-SEND:';
+/** A link that joins a live board. */
+export const JOIN_HASH = '#join=';
+const JOIN_PREFIX = 'GLASSNOTE-JOIN:';
 
 /**
  * Which way notes go for the device that opens a link: `receive` (the other device is
  * sending) or `send` (the other device is waiting to receive).
  */
-export type LinkKind = 'receive' | 'send';
+export type LinkKind = 'receive' | 'send' | 'join';
 
 /** A scanned or opened handoff link: which way notes go for this device, and the code. */
 export interface OpenedLink {
@@ -101,8 +104,8 @@ export function appAddress(): string | null {
  */
 export const qrTextOf = (secret: Uint8Array, address: string | null = appAddress(), kind: LinkKind = 'receive') =>
   address
-    ? address + (kind === 'send' ? SEND_HASH : RECEIVE_HASH) + codeOf(secret)
-    : (kind === 'send' ? SEND_PREFIX : QR_PREFIX) + codeOf(secret);
+    ? address + (kind === 'send' ? SEND_HASH : kind === 'join' ? JOIN_HASH : RECEIVE_HASH) + codeOf(secret)
+    : (kind === 'send' ? SEND_PREFIX : kind === 'join' ? JOIN_PREFIX : QR_PREFIX) + codeOf(secret);
 
 /**
  * The code inside a handoff link or marked QR text, and which way it asks notes to go
@@ -113,6 +116,7 @@ export function handoffLink(text: string): { kind: LinkKind | null; code: string
   for (const [hash, kind] of [
     [RECEIVE_HASH, 'receive'],
     [SEND_HASH, 'send'],
+    [JOIN_HASH, 'join'],
   ] as const) {
     const at = t.indexOf(hash);
     if (at >= 0) {
@@ -128,6 +132,7 @@ export function handoffLink(text: string): { kind: LinkKind | null; code: string
   const upper = t.toUpperCase();
   if (upper.startsWith(QR_PREFIX)) return { kind: 'receive', code: t.slice(QR_PREFIX.length).trim() };
   if (upper.startsWith(SEND_PREFIX)) return { kind: 'send', code: t.slice(SEND_PREFIX.length).trim() };
+  if (upper.startsWith(JOIN_PREFIX)) return { kind: 'join', code: t.slice(JOIN_PREFIX.length).trim() };
   return { kind: null, code: t };
 }
 

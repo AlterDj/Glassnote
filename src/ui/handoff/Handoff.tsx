@@ -61,7 +61,7 @@ function Foot({ status, onClose }: { status: Status | null; onClose(): void }) {
 }
 
 /** A code to scan, and the same code in letters, while it is still waiting for the other device. */
-function ShowCode({ showing, note }: { showing: Showing | null; note: string }) {
+export function ShowCode({ showing, note }: { showing: Pick<Showing, 'code' | 'qrText'> | null | undefined; note: string }) {
   const svg = useMemo(() => {
     if (!showing) return '';
     const qr = qrcode(0, 'M');
@@ -86,7 +86,7 @@ function ShowCode({ showing, note }: { showing: Showing | null; note: string }) 
 }
 
 /** Copies a code, for pasting on another computer or sending in a message. */
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -105,7 +105,7 @@ function CopyButton({ text }: { text: string }) {
         )
       }
     >
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? 'Copied' : label}
     </button>
   );
 }
@@ -226,12 +226,15 @@ export function ReceivePanel({
   onReceived,
   onClose,
   onSendTo,
+  onJoin,
   initialCode,
 }: {
   onReceived(): void;
   onClose(): void;
   /** The scanned code belongs to a device waiting to receive: pick notes to send it instead. */
   onSendTo?(code: string): void;
+  /** The code is for a live board: join it. */
+  onJoin?(code: string): void;
   /** A code from a handoff link that was opened: received at once, without the camera. */
   initialCode?: string;
 }) {
@@ -261,11 +264,11 @@ export function ReceivePanel({
         />
       )}
       {code ? (
-        <ScanToReceive key={`code-${typed?.n ?? 0}`} status={status} onStatus={report} initialCode={code} onSendTo={onSendTo} />
+        <ScanToReceive key={`code-${typed?.n ?? 0}`} status={status} onStatus={report} initialCode={code} onSendTo={onSendTo} onJoin={onJoin} />
       ) : mode === 'show' ? (
         <ShowToReceive key="show" status={status} onStatus={report} />
       ) : (
-        <ScanToReceive key="scan" status={status} onStatus={report} onSendTo={onSendTo} />
+        <ScanToReceive key="scan" status={status} onStatus={report} onSendTo={onSendTo} onJoin={onJoin} />
       )}
       <StatusLine status={status} />
       {!moving(status) && status?.stage !== 'done' && (
@@ -300,11 +303,13 @@ function ScanToReceive({
   onStatus,
   initialCode,
   onSendTo,
+  onJoin,
 }: {
   status: Status | null;
   onStatus(s: Status): void;
   initialCode?: string;
   onSendTo?(code: string): void;
+  onJoin?(code: string): void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState<'starting' | 'on' | 'off'>('starting');
@@ -316,10 +321,13 @@ function ScanToReceive({
     if (session.current) return;
     const link = handoffLink(text);
     if (link.kind === 'send' && onSendTo) return onSendTo(link.code);
+    if (link.kind === 'join' && onJoin) return onJoin(link.code);
     session.current = startReceiving(text, (s) => {
       if (s.stage === 'error') session.current = null;
       // The code was shown by a device waiting to receive: send to it instead.
       if (s.swap === 'send' && onSendTo) return onSendTo(link.code);
+      // The code is a live board's: join it.
+      if (s.swap === 'live' && onJoin) return onJoin(link.code);
       onStatus(s);
     });
   };

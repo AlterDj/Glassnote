@@ -1024,6 +1024,12 @@ export class Engine {
     this.refreshCursor();
   }
 
+  /** A picture arrived from another device: draw again, so it shows where it was missing. */
+  assetArrived(): void {
+    this.sceneDirty = true;
+    this.requestFrame();
+  }
+
   /**
    * A change made on another device in a live session: applied as it came, outside this
    * device's undo, then drawn and saved like any other change.
