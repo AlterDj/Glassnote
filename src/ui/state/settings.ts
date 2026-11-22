@@ -116,6 +116,8 @@ interface Settings {
   newPageFlow: PageFlow;
   /** The pages panel beside the pages on wide screens is open. */
   pagePanel: boolean;
+  /** The properties panel stays out on roomy screens (it can be folded away). */
+  propsPanel: boolean;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -149,6 +151,7 @@ export const useSettings = create<Settings>()(
       newPageTemplate: 'plain',
       newPageFlow: 'scroll',
       pagePanel: true,
+      propsPanel: true,
       set: (patch) =>
         set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),

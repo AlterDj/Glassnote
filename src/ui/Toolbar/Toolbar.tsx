@@ -1,37 +1,40 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Engine, SelectionInfo } from '../../engine/engine';
-import { PENS, resolveColor } from '../../engine/pens';
+import { PENS } from '../../engine/pens';
 import { SPRING } from '../controls/controls';
 import {
   AddKindIcon,
-  BackIcon,
+  CaretIcon,
   CheckIcon,
   ColAddIcon,
   CopyIcon,
   DuplicateIcon,
   EraserIcon,
-  FrontIcon,
   HandDrawIcon,
   HandMoveIcon,
   HeaderRowIcon,
   HighlighterIcon,
+  ImageIcon,
   LaserIcon,
   LassoIcon,
   LockIcon,
   MoreIcon,
   NextCellIcon,
+  PanIcon,
+  PdfIcon,
   PenIcon,
   RenameIcon,
   RowAddIcon,
   RowDeleteIcon,
+  RulerIcon,
   SaveIcon,
+  TableIcon,
   TrashIcon,
   UnlockIcon,
   ZoomBoxIcon,
 } from '../icons';
-import type { SheetId } from '../sheets/Sheets';
-import { useTools, type ActiveTool } from '../state/tools';
+import { isShapeKind, SHAPE_KINDS, useTools, type ActiveTool, type AddKind } from '../state/tools';
 import { useSettings } from '../state/settings';
 import { penOnlyFor } from '../../engine/input/pen';
 import { SurfaceDark } from '../surface';
@@ -52,11 +55,13 @@ function HandButton() {
   const { fingers, stylusAuto, penSeen, set } = useSettings();
   if (!penSeen && !touchAndPen) return null;
   const pan = penOnlyFor(fingers, stylusAuto, penSeen);
+  const label = pan ? 'Fingers move the page; tap so they draw too' : 'Fingers draw; tap so only the pen draws';
   return (
     <motion.button
       type="button"
       className="tool"
-      aria-label={pan ? 'Fingers move the page. Tap so fingers draw too' : 'Fingers draw. Tap so only the pen draws'}
+      aria-label={label}
+      data-tip={label}
       aria-pressed={pan}
       whileTap={{ scale: 0.9 }}
       transition={SPRING}
@@ -71,12 +76,15 @@ function ToolButton({
   label,
   active,
   expanded,
+  caret,
   onPress,
   children,
 }: {
   label: string;
   active: boolean;
   expanded?: boolean;
+  /** It also opens a small menu of choices. */
+  caret?: boolean;
   onPress(): void;
   children: ReactNode;
 }) {
@@ -85,6 +93,7 @@ function ToolButton({
       type="button"
       className="tool"
       aria-label={label}
+      data-tip={label}
       aria-pressed={active}
       aria-expanded={expanded}
       whileTap={{ scale: 0.9 }}
@@ -93,139 +102,201 @@ function ToolButton({
     >
       {active && <motion.span className="tool__capsule" layoutId="tool-capsule" transition={SPRING} />}
       <span className="tool__icon">{children}</span>
+      {caret && (
+        <span className="tool__caret">
+          <CaretIcon />
+        </span>
+      )}
     </motion.button>
   );
 }
 
+type Fly = 'shapes' | 'more' | null;
+
+const SHAPE_NAMES: Record<string, string> = {
+  rect: 'Rectangle',
+  ellipse: 'Ellipse',
+  triangle: 'Triangle',
+  line: 'Line',
+  arrow: 'Arrow',
+};
+
+/**
+ * The tools, along the top in the middle as in Excalidraw: Hand, Select, the pens, the
+ * eraser, shapes, text and sticky notes, and More for the rest. Pressing the tool in
+ * hand again shows or hides its options.
+ */
 export function Toolbar({
-  sheet,
-  onSheet,
-  selection,
+  engine,
+  compact,
+  onToolAgain,
+  onPickImage,
+  onPickPdf,
   zoomBox,
 }: {
-  sheet: SheetId | null;
-  onSheet(sheet: SheetId | null): void;
-  selection: SelectionInfo | null;
+  engine: Engine;
+  /** A narrow screen: the lock moves into More. */
+  compact: boolean;
+  /** The tool in hand was pressed again: show or hide its options. */
+  onToolAgain(): void;
+  onPickImage(): void;
+  onPickPdf(): void;
   /** On pages: the zoom writing box, open or not. */
   zoomBox?: { open: boolean; toggle(): void };
 }) {
   const t = useTools();
-  const dark = useContext(SurfaceDark);
   const { active } = t;
+  const [fly, setFly] = useState<Fly>(null);
+  const ruler = useSyncExternalStore(engine.subscribe, () => engine.getState().ruler);
 
-  // First tap selects a tool; tapping the selected tool opens (or closes) its options.
-  const press = (tool: Exclude<ActiveTool, 'lasso'>) => {
-    if (active !== tool) {
-      t.setActive(tool);
-      // Add always needs a choice (what to add), so it opens straight away.
-      onSheet(tool === 'add' ? 'add' : null);
-    } else {
-      onSheet(sheet === tool ? null : tool);
-    }
+  // A menu closes when the page is touched, or with Escape.
+  useEffect(() => {
+    if (!fly) return;
+    const close = () => setFly(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    engine.host.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      engine.host.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fly, engine]);
+
+  const pick = (tool: ActiveTool, kind?: AddKind) => {
+    setFly(null);
+    const same = active === tool && (kind === undefined || t.addKind === kind);
+    if (same) return onToolAgain();
+    t.setActive(tool);
+    if (kind) t.setAddKind(kind);
   };
-
-  // The dot shows the colour the next mark will have. With the lasso it repaints the selection.
-  const recolouring = active === 'lasso' && !!selection && !selection.locked;
-  const lasing = active === 'pen' && t.laser;
-  const penName = t.laser ? 'Laser pointer' : PENS[t.pen].label;
-  const colourOff = active === 'eraser' || lasing || (active === 'lasso' && !recolouring);
-  const colour =
-    active === 'highlighter'
-      ? t.highlighterColor
-      : (active === 'add' && t.addKind === 'sticky') || (recolouring && selection?.allSticky)
-        ? t.stickyColor
-        : t.penColor;
-  const colourLabel = recolouring
-    ? 'Colour of the selection'
-    : active === 'highlighter'
-      ? 'Highlighter colour'
-      : active === 'add' && t.addKind === 'sticky'
-        ? 'Note colour'
-        : 'Ink colour';
+  const adding = (kind: AddKind) => active === 'add' && t.addKind === kind;
+  const shapeOn = active === 'add' && isShapeKind(t.addKind);
+  const lastShape = t.lastShape ?? 'rect';
+  const toggleFly = (f: Exclude<Fly, null>) => setFly((now) => (now === f ? null : f));
+  const run = (fn: () => void) => () => {
+    setFly(null);
+    fn();
+  };
 
   return (
     <motion.div
       className="toolbar glass"
       role="toolbar"
       aria-label="Tools"
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={SPRING}
     >
-      <ToolButton
-        label={active === 'pen' ? `${penName}. Tap for options.` : penName}
-        active={active === 'pen'}
-        expanded={active === 'pen' ? sheet === 'pen' : undefined}
-        onPress={() => press('pen')}
-      >
-        {t.laser ? <LaserIcon /> : <PenIcon kind={t.pen} />}
+      {!compact && (
+        <>
+          <ToolButton
+            label={t.lockTool ? 'The tool stays in hand after placing' : 'Keep the tool in hand after placing'}
+            active={false}
+            onPress={() => t.setLockTool(!t.lockTool)}
+          >
+            <span className="tool__lock" data-on={t.lockTool}>
+              {t.lockTool ? <LockIcon /> : <UnlockIcon />}
+            </span>
+          </ToolButton>
+          <span className="toolbar__rule" />
+        </>
+      )}
+      <ToolButton label="Hand: move the view" active={active === 'hand'} onPress={() => pick('hand')}>
+        <PanIcon />
       </ToolButton>
-      <ToolButton
-        label={active === 'highlighter' ? 'Highlighter. Tap for options.' : 'Highlighter'}
-        active={active === 'highlighter'}
-        expanded={active === 'highlighter' ? sheet === 'highlighter' : undefined}
-        onPress={() => press('highlighter')}
-      >
-        <HighlighterIcon />
-      </ToolButton>
-      <ToolButton
-        label={active === 'eraser' ? 'Eraser. Tap for options.' : 'Eraser'}
-        active={active === 'eraser'}
-        expanded={active === 'eraser' ? sheet === 'eraser' : undefined}
-        onPress={() => press('eraser')}
-      >
-        <EraserIcon />
-      </ToolButton>
-      <ToolButton
-        label="Select and move"
-        active={active === 'lasso'}
-        onPress={() => {
-          t.setActive('lasso');
-          onSheet(null);
-        }}
-      >
+      <ToolButton label="Select" active={active === 'lasso'} onPress={() => pick('lasso')}>
         <LassoIcon />
       </ToolButton>
-      <ToolButton
-        label="Add a note, text, picture or shape"
-        active={active === 'add'}
-        expanded={sheet === 'add'}
-        onPress={() => press('add')}
-      >
-        <AddKindIcon kind={t.addKind} />
+      <ToolButton label={PENS[t.pen].label} active={active === 'pen'} onPress={() => pick('pen')}>
+        <PenIcon kind={t.pen} />
       </ToolButton>
-
-      {zoomBox && (
-        <ToolButton
-          label={zoomBox.open ? 'Close the zoom writing box' : 'Zoom writing box'}
-          active={zoomBox.open}
-          onPress={zoomBox.toggle}
-        >
-          <ZoomBoxIcon />
-        </ToolButton>
-      )}
-
+      <ToolButton label="Highlighter" active={active === 'highlighter'} onPress={() => pick('highlighter')}>
+        <HighlighterIcon />
+      </ToolButton>
+      <ToolButton label="Eraser" active={active === 'eraser'} onPress={() => pick('eraser')}>
+        <EraserIcon />
+      </ToolButton>
+      {!compact && <span className="toolbar__rule" />}
+      <ToolButton
+        label="Shapes"
+        active={shapeOn}
+        expanded={fly === 'shapes'}
+        caret
+        onPress={() => (shapeOn ? toggleFly('shapes') : pick('add', lastShape))}
+      >
+        <AddKindIcon kind={shapeOn ? t.addKind : lastShape} />
+      </ToolButton>
+      <ToolButton label="Text" active={adding('text')} onPress={() => pick('add', 'text')}>
+        <AddKindIcon kind="text" />
+      </ToolButton>
+      <ToolButton label="Sticky note" active={adding('sticky')} onPress={() => pick('add', 'sticky')}>
+        <AddKindIcon kind="sticky" />
+      </ToolButton>
+      <ToolButton
+        label="More tools"
+        active={active === 'laser' || adding('table')}
+        expanded={fly === 'more'}
+        onPress={() => toggleFly('more')}
+      >
+        <MoreIcon />
+      </ToolButton>
       <HandButton />
 
-      <span className="toolbar__rule" />
-
-      <motion.button
-        type="button"
-        className="color-dot"
-        aria-label={colourLabel}
-        aria-expanded={sheet === 'color'}
-        disabled={colourOff}
-        whileTap={colourOff ? undefined : { scale: 0.9 }}
-        transition={SPRING}
-        onClick={() => onSheet(sheet === 'color' ? null : 'color')}
-      >
-        <span style={{ background: resolveColor(colour, dark) }} />
-      </motion.button>
+      <AnimatePresence>
+        {fly && (
+          <motion.div
+            key={fly}
+            className={`tool-fly tool-fly--${fly} glass`}
+            role="menu"
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, transition: { duration: 0.1 } }}
+            transition={SPRING}
+          >
+            {fly === 'shapes' &&
+              SHAPE_KINDS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitemradio"
+                  className="icon-choice__item"
+                  aria-checked={t.addKind === k}
+                  aria-label={SHAPE_NAMES[k]}
+                  data-tip={SHAPE_NAMES[k]}
+                  onClick={run(() => t.setAddKind(k))}
+                >
+                  <AddKindIcon kind={k} />
+                </button>
+              ))}
+            {fly === 'more' && (
+              <>
+                <PopItem icon={<TableIcon />} label="Table" current={adding('table')} onClick={() => pick('add', 'table')} />
+                <PopItem icon={<ImageIcon />} label="Picture" onClick={run(onPickImage)} />
+                <PopItem icon={<PdfIcon />} label="PDF pages" onClick={run(onPickPdf)} />
+                <PopItem icon={<LaserIcon />} label="Laser pointer" current={active === 'laser'} onClick={() => pick('laser')} />
+                <PopItem icon={<RulerIcon />} label="Ruler" checked={ruler} onClick={run(() => engine.toggleRuler())} />
+                {zoomBox && (
+                  <PopItem icon={<ZoomBoxIcon />} label="Zoom writing box" checked={zoomBox.open} onClick={run(zoomBox.toggle)} />
+                )}
+                {compact && (
+                  <PopItem
+                    icon={<LockIcon />}
+                    label="Keep the tool after placing"
+                    checked={t.lockTool}
+                    onClick={() => t.setLockTool(!t.lockTool)}
+                  />
+                )}
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
 
-/** What can be done with the current selection. Sits where the option sheets open. */
 /**
  * With one table selected: its own buttons, for the cell last tapped. They keep the
  * keyboard up, so ↓ and → move on to the next cell while typing.
@@ -414,6 +485,7 @@ function PopItem({
   danger,
   disabled,
   checked,
+  current,
 }: {
   icon: ReactNode;
   label: string;
@@ -421,13 +493,16 @@ function PopItem({
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** The tool this item picks is the one in hand. */
+  current?: boolean;
 }) {
   return (
     <button
       type="button"
       role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={checked}
-      className={danger ? 'table-pop__item table-pop__item--danger' : 'table-pop__item'}
+      aria-current={current || undefined}
+      className={['table-pop__item', danger && 'table-pop__item--danger', current && 'table-pop__item--on'].filter(Boolean).join(' ')}
       disabled={disabled}
       onClick={onClick}
     >
@@ -435,43 +510,5 @@ function PopItem({
       <span>{label}</span>
       {checked !== undefined && <span className="table-pop__check" data-on={checked} aria-hidden="true" />}
     </button>
-  );
-}
-
-export function SelectionBar({ engine, selection }: { engine: Engine; selection: SelectionInfo }) {
-  const actions = selection.locked
-    ? [{ label: 'Unlock', icon: <UnlockIcon />, run: () => engine.setSelectionLocked(false) }]
-    : [
-        { label: 'Duplicate', icon: <DuplicateIcon />, run: () => engine.duplicateSelection() },
-        { label: 'Front', icon: <FrontIcon />, run: () => engine.bringToFront() },
-        { label: 'Back', icon: <BackIcon />, run: () => engine.sendToBack() },
-        { label: 'Lock', icon: <LockIcon />, run: () => engine.setSelectionLocked(true) },
-        { label: 'Delete', icon: <TrashIcon />, run: () => engine.deleteSelection() },
-      ];
-
-  return (
-    <motion.div
-      className="selection-bar glass"
-      role="toolbar"
-      aria-label={`${selection.count} selected`}
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
-      transition={SPRING}
-    >
-      {actions.map((a) => (
-        <motion.button
-          key={a.label}
-          type="button"
-          className="action"
-          whileTap={{ scale: 0.92 }}
-          transition={SPRING}
-          onClick={a.run}
-        >
-          {a.icon}
-          <span>{a.label}</span>
-        </motion.button>
-      ))}
-    </motion.div>
   );
 }

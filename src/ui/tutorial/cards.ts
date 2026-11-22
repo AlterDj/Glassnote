@@ -22,7 +22,7 @@ export interface Card {
 }
 
 export const CARDS: Card[] = [
-  { art: 'write', title: 'Write', text: 'Write anywhere on an endless page. Tap the pen again for pens, sizes and favourites.' },
+  { art: 'write', title: 'Write', text: 'Write anywhere on an endless page. Pens, colours, sizes and favourites sit in the panel on the left.' },
   { art: 'move', title: 'Move and zoom', text: 'Two fingers move the page and pinch to zoom. Double-tap with two to fit it all.' },
   { art: 'undo', title: 'Undo and redo', text: 'Tap two fingers to undo, three to redo — or swipe three fingers left and right.' },
   { art: 'pen-mode', title: 'Pen mode', text: 'With a stylus, fingers move the page and tap to pick things. The hand lets them draw.' },
