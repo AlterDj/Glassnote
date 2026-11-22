@@ -1,9 +1,9 @@
-import { defaultSetup, headerDate, type PageSetup } from '../engine/pageSetup';
-import { layOntoPages } from '../engine/pageConvert';
+import { defaultSetup, headerDate, type PageSetup } from '@/engine/pageSetup';
+import { layOntoPages } from '@/engine/pageConvert';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { AUTO_INK, defaultPaper } from '../engine/pens';
-import { newId, type Paper, type PaperPattern, type SceneElement } from '../engine/types';
-import type { Camera } from '../engine/viewport';
+import { AUTO_INK, defaultPaper } from '@/engine/pens';
+import { newId, type Paper, type PaperPattern, type SceneElement } from '@/engine/types';
+import type { Camera } from '@/engine/viewport';
 
 export interface NoteMeta {
   id: string;

@@ -1,6 +1,6 @@
-import { renderThumbnail } from '../engine/render/thumbnail';
-import type { Paper, SceneElement } from '../engine/types';
-import { getAsset, loadNote, putThumb } from '../store/db';
+import { renderThumbnail } from '@/engine/render/thumbnail';
+import type { Paper, SceneElement } from '@/engine/types';
+import { getAsset, loadNote, putThumb } from '@/lib/storage/db';
 
 function toBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));

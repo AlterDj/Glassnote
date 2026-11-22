@@ -4,7 +4,7 @@ import { resolveColor } from '@/engine/pens';
 import { paintStroke } from '@/engine/render/paint';
 import type { PenKind } from '@/engine/types';
 import type { NamedColor } from '@/constants/palettes';
-import { SurfaceDark } from '@/ui/surface';
+import { SurfaceDark } from '@/components/ui/surface';
 
 /** A wavy test line, pressed harder in the middle the way a real stroke swells. */
 function samplePoints(width: number, height: number, size: number): number[] {

@@ -30,8 +30,8 @@ import {
   type Folder,
   type NoteMeta,
   type LoadedNote,
-} from '@/store/db';
-import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '@/store/backup';
+} from '@/lib/storage/db';
+import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
 import { arrangeNotes, formatWhen, SORTS } from '@/features/library/arrange';
 import { layoutPages } from '@/engine/pages';
 import { fileName } from '@/features/export/exportNote';
@@ -76,7 +76,7 @@ import {
 import { SizeSlider } from '@/features/editor/components/inkControls';
 import { Segmented } from '@/components/ui/Segmented';
 import { describePdf, importPdf, PAGE_WIDTH } from '@/features/import/pdfImport';
-import { backfillThumb } from '@/ui/thumbs';
+import { backfillThumb } from '@/lib/thumbs';
 import type { BarrelAction } from '@/engine/engine';
 import type { LetterStyle } from '@/engine/letters/typeset';
 import { HandwritingSetup } from '@/features/handwriting/components/HandwritingSetup';
@@ -89,7 +89,7 @@ import { changeMarks, type ChangeMarks } from '@/features/handoff/payload';
 import { HandoffIcon, ReceiveIcon } from '@/components/ui/icons';
 import { lastInput } from '@/engine/input/pen';
 import { useHandwriting } from '@/features/handwriting/state';
-import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '@/ui/statusBar';
+import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '@/lib/statusBar';
 import { Modal } from '@/components/ui/Modal';
 import { Row, SwitchRow } from '@/components/ui/Row';
 

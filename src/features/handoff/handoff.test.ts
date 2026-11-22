@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '@/store/db';
+import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '@/lib/storage/db';
 import type { ImageElement } from '@/engine/types';
 import {
   applyHandoff,

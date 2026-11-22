@@ -3,8 +3,8 @@
  * merged so nothing is ever lost when a note was changed on both devices.
  */
 
-import { buildBackup, importAssetsAndFolders, parseBackup, type BackupFile } from '@/store/backup';
-import { dropThumb, getPref, listNotes, loadNote, saveNote, setPref, type NoteMeta } from '@/store/db';
+import { buildBackup, importAssetsAndFolders, parseBackup, type BackupFile } from '@/lib/storage/backup';
+import { dropThumb, getPref, listNotes, loadNote, saveNote, setPref, type NoteMeta } from '@/lib/storage/db';
 import { newId, type Bounds, type SceneElement } from '@/engine/types';
 import { boundsOf } from '@/engine/geometry';
 

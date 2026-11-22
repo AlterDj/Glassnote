@@ -27,7 +27,7 @@ import {
   seal,
   secretFromCode,
 } from '@/features/handoff/seal';
-import { deleteAsset, getAsset, loadNote, putAsset, saveNote, type NoteMeta } from '@/store/db';
+import { deleteAsset, getAsset, loadNote, putAsset, saveNote, type NoteMeta } from '@/lib/storage/db';
 import { useSettings } from '@/features/settings/settings';
 import { assetsIn, diff, type Change } from '@/engine/sync';
 

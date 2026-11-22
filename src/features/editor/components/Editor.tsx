@@ -3,9 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { Engine, type DebugInfo } from '@/engine/engine';
 import { isDarkColor, type Paper } from '@/engine/types';
 import { activePages, backdropColor, headerDate } from '@/engine/pageSetup';
-import { createAutosave } from '@/store/autosave';
-import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '@/store/db';
-import { backupBlob, describeImport, importNoteFile } from '@/store/backup';
+import { createAutosave } from '@/lib/storage/autosave';
+import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '@/lib/storage/db';
+import { backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
 import { toCSV, toHTML, toMarkdown, toTSV } from '@/engine/table/edit';
 import { parseClipboardTable, parseTableFile, TABLE_FILE_TYPES, type ImportedTable } from '@/features/import/table';
 import { fileName } from '@/features/export/exportNote';
@@ -38,7 +38,7 @@ import {
   PeopleIcon,
 } from '@/components/ui/icons';
 import { addImage, firstImage } from '@/features/editor/images';
-import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '@/ui/layout';
+import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '@/hooks/layout';
 import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '@/features/editor/paste';
 import { describePdf, importPdf } from '@/features/import/pdfImport';
 import { PaperSheet } from './EditorSheets';
@@ -48,9 +48,9 @@ import { panelTitle, PropertiesPanel } from '@/features/editor/components/proper
 import { useHandwriting } from '@/features/handwriting/state';
 import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '@/features/settings/settings';
 import { toolConfig, useTools } from '@/features/editor/tools';
-import { setStatusBar } from '@/ui/statusBar';
-import { SurfaceDark } from '@/ui/surface';
-import { writeThumb } from '@/ui/thumbs';
+import { setStatusBar } from '@/lib/statusBar';
+import { SurfaceDark } from '@/components/ui/surface';
+import { writeThumb } from '@/lib/thumbs';
 import { TableBar, Toolbar } from './Toolbar';
 import { Tutorial } from '@/features/tutorial/components/Tutorial';
 import { ContextMenu, type MenuAt } from './ContextMenu';
@@ -67,7 +67,7 @@ import { shortcutFor, type ToolKey } from '@/engine/input/shortcuts';
 import { stashFor } from '@/engine/clipboard';
 import { MOD as MOD_KEY } from '@/engine/input/shortcuts';
 import { exportNote } from '@/features/export/exportNote';
-import { useMedia } from '@/ui/layout';
+import { useMedia } from '@/hooks/layout';
 import { Sheet, SheetForm } from '@/components/ui/Sheet';
 import { Row } from '@/components/ui/Row';
 

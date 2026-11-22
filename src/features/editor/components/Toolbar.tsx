@@ -37,7 +37,7 @@ import {
 import { isShapeKind, SHAPE_KINDS, useTools, type ActiveTool, type AddKind } from '@/features/editor/tools';
 import { useSettings } from '@/features/settings/settings';
 import { penOnlyFor } from '@/engine/input/pen';
-import { SurfaceDark } from '@/ui/surface';
+import { SurfaceDark } from '@/components/ui/surface';
 import { TABLE_FILLS } from '@/engine/table/fill';
 import { MARK_KEYS } from '@/engine/richText';
 import { FrameIcon } from '@/features/editor/components/properties/styleIcons';

@@ -10,7 +10,7 @@ import {
   type Status,
 } from '@/features/handoff/link';
 import { handoffLink, secretFromCode } from '@/features/handoff/seal';
-import type { NoteMeta } from '@/store/db';
+import type { NoteMeta } from '@/lib/storage/db';
 import { Segmented } from '@/components/ui/Segmented';
 import { CodeField } from './CodeField';
 

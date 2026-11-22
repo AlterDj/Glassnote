@@ -1,4 +1,4 @@
-import type { NoteMeta } from '@/store/db';
+import type { NoteMeta } from '@/lib/storage/db';
 
 export type SortKey = 'edited' | 'created' | 'title';
 
