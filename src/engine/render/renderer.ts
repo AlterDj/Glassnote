@@ -47,6 +47,18 @@ export interface LiveLayer {
   zoomTarget?: { x: number; y: number; w: number; h: number } | null;
   /** Where another device changed the note; `current` is the one being looked at. */
   marks?: ChangeOutlines | null;
+  /** Other people on a live board: what they are drawing right now, and where they point. */
+  others?: OtherPerson[];
+}
+
+/** Someone else on a live board, as seen here. */
+export interface OtherPerson {
+  name: string;
+  color: string;
+  /** What they are drawing at this moment, in world units. */
+  el: SceneElement | null;
+  /** Where their pointer is, in world units. */
+  at: { x: number; y: number } | null;
 }
 
 /** Outlines over the places another device changed, in world units. */
@@ -240,6 +252,28 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
+  /** Someone else's pointer: a dot in their colour, with their name beside it. */
+  private drawPerson(ctx: CanvasRenderingContext2D, cam: Camera, o: OtherPerson): void {
+    const x = (o.at!.x - cam.x) * cam.zoom;
+    const y = (o.at!.y - cam.y) * cam.zoom;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = o.color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.font = '600 12px system-ui, sans-serif';
+    const w = ctx.measureText(o.name).width + 12;
+    ctx.beginPath();
+    ctx.roundRect(x + 9, y + 6, w, 20, 10);
+    ctx.fillStyle = o.color;
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(o.name, x + 15, y + 16.5);
+  }
+
   drawLive(cam: Camera, layer: LiveLayer, paper: Paper, env: Omit<PaintEnv, 'paperDark'>): void {
     const ctx = this.lctx;
     const { dpr } = this;
@@ -307,6 +341,16 @@ export class Renderer {
 
     for (const trail of layer.laser ?? []) this.drawLaser(ctx, cam, trail.points, trail.alpha);
 
+    // Others' ink while they draw it, as it will look once done.
+    for (const o of layer.others ?? []) {
+      if (!o.el) continue;
+      if (o.el.type === 'stroke') {
+        if (o.el.points.length > 0) paintStroke(ctx, o.el, new Path2D(strokePathData(o.el, false)), paperDark, false);
+      } else {
+        paintBox(ctx, o.el, { ...env, paperDark });
+      }
+    }
+
     // The rest is interface, not content: drawn in screen px so it never scales with zoom.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (layer.ruler) this.drawRuler(ctx, layer.ruler, paperDark);
@@ -314,6 +358,7 @@ export class Renderer {
     const halo = paperDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)';
 
     if (layer.marks) this.drawMarks(ctx, cam, layer.marks, paperDark);
+    for (const o of layer.others ?? []) if (o.at) this.drawPerson(ctx, cam, o);
 
     if (layer.outline) {
       const o = frameOnScreen(layer.outline, cam);
