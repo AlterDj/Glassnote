@@ -94,7 +94,7 @@ interface ToolsState {
   /** Remember the pen in hand in a slot. */
   saveFavourite(slot: number): void;
   /** Pick up the pen saved in a slot. */
-  useFavourite(slot: number): void;
+  pickFavourite(slot: number): void;
   setSize(pen: PenKind, size: number): void;
   setPenColor(color: string, custom?: boolean): void;
   setHighlighterColor(color: string): void;
@@ -158,7 +158,7 @@ export const useTools = create<ToolsState>()(
             i === slot ? { pen: s.pen, color: s.penColor, size: s.sizes[s.pen] } : f,
           ),
         })),
-      useFavourite: (slot) =>
+      pickFavourite: (slot) =>
         set((s) => {
           const f = s.favourites[slot];
           if (!f) return s;
@@ -190,7 +190,7 @@ export const useTools = create<ToolsState>()(
       setStickyFont: (stickyFont) => set({ stickyFont }),
       setStickyColor: (stickyColor) => set({ stickyColor }),
       setTableSize: (tableRows, tableCols) => set({ tableRows, tableCols }),
-      setShapeStyle: (patch) => set((s) => ({ shapeStyle: { ...(s.shapeStyle ?? {}), ...patch } })),
+      setShapeStyle: (patch) => set((s) => ({ shapeStyle: { ...s.shapeStyle, ...patch } })),
       setTextAlign: (textAlign) => set({ textAlign }),
       setStickyStyle: (patch) => set((s) => ({ sticky: { ...STICKY_DEFAULT, ...s.sticky, ...patch } })),
     }),

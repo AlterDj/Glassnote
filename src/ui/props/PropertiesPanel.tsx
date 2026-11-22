@@ -261,7 +261,7 @@ function ColourRow({
 
 /** Saved pens: tap one to pick it up; Replace puts the pen in hand into a slot. */
 function Favourites() {
-  const { favourites, saveFavourite, useFavourite } = useTools();
+  const { favourites, saveFavourite, pickFavourite } = useTools();
   const [replacing, setReplacing] = useState(false);
   const saved = favourites.some(Boolean);
   return (
@@ -286,7 +286,7 @@ function Favourites() {
                 saveFavourite(i);
                 setReplacing(false);
               } else {
-                useFavourite(i);
+                pickFavourite(i);
               }
             }}
             // Right-click (or a long press) replaces a slot straight away.

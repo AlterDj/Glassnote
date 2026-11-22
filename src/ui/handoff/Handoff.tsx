@@ -317,7 +317,7 @@ function ScanToReceive({
   const started = status !== null && status.stage !== 'error';
 
   /** A scanned or typed code: receive with it, or, if the other device is receiving, send to it. */
-  const use = (text: string) => {
+  const connect = (text: string) => {
     if (session.current) return;
     const link = handoffLink(text);
     if (link.kind === 'send' && onSendTo) return onSendTo(link.code);
@@ -342,7 +342,7 @@ function ScanToReceive({
 
   // Opened from a handoff link: start straight away.
   useEffect(() => {
-    if (initialCode) use(initialCode);
+    if (initialCode) connect(initialCode);
   }, [initialCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The camera, until a code is found (or one is typed).
@@ -375,7 +375,7 @@ function ScanToReceive({
         text = null;
       }
       if (text && secretFromCode(text)) {
-        use(text);
+        connect(text);
         return;
       }
       if (!stopped) timer = window.setTimeout(() => void look(), 180);

@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/jsx-key": "error",
+    "react/refs": "off",
+    "react/immutability": "off",
+    "react/set-state-in-effect": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": "error",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-spread": "off",
+    "no-console": ["error", { "allow": ["info", "warn", "error"] }],
+    "import/no-cycle": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**", "src/dev/**"],
+      "rules": { "no-console": "off", "typescript/no-explicit-any": "off" }
+    }
+  ],
+  "env": {
+    "browser": true,
+    "builtin": true
+  },
+  "ignorePatterns": ["dist", "dist-share", "node_modules", "src/engine/letters/glyphs.json"]
+}

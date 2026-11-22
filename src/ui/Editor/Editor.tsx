@@ -803,7 +803,7 @@ function Chrome({
         }
         setSheet(null);
       }),
-    [engine],
+    [engine, onPaper],
   );
 
   // Touching the canvas, or pressing Escape, puts any open sheet away.
