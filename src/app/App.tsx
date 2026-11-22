@@ -1,12 +1,12 @@
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useEffectsMode } from '@/hooks/effects';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useHandwriting } from '@/features/handwriting/state';
-import { useSettings } from '@/features/settings/settings';
+import { useHandwriting } from '@/features/handwriting';
+import { useSettings } from '@/features/settings';
 import { blankNote, loadNote, requestPersistence, startUp, type LoadedNote } from '@/lib/storage/db';
-import { Editor } from '@/features/editor/components/Editor';
-import { Library } from '@/features/library/components/Library';
-import { handoffLink, type OpenedLink } from '@/features/handoff/seal';
+import { Editor } from '@/features/editor';
+import { Library } from '@/features/library';
+import { handoffLink, type OpenedLink } from '@/features/handoff';
 
 type View =
   | { kind: 'loading' }

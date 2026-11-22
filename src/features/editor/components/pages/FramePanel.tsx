@@ -4,7 +4,7 @@ import type { Engine } from '@/engine/engine';
 import { renderPageThumb } from '@/engine/render/thumbnail';
 import { SPRING } from '@/components/ui/motion';
 import { PagesIcon } from '@/components/ui/icons';
-import { useSettings } from '@/features/settings/settings';
+import { useSettings } from '@/features/settings';
 import { SheetForm } from '@/components/ui/Sheet';
 
 /** A frame's picture: what is in it, cut at its edge. */

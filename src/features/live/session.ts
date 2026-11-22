@@ -14,21 +14,25 @@ import type { DataConnection } from 'peerjs';
 import { create } from 'zustand';
 import type { Engine } from '@/engine/engine';
 import { newId, type Paper, type SceneElement } from '@/engine/types';
-import { loadPeer, problem } from '@/features/handoff/link';
-import { agreedTimes, deviceName, mergeChoice, rememberAgreed } from '@/features/handoff/payload';
 import {
+  agreedTimes,
   appAddress,
   codeOf,
+  deviceName,
   keyOf,
+  loadPeer,
   meetingIdOf,
+  mergeChoice,
   newSecret,
   open,
+  problem,
   qrTextOf,
+  rememberAgreed,
   seal,
   secretFromCode,
-} from '@/features/handoff/seal';
+} from '@/features/handoff';
 import { deleteAsset, getAsset, loadNote, putAsset, saveNote, type NoteMeta } from '@/lib/storage/db';
-import { useSettings } from '@/features/settings/settings';
+import { useSettings } from '@/features/settings';
 import { assetsIn, diff, type Change } from '@/engine/sync';
 
 /** What an invited person may do. */

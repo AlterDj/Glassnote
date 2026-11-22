@@ -1,4 +1,17 @@
-import { PenTest } from '@/features/settings/components/PenTest';
+import {
+  BARREL_ACTIONS,
+  EFFECTS,
+  type EffectsSetting,
+  LETTER_LANGS,
+  LETTER_STYLES,
+  type LetterLangSetting,
+  NEAT_LEVELS,
+  type NeatSetting,
+  PALM_LEVELS,
+  type PalmLevel,
+  PenTest,
+  useSettings,
+} from '@/features/settings';
 import { LIFT_MAX } from '@/engine/input/pen';
 import {
   FLOW_OPTIONS,
@@ -34,9 +47,7 @@ import {
 import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
 import { arrangeNotes, formatWhen, SORTS } from '@/features/library/arrange';
 import { layoutPages } from '@/engine/pages';
-import { fileName } from '@/features/export/exportNote';
-import { saveFile } from '@/features/export/save';
-import { ExportPanel } from '@/features/export/components/ExportPanel';
+import { ExportPanel, fileName, saveFile } from '@/features/export';
 import { SPRING } from '@/components/ui/motion';
 import {
   CheckIcon,
@@ -60,35 +71,18 @@ import {
   TutorialIcon,
 } from '@/components/ui/icons';
 import { useLibraryPrefs } from '@/features/library/prefs';
-import {
-  PALM_LEVELS,
-  useSettings,
-  type PalmLevel,
-  NEAT_LEVELS,
-  type NeatSetting,
-  LETTER_LANGS,
-  LETTER_STYLES,
-  BARREL_ACTIONS,
-  type LetterLangSetting,
-  EFFECTS,
-  type EffectsSetting,
-} from '@/features/settings/settings';
-import { SizeSlider } from '@/features/editor/components/inkControls';
+import { SizeSlider } from '@/features/editor';
 import { Segmented } from '@/components/ui/Segmented';
-import { describePdf, importPdf, PAGE_WIDTH } from '@/features/import/pdfImport';
+import { describePdf, importPdf, PAGE_WIDTH } from '@/features/import';
 import { backfillThumb } from '@/lib/thumbs';
 import type { BarrelAction } from '@/engine/engine';
 import type { LetterStyle } from '@/engine/letters/typeset';
-import { HandwritingSetup } from '@/features/handwriting/components/HandwritingSetup';
-import { Tutorial } from '@/features/tutorial/components/Tutorial';
-import { HandoffPanel, ReceivePanel } from '@/features/handoff/components/Handoff';
-import { JoinPanel } from '@/features/live/components/JoinPanel';
-import { clearFarewell, useLive } from '@/features/live/session';
-import type { OpenedLink } from '@/features/handoff/seal';
-import { changeMarks, type ChangeMarks } from '@/features/handoff/payload';
+import { HandwritingSetup, useHandwriting } from '@/features/handwriting';
+import { Tutorial } from '@/features/tutorial';
+import { changeMarks, type ChangeMarks, HandoffPanel, type OpenedLink, ReceivePanel } from '@/features/handoff';
+import { clearFarewell, JoinPanel, useLive } from '@/features/live';
 import { HandoffIcon, ReceiveIcon } from '@/components/ui/icons';
 import { lastInput } from '@/engine/input/pen';
-import { useHandwriting } from '@/features/handwriting/state';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '@/lib/statusBar';
 import { Modal } from '@/components/ui/Modal';
 import { Row, SwitchRow } from '@/components/ui/Row';
