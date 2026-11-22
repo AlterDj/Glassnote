@@ -9,7 +9,7 @@ import {
 } from '../pages/options';
 import { activePages, type Orientation, type PageFlow, type PageSize, type PageTemplate } from '../../engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   createFolder,
   createNote,
@@ -89,6 +89,8 @@ import { HandoffIcon, ReceiveIcon } from '../icons';
 import { lastInput } from '../../engine/input/pen';
 import { useHandwriting } from '../state/handwriting';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '../statusBar';
+import { Modal } from '@/components/ui/Modal';
+import { Row, SwitchRow } from '@/components/ui/Row';
 
 /** How long a deleted note can be brought back. */
 const UNDO_MS = 6000;
@@ -502,7 +504,7 @@ export function Library({
 
       <AnimatePresence>
         {menu?.kind === 'more' && (
-          <Sheet key="more" title="Library" onClose={() => setMenu(null)}>
+          <Modal key="more" title="Library" onClose={() => setMenu(null)}>
             <div className="rows">
               <Row
                 icon={<TutorialIcon />}
@@ -541,15 +543,15 @@ export function Library({
               A PDF opens as a new note to write on. A backup is one file holding every note, folder and picture.
               Importing never removes anything: it adds notes and replaces only older copies of the same note.
             </p>
-          </Sheet>
+          </Modal>
         )}
         {menu?.kind === 'settings' && (
-          <Sheet key="settings" title="Settings" onClose={() => setMenu(null)}>
+          <Modal key="settings" title="Settings" onClose={() => setMenu(null)}>
             <SettingsPanel
               onHandwriting={() => setMenu({ kind: 'handwriting' })}
               onTutorial={() => setMenu({ kind: 'tutorial' })}
             />
-          </Sheet>
+          </Modal>
         )}
         {menu?.kind === 'tutorial' && (
           <Tutorial
@@ -564,7 +566,7 @@ export function Library({
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
         {menu?.kind === 'handoff' && (
-          <Sheet
+          <Modal
             key={`handoff-${menu.to ?? ''}`}
             title={menu.to ? 'Send to your other device' : 'Hand off to another device'}
             onClose={() => setMenu(null)}
@@ -575,20 +577,20 @@ export function Library({
               notes={(notes ?? []).filter((n) => !n.deletedAt)}
               onClose={() => setMenu(null)}
             />
-          </Sheet>
+          </Modal>
         )}
         {menu?.kind === 'join' && (
-          <Sheet key={`join-${menu.code}`} title="Join a live board" onClose={() => setMenu(null)}>
+          <Modal key={`join-${menu.code}`} title="Join a live board" onClose={() => setMenu(null)}>
             <JoinPanel
               code={menu.code}
               onOpen={(id) => onOpen(id)}
               onOpenLive={(note) => onOpenLive?.(note)}
               onClose={() => setMenu(null)}
             />
-          </Sheet>
+          </Modal>
         )}
         {menu?.kind === 'receive' && (
-          <Sheet key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
+          <Modal key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
             <ReceivePanel
               initialCode={menu.code}
               onReceived={() => void refreshPictures()}
@@ -596,12 +598,12 @@ export function Library({
               onJoin={(code) => setMenu({ kind: 'join', code })}
               onClose={() => setMenu(null)}
             />
-          </Sheet>
+          </Modal>
         )}
         {menu?.kind === 'new-note' && (
-          <Sheet key="new-note" title="New note" onClose={() => setMenu(null)}>
+          <Modal key="new-note" title="New note" onClose={() => setMenu(null)}>
             <NewNotePanel onCreate={(kind) => void createAs(kind, menu.from)} />
-          </Sheet>
+          </Modal>
         )}
         {menuNote && (
           <NoteMenu
@@ -632,7 +634,7 @@ export function Library({
           />
         )}
         {menu?.kind === 'new-folder' && (
-          <Sheet key="new-folder" title="New folder" onClose={() => setMenu(null)}>
+          <Modal key="new-folder" title="New folder" onClose={() => setMenu(null)}>
             <NameForm
               label="Folder name"
               initial=""
@@ -646,10 +648,10 @@ export function Library({
                 )
               }
             />
-          </Sheet>
+          </Modal>
         )}
         {menu?.kind === 'sort' && (
-          <Sheet key="sort" title="Sort by" onClose={() => setMenu(null)}>
+          <Modal key="sort" title="Sort by" onClose={() => setMenu(null)}>
             <div className="rows" role="radiogroup" aria-label="Sort by">
               {SORTS.map((s) => (
                 <button
@@ -669,38 +671,10 @@ export function Library({
               ))}
             </div>
             <p className="sheet__note">Pinned notes always stay first.</p>
-          </Sheet>
+          </Modal>
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-function Toggle({
-  label,
-  note,
-  value,
-  onChange,
-}: {
-  label: string;
-  note?: string;
-  value: boolean;
-  onChange(value: boolean): void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="row row--switch"
-      aria-checked={value}
-      onClick={() => onChange(!value)}
-    >
-      <span className="row__label">
-        {label}
-        {note && <small>{note}</small>}
-      </span>
-      <span className="switch" aria-hidden="true" />
-    </button>
   );
 }
 
@@ -750,7 +724,7 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         Copy as canvas in its menu.
       </p>
       <div className="rows">
-        <Toggle
+        <SwitchRow
           label="Left-handed layout"
           note="Side controls move to the right on wide screens"
           value={s.leftHanded}
@@ -770,7 +744,7 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         way.
       </p>
       <div className="rows">
-        <Toggle
+        <SwitchRow
           label="Write as letters"
           note="Each word you write is read and redrawn in a neat handwriting font"
           value={s.letters}
@@ -792,7 +766,7 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
             onChange={(letterStyle) => s.set({ letterStyle })}
           />
           <div className="rows">
-            <Toggle
+            <SwitchRow
               label="Match my writing"
               note="Letters lean and stretch like each word as you wrote it"
               value={s.matchStyle}
@@ -833,13 +807,13 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
       </p>
       <p className="sheet__label">Gestures</p>
       <div className="rows">
-        <Toggle
+        <SwitchRow
           label="Three-finger gestures"
           note="Swipe up to type, left and right to undo and redo, down to hide the controls"
           value={s.threeFinger}
           onChange={(threeFinger) => s.set({ threeFinger })}
         />
-        <Toggle
+        <SwitchRow
           label="Scribble to erase"
           note="Scratch quickly over writing to rub it out"
           value={s.scribble}
@@ -877,7 +851,7 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
         you.
       </p>
       <div className="rows">
-        <Toggle
+        <SwitchRow
           label="Show touch readout"
           note="What the screen reports for each touch: for tuning pens and palm rejection"
           value={s.showReadout}
@@ -886,7 +860,7 @@ function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; o
       </div>
       <p className="sheet__label">Active stylus</p>
       <div className="rows">
-        <Toggle
+        <SwitchRow
           label="Pen mode"
           note={
             s.penSeen
@@ -1047,61 +1021,6 @@ function Card({
   );
 }
 
-/** A panel that rises over the library; tapping outside it, or Escape, puts it away. */
-function Sheet({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  onClose(): void;
-  children: ReactNode;
-}) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  return (
-    <div className="modal">
-      <motion.div
-        className="modal__scrim"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-        onClick={onClose}
-      />
-      <motion.div
-        className="modal__panel glass"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        initial={{ opacity: 0, y: 40, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 24, transition: { duration: 0.15 } }}
-        transition={SPRING}
-      >
-        <div className="modal__head">
-          <div>
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
-          </div>
-          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-            <CloseIcon />
-          </button>
-        </div>
-        {children}
-      </motion.div>
-    </div>
-  );
-}
-
 function NameForm({
   label,
   initial,
@@ -1141,28 +1060,6 @@ function NameForm({
   );
 }
 
-function Row({
-  icon,
-  label,
-  danger,
-  onPress,
-  children,
-}: {
-  icon: ReactNode;
-  label: string;
-  danger?: boolean;
-  onPress(): void;
-  children?: ReactNode;
-}) {
-  return (
-    <button type="button" className={danger ? 'row row--danger' : 'row'} onClick={onPress}>
-      {icon}
-      <span className="row__label">{label}</span>
-      {children}
-    </button>
-  );
-}
-
 function NoteMenu({
   note,
   folders,
@@ -1194,7 +1091,7 @@ function NoteMenu({
 
   if (mode === 'export') {
     return (
-      <Sheet title="Share or export" subtitle={note.title} onClose={onClose}>
+      <Modal title="Share or export" subtitle={note.title} onClose={onClose}>
         <ExportPanel
           title={note.title}
           load={async () => {
@@ -1203,21 +1100,21 @@ function NoteMenu({
           }}
           noteFile={() => backupBlob([note.id])}
         />
-      </Sheet>
+      </Modal>
     );
   }
 
   if (mode === 'rename') {
     return (
-      <Sheet title="Rename note" onClose={onClose}>
+      <Modal title="Rename note" onClose={onClose}>
         <NameForm label="Title" initial={note.title} submit="Save" onSubmit={onRename} />
-      </Sheet>
+      </Modal>
     );
   }
 
   if (mode === 'move') {
     return (
-      <Sheet title="Move to" subtitle={note.title} onClose={onClose}>
+      <Modal title="Move to" subtitle={note.title} onClose={onClose}>
         <div className="rows" role="radiogroup" aria-label="Folder">
           {[{ id: null as string | null, name: 'No folder' }, ...folders].map((f) => (
             <button
@@ -1235,12 +1132,12 @@ function NoteMenu({
           ))}
           <Row icon={<PlusIcon />} label="New folder" onPress={onNewFolder} />
         </div>
-      </Sheet>
+      </Modal>
     );
   }
 
   return (
-    <Sheet title={note.title} subtitle={`Edited ${formatWhen(note.updatedAt)}`} onClose={onClose}>
+    <Modal title={note.title} subtitle={`Edited ${formatWhen(note.updatedAt)}`} onClose={onClose}>
       <div className="rows">
         <Row icon={<RenameIcon />} label="Rename" onPress={() => setMode('rename')} />
         <Row icon={<PinIcon />} label={note.pinned ? 'Unpin' : 'Pin to top'} onPress={onPin} />
@@ -1255,7 +1152,7 @@ function NoteMenu({
         <Row icon={<ShareIcon />} label="Share or export" onPress={() => setMode('export')} />
         <Row icon={<TrashIcon />} label="Delete" danger onPress={onDelete} />
       </div>
-    </Sheet>
+    </Modal>
   );
 }
 
@@ -1274,20 +1171,20 @@ function FolderMenu({
 
   if (renaming) {
     return (
-      <Sheet title="Rename folder" onClose={onClose}>
+      <Modal title="Rename folder" onClose={onClose}>
         <NameForm label="Folder name" initial={folder.name} submit="Save" onSubmit={onRename} />
-      </Sheet>
+      </Modal>
     );
   }
 
   return (
-    <Sheet title={folder.name} subtitle="Folder" onClose={onClose}>
+    <Modal title={folder.name} subtitle="Folder" onClose={onClose}>
       <div className="rows">
         <Row icon={<RenameIcon />} label="Rename" onPress={() => setRenaming(true)} />
         <Row icon={<TrashIcon />} label="Delete folder" danger onPress={onDelete} />
       </div>
       <p className="sheet__note">Deleting a folder keeps its notes; they move to All notes.</p>
-    </Sheet>
+    </Modal>
   );
 }
 
