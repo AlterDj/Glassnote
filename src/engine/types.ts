@@ -1,5 +1,6 @@
 import type { PageSetup } from './pageSetup';
 import type { TextFont } from './text';
+import type { TextMark } from './richText';
 
 export interface Bounds {
   minX: number;
@@ -85,6 +86,8 @@ export interface TextElement extends ElementBase, Box {
   align?: TextAlign;
   /** A set width the text wraps within; absent, the box fits the text's longest line. */
   width?: number;
+  /** Bold, italic, underlined or struck-through stretches of the text. */
+  marks?: TextMark[];
 }
 
 /** Sticky note. The text wraps and shrinks to stay inside the note. */
@@ -106,6 +109,7 @@ export interface StickyElement extends ElementBase, Box {
   align?: TextAlign;
   /** Where the text sits up and down: at the top (absent) or in the middle. */
   valign?: 'top' | 'middle';
+  marks?: TextMark[];
 }
 
 export interface ImageElement extends ElementBase, Box {
@@ -121,6 +125,8 @@ export interface TableCell {
   bold?: boolean;
   /** The cell was a link to this address. */
   href?: string;
+  /** Bold, italic, underlined or struck-through stretches of its text. */
+  marks?: TextMark[];
   /** A merged cell: how many rows and columns it covers. The cells it covers stay empty. */
   span?: [number, number];
 }

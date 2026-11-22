@@ -4,6 +4,7 @@
  */
 
 import { isLineKind } from './shapeGeometry';
+import { allHave, anyHave, MARK_KEYS, setAll, type MarkKey } from './richText';
 import { stickyScale, styleOf, type TextFont } from './text';
 import type {
   Arrowhead,
@@ -41,6 +42,8 @@ export interface StylePatch {
   align?: TextAlign;
   valign?: 'top' | 'middle';
   noteSize?: StickySize;
+  /** Bold, italic, underline or strikethrough on (or off) the whole text. */
+  mark?: { key: MarkKey; on: boolean };
 }
 
 /** Sticky note sizes, before the note's own scale. */
@@ -95,6 +98,7 @@ export function applyStyle(el: SceneElement, p: StylePatch): SceneElement {
       break;
     }
     case 'text':
+      if (p.mark) set('marks', setAll(el.text, el.marks, p.mark.key, p.mark.on) ?? null);
       set('color', p.color);
       set('font', p.font);
       set('weight', p.weight);
@@ -102,6 +106,7 @@ export function applyStyle(el: SceneElement, p: StylePatch): SceneElement {
       set('align', p.align === 'left' ? null : p.align);
       break;
     case 'sticky': {
+      if (p.mark) set('marks', setAll(el.text, el.marks, p.mark.key, p.mark.on) ?? null);
       set('color', p.noteColor);
       set('font', p.font);
       set('weight', p.weight);
@@ -156,6 +161,8 @@ export interface SelectionStyle {
   align?: TextAlign;
   valign?: 'top' | 'middle';
   noteSize?: StickySize;
+  /** Each style: true if all the text has it, false if none does, absent if some. */
+  marks: Partial<Record<MarkKey, boolean>>;
 }
 
 function sameValue<T>(values: T[]): T | undefined {
@@ -194,6 +201,15 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
     align: sameValue([...boxes, ...stickies].map((el) => el.align ?? 'left')),
     valign: sameValue(stickies.map((el) => el.valign ?? 'top')),
     noteSize: sameValue(stickies.map((el) => stickyPreset(el))),
+    marks: Object.fromEntries(
+      MARK_KEYS.map((k) => {
+        const written = [...boxes, ...stickies].filter((el) => el.text.length > 0);
+        if (written.length === 0) return [k, undefined];
+        if (written.every((el) => allHave(el.text, el.marks, k))) return [k, true];
+        if (!written.some((el) => anyHave(el.text, el.marks, k))) return [k, false];
+        return [k, undefined];
+      }),
+    ),
   };
 }
 

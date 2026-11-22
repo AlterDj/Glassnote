@@ -39,6 +39,8 @@ import { useSettings } from '../state/settings';
 import { penOnlyFor } from '../../engine/input/pen';
 import { SurfaceDark } from '../surface';
 import { TABLE_FILLS } from '../../engine/table/fill';
+import { MARK_KEYS } from '../../engine/richText';
+import { MarkIcon, MARK_NAMES } from '../props/FormatBar';
 
 /** A touch screen that also has a fine pointer (a pen or a trackpad), such as a Surface. */
 const touchAndPen =
@@ -368,6 +370,9 @@ export function TableBar({
         aria-label={`Typing in row ${t.row + 1}, column ${t.col + 1}`}
         {...BAR_MOTION}
       >
+        {MARK_KEYS.map((k) => (
+          <BarButton key={k} label={MARK_NAMES[k]} icon={<MarkIcon mark={k} />} onPointerDown={keep} onClick={() => engine.formatText(k)} />
+        ))}
         <BarButton label="Below" icon={<NextCellIcon down />} onPointerDown={keep} onClick={() => engine.nextCell(1, 0)} />
         <BarButton label="Next" icon={<NextCellIcon />} onPointerDown={keep} onClick={() => engine.nextCell(0, 1)} />
         <BarButton label="Done" icon={<CheckIcon />} onClick={() => engine.stopEditing()} />

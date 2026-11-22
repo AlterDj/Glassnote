@@ -58,6 +58,8 @@ import {
   VAlignTopIcon,
 } from './styleIcons';
 import type { StylePatch } from '../../engine/style';
+import { MARK_KEYS, type MarkKey } from '../../engine/richText';
+import { MarkIcon, MARK_NAMES } from './FormatBar';
 import { TableSizePicker } from '../sheets/Sheets';
 import { LETTER_LANGS, useSettings } from '../state/settings';
 import {
@@ -404,6 +406,7 @@ interface Look {
   align?: TextAlign;
   valign?: 'top' | 'middle';
   noteSize?: StickySize;
+  marks?: Partial<Record<MarkKey, boolean>>;
 }
 
 /** Which sections to show. */
@@ -423,6 +426,8 @@ interface Parts {
   valign?: boolean;
   noteSize?: boolean;
   opacity?: boolean;
+  /** Bold, italic, underline and strikethrough over the whole text. */
+  marks?: boolean;
 }
 
 const HEADS: Arrowhead[] = ['none', 'arrow', 'triangle', 'dot', 'bar'];
@@ -579,6 +584,21 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
             options={NOTE_TEXT.map((o) => letters(o, o.value === 'auto' ? 'Shrink to' : 'Size'))}
             onChange={(v) => apply({ fontSize: v === 'auto' ? null : Number(v) })}
           />
+        </Section>
+      )}
+      {parts.marks && (
+        <Section label="Text style">
+          <div className="icon-choice">
+            {MARK_KEYS.map((k) => (
+              <IconToggle
+                key={k}
+                label={MARK_NAMES[k]}
+                icon={<MarkIcon mark={k} />}
+                on={look.marks?.[k] === true}
+                onChange={() => apply({ mark: { key: k, on: look.marks?.[k] !== true } })}
+              />
+            ))}
+          </div>
         </Section>
       )}
       {parts.weight && (
@@ -775,6 +795,7 @@ function SelectionProps({ engine, selection }: { engine: Engine; selection: Sele
           font: textual,
           textSize: style.types.length === 1 ? ({ text: 'text', sticky: 'note', table: 'table' } as Record<string, Parts['textSize']>)[style.types[0]] : undefined,
           weight: (has('text') || has('sticky')) && !has('table'),
+          marks: textual,
           align: (has('text') || has('sticky')) && !has('table'),
           valign: style.types.length === 1 && has('sticky'),
           noteSize: style.types.length === 1 && has('sticky'),

@@ -61,6 +61,7 @@ import { TableBar, Toolbar } from '../Toolbar/Toolbar';
 import { Tutorial } from '../tutorial/Tutorial';
 import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
 import { Shortcuts } from '../menu/Shortcuts';
+import { FormatBar } from '../props/FormatBar';
 import { shortcutFor, type ToolKey } from '../../engine/input/shortcuts';
 import { stashFor } from '../../engine/clipboard';
 import { MOD as MOD_KEY } from '../../engine/input/shortcuts';
@@ -1197,6 +1198,8 @@ function Chrome({
           onClose={closePaste}
         />
       )}
+
+      <AnimatePresence>{(state.typing === 'text' || state.typing === 'sticky') && <FormatBar key="format" engine={engine} />}</AnimatePresence>
 
       {state.zoomBox && <ZoomBoxBar engine={engine} />}
       {showPagePanel && <PagePanel engine={engine} />}
