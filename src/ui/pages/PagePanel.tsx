@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Engine } from '../../engine/engine';
-import { SPRING } from '../controls/controls';
-import { PagesIcon, PlusIcon } from '../icons';
+import { SPRING } from '@/components/ui/motion';
+import { PagesIcon, PlusIcon } from '@/components/ui/icons';
 import { useSettings } from '../state/settings';
 import { Thumb } from './PageStrip';
 

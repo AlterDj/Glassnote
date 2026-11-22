@@ -1,8 +1,8 @@
 import { motion } from 'motion/react';
 import { useEffect } from 'react';
 import { SHORTCUT_GROUPS } from '../../engine/input/shortcuts';
-import { SPRING } from '../controls/controls';
-import { CloseIcon, TutorialIcon } from '../icons';
+import { SPRING } from '@/components/ui/motion';
+import { CloseIcon, TutorialIcon } from '@/components/ui/icons';
 
 /** Every keyboard shortcut, in groups, with the tutorial a tap away. Opened with "?". */
 export function Shortcuts({ onClose, onTutorial }: { onClose(): void; onTutorial(): void }) {

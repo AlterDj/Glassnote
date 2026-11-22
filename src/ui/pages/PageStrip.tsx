@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Engine } from '../../engine/engine';
 import { renderPageThumb } from '../../engine/render/thumbnail';
-import { DuplicateIcon, MoreIcon, PlusIcon, RenameIcon, TrashIcon } from '../icons';
+import { DuplicateIcon, MoreIcon, PlusIcon, RenameIcon, TrashIcon } from '@/components/ui/icons';
 import { Sheet } from '@/components/ui/Sheet';
 
 const THUMB_W = 132;

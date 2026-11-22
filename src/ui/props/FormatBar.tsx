@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Engine } from '../../engine/engine';
 import { MARK_KEYS, type MarkKey } from '../../engine/richText';
 import { MOD } from '../../engine/input/shortcuts';
-import { SPRING } from '../controls/controls';
+import { SPRING } from '@/components/ui/motion';
 
 export const MARK_NAMES: Record<MarkKey, string> = { b: 'Bold', i: 'Italic', u: 'Underline', s: 'Strikethrough' };
 export const MARK_KEYS_TEXT: Record<MarkKey, string> = {

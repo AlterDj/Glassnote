@@ -10,7 +10,8 @@ import {
   removeSamples,
   sampleToGlyph,
 } from '../../store/handwriting';
-import { Segmented, SPRING } from '../controls/controls';
+import { Segmented } from '@/components/ui/Segmented';
+import { SPRING } from '@/components/ui/motion';
 import { useHandwriting } from '../state/handwriting';
 
 /** A pause this long after the pen lifts means the letter is finished. */

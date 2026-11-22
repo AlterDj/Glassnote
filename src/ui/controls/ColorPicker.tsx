@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { resolveColor } from '../../engine/pens';
-import { shadesOf } from '../palette';
+import { shadesOf } from '@/constants/palettes';
 import { useTools } from '../state/tools';
 import { SurfaceDark } from '../surface';
 import { EyedropperIcon } from '../props/styleIcons';

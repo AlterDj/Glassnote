@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SPRING } from '../controls/controls';
+import { SPRING } from '@/components/ui/motion';
 import { CARDS } from './cards';
 import { Illustration } from './illustrations';
 

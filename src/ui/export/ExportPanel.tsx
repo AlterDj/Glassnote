@@ -4,8 +4,8 @@ import { exportNote, fileName, FORMATS, type ExportFormat } from '../../export';
 import { canShareFiles, saveFile, shareFile, type Handed } from '../../export/save';
 import { BACKUP_EXTENSION } from '../../store/backup';
 import { getAsset } from '../../store/db';
-import { Segmented } from '../controls/controls';
-import { SaveIcon, ShareIcon } from '../icons';
+import { Segmented } from '@/components/ui/Segmented';
+import { SaveIcon, ShareIcon } from '@/components/ui/icons';
 import { loadPictures } from '../pictures';
 
 export interface ExportContent {

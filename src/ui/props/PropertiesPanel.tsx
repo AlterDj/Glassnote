@@ -13,19 +13,10 @@ import type {
   StickySize,
   TextAlign,
 } from '../../engine/types';
-import {
-  FontGlyph,
-  IconAction,
-  IconChoice,
-  IconToggle,
-  Segmented,
-  SizeGlyph,
-  SizeSlider,
-  SPRING,
-  StrokeSample,
-  Swatches,
-  type IconOption,
-} from '../controls/controls';
+import { FontGlyph, SizeGlyph, SizeSlider, StrokeSample, Swatches } from '../controls/controls';
+import { IconAction, IconChoice, IconToggle, type IconOption } from '@/components/ui/IconButtons';
+import { Segmented } from '@/components/ui/Segmented';
+import { SPRING } from '@/components/ui/motion';
 import {
   AddKindIcon,
   BackChevronIcon,
@@ -48,8 +39,8 @@ import {
   TrashIcon,
   UnlockIcon,
   WholeStrokeIcon,
-} from '../icons';
-import { FILL_COLORS, HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS, type NamedColor } from '../palette';
+} from '@/components/ui/icons';
+import { FILL_COLORS, HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS, type NamedColor } from '@/constants/palettes';
 import { ColorPicker } from '../controls/ColorPicker';
 import {
   AlignCenterIcon,
