@@ -1,7 +1,9 @@
 import { PENS, resolveColor } from '../pens';
-import { alignX, canvasMeasure, fontFor, layoutText, LINE_HEIGHT, stickyInk, stickyLayout, stickyScale, styleOf, type TextStyle } from '../text';
+import { canvasMeasure, fontFor, layoutText, LINE_HEIGHT, stickyInk, stickyLayout, stickyScale, styleOf, type TextStyle } from '../text';
 import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData, SOFT_FILL, withAlpha } from '../shapeGeometry';
 import type { TextAlign } from '../types';
+import { hasFlag, pieceStyle, type RichLine } from '../richText';
+import { drawnSize } from '../text';
 import type {
   BoxElement,
   ImageElement,
@@ -171,6 +173,10 @@ function paintTable(ctx: CanvasRenderingContext2D, el: TableElement, env: PaintE
       const style = cellStyle(el, r, c);
       ctx.font = fontFor(el.fontSize, style);
       ctx.fillStyle = cell.href ? colors.link : ink;
+      if (cl.rich) {
+        paintRich(ctx, cl.rich, el.fontSize, x0 + b.x + L.pad, y0 + b.y + L.pad, style);
+        return;
+      }
       cl.lines.forEach((text, i) => {
         const tx = x0 + b.x + L.pad;
         const ty = y0 + b.y + L.pad + lineH * (i + 0.5);
@@ -223,30 +229,42 @@ function paintShape(ctx: CanvasRenderingContext2D, el: ShapeElement, env: PaintE
   ctx.setLineDash([]);
 }
 
-function paintLines(
+/**
+ * Styled lines: each piece in its own weight and slant, with underlines and strike-
+ * throughs as thin bars in the text's colour. Lines start where their alignment puts them.
+ */
+export function paintRich(
   ctx: CanvasRenderingContext2D,
-  lines: string[],
+  lines: RichLine[],
   fontSize: number,
   left: number,
   top: number,
-  style: TextStyle,
+  base: TextStyle,
   align: TextAlign = 'left',
   width = 0,
 ): void {
-  ctx.font = fontFor(fontSize, style);
   ctx.textBaseline = 'middle';
-  ctx.textAlign = align;
-  const x = alignX(align, left, width);
-  const lineHeight = fontSize * LINE_HEIGHT;
-  lines.forEach((line, i) => ctx.fillText(line, x, top + lineHeight * (i + 0.5)));
   ctx.textAlign = 'left';
+  const lineHeight = fontSize * LINE_HEIGHT;
+  const drawn = drawnSize(fontSize, base);
+  const bar = Math.max(0.5, drawn * 0.065);
+  lines.forEach((line, i) => {
+    const start = align === 'center' ? left + (width - line.w) / 2 : align === 'right' ? left + width - line.w : left;
+    const y = top + lineHeight * (i + 0.5);
+    for (const p of line.pieces) {
+      ctx.font = fontFor(fontSize, pieceStyle(base, p.flags));
+      ctx.fillText(p.text, start + p.x, y);
+      if (hasFlag(p.flags, 'u')) ctx.fillRect(start + p.x, y + drawn * 0.42, p.w, bar);
+      if (hasFlag(p.flags, 's')) ctx.fillRect(start + p.x, y + drawn * 0.02, p.w, bar);
+    }
+  });
 }
 
 function paintText(ctx: CanvasRenderingContext2D, el: TextElement, env: PaintEnv): void {
   if (env.editingId === el.id) return;
   ctx.fillStyle = resolveColor(el.color, env.paperDark);
-  const { lines } = layoutText(el, canvasMeasure);
-  paintLines(ctx, lines, el.fontSize, -el.w / 2, -el.h / 2, styleOf(el), el.align, el.w);
+  const { rich } = layoutText(el, canvasMeasure);
+  paintRich(ctx, rich, el.fontSize, -el.w / 2, -el.h / 2, styleOf(el), el.align, el.w);
 }
 
 function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: PaintEnv): void {
@@ -274,7 +292,7 @@ function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: Pain
   ctx.rect(-el.w / 2, -el.h / 2, el.w, el.h);
   ctx.clip();
   ctx.fillStyle = stickyInk(el.color);
-  paintLines(ctx, fit.lines, fit.fontSize, -el.w / 2 + fit.pad, top, style, el.align, el.w - fit.pad * 2);
+  paintRich(ctx, fit.rich, fit.fontSize, -el.w / 2 + fit.pad, top, style, el.align, el.w - fit.pad * 2);
   ctx.restore();
 }
 

@@ -9,6 +9,7 @@
  */
 
 import { LINE_HEIGHT, measureGeneration, styleOf, wrapText, type Measure, type TextStyle } from '../text';
+import { layoutRich, type RichLine } from '../richText';
 import type { TableCell, TableElement } from '../types';
 
 /** Space inside each cell, in font sizes. */
@@ -19,6 +20,8 @@ export const MIN_COL = 24;
 export interface CellLayout {
   /** Wrapped lines of the cell's text; empty for cells covered by a merged one. */
   lines: string[];
+  /** The same lines in styled pieces, for cells with bold, italic and so on in them. */
+  rich?: RichLine[];
   /** Columns and rows the cell spans (1, 1 for an ordinary cell). */
   cols: number;
   rows: number;
@@ -97,8 +100,10 @@ function computeLayout(el: TableElement, measure: Measure): TableLayout {
       const cs = Math.max(1, Math.min(cell.span?.[1] ?? 1, nCols - c));
       const rs = Math.max(1, Math.min(cell.span?.[0] ?? 1, nRows - r));
       const width = colX[c + cs] - colX[c] - pad * 2;
-      const lines = cell.text ? wrapText(cell.text, Math.max(width, el.fontSize), el.fontSize, measure, cellStyle(el, r, c)) : [''];
-      row.push({ lines, cols: cs, rows: rs, covered: false });
+      const wrapAt = Math.max(width, el.fontSize);
+      const rich = cell.text && cell.marks ? layoutRich(cell.text, cell.marks, el.fontSize, measure, cellStyle(el, r, c), wrapAt) : undefined;
+      const lines = rich ? rich.map((l) => l.text) : cell.text ? wrapText(cell.text, wrapAt, el.fontSize, measure, cellStyle(el, r, c)) : [''];
+      row.push({ lines, rich, cols: cs, rows: rs, covered: false });
       const height = lines.length * lineH + pad * 2;
       if (rs === 1) need[r] = Math.max(need[r], height);
       else spills.push({ first: r, last: r + rs - 1, height });

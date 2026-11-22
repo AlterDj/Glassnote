@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
+// Italics for slanted words in text; Caveat has none, so the browser slants it.
+import '@fontsource-variable/instrument-sans/wght-italic.css';
+import '@fontsource-variable/jetbrains-mono/wght-italic.css';
 import '@fontsource-variable/caveat';
 import './styles/tokens.css';
 import './styles/app.css';
