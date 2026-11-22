@@ -43,6 +43,7 @@ import {
   TutorialIcon,
   UndoIcon,
   HandoffIcon,
+  PeopleIcon,
 } from '../icons';
 import { addImage, firstImage } from '../images';
 import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '../layout';
@@ -63,6 +64,8 @@ import { Tutorial } from '../tutorial/Tutorial';
 import { ContextMenu, type MenuAt } from '../menu/ContextMenu';
 import { Shortcuts } from '../menu/Shortcuts';
 import { HandoffPanel } from '../handoff/Handoff';
+import { clearLive, Guest, Host, liveBoard, startHosting, stopHosting, useLive } from '../../live/session';
+import { LivePanel } from '../live/LivePanel';
 import { clearMarks, marksFor } from '../../handoff/payload';
 import { FormatBar } from '../props/FormatBar';
 import { FrameNameEditor, FramePanel } from '../pages/FramePanel';
@@ -80,11 +83,14 @@ const debugInAddress = new URLSearchParams(location.search).has('debug') || loca
 export function Editor({
   note,
   unsaved = false,
+  temporary = false,
   onBack,
   leaveRef,
 }: {
   note: LoadedNote;
   unsaved?: boolean;
+  /** A live board joined to look at or work on now, never kept on this device. */
+  temporary?: boolean;
   /** Return to the library. Absent when there is no library to return to. */
   onBack?: () => void;
   /** The editor puts its "save everything before leaving" routine here. */
@@ -107,7 +113,9 @@ export function Editor({
     setTitle(note.meta.title);
 
     // Saved once writing pauses, never while the pen or a finger is down.
-    const autosave = createAutosave(note.meta, () => eng.snapshot(), 1200, () => eng.isBusy());
+    const saving = createAutosave(note.meta, () => eng.snapshot(), 1200, () => eng.isBusy());
+    // A live board that is not kept here is never written to this device.
+    const autosave = temporary ? { ...saving, schedule() {}, update() {}, flush: async () => {} } : saving;
     autosaveRef.current = autosave;
     // The library picture only needs redrawing if the drawing or the paper changed.
     let thumbStale = false;
@@ -117,6 +125,7 @@ export function Editor({
     });
 
     const leave = async () => {
+      if (temporary) return;
       try {
         eng.settle();
         const snap = eng.snapshot();
@@ -156,7 +165,26 @@ export function Editor({
       void autosave.flush();
       setEngine(null);
     };
-  }, [note, leaveRef]);
+  }, [note, leaveRef, temporary]);
+
+  // A live board: follow it while it is open here; closing it here leaves (or, for the
+  // host, ends) the board.
+  useEffect(() => {
+    if (!engine) return;
+    const id = note.meta.id;
+    const board = liveBoard();
+    const flush = async () => {
+      engine.settle();
+      await autosaveRef.current?.flush();
+    };
+    const off = board instanceof Guest && board.noteId === id ? board.attach(engine, flush) : null;
+    return () => {
+      off?.();
+      const b = liveBoard();
+      if (b instanceof Host && b.noteId === id) stopHosting();
+      clearLive();
+    };
+  }, [engine, note.meta.id]);
 
   const rename = useCallback((next: string) => {
     const clean = next.trim() || DEFAULT_TITLE;
@@ -202,6 +230,8 @@ export function Editor({
             onBack={onBack}
             noteFile={unsaved ? undefined : noteFile}
             noteId={unsaved ? undefined : note.meta.id}
+            boardId={note.meta.id}
+            temporary={temporary}
             onHandoff={
               unsaved
                 ? undefined
@@ -228,10 +258,15 @@ function Chrome({
   onBack,
   noteFile,
   noteId,
+  boardId,
+  temporary,
   onHandoff,
 }: {
   engine: Engine;
   unsaved: boolean;
+  /** The note on screen, saved or not: for a live board. */
+  boardId: string;
+  temporary?: boolean;
   /** The saved note being edited, for marks of changes made on another device. */
   noteId?: string;
   paper: Paper;
@@ -246,6 +281,13 @@ function Chrome({
   const state = useSyncExternalStore(engine.subscribe, engine.getState);
   /** The note being handed to another device. */
   const [handoffId, setHandoffId] = useState<string | null>(null);
+  const live = useLive();
+  const onBoard = live.role !== null && live.noteId === boardId;
+  const viewOnly = onBoard && live.role === 'guest' && live.rights === 'view' && live.stage === 'live';
+  const [liveOpen, setLiveOpen] = useState(false);
+  /** Ended or left while open here: what happened, until the person moves on. */
+  const boardOver = live.role === 'guest' && (live.stage === 'ended' || live.stage === 'removed') && live.noteId === boardId;
+
   /** Changes another device made to this note, outlined until cleared. */
   const [changes, setChanges] = useState<{ from: string; count: number } | null>(null);
   const [changeAt, setChangeAt] = useState(-1);
@@ -853,7 +895,7 @@ function Chrome({
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const propsTitle = panelTitle(selection);
-  const showProps = !!propsTitle && !sheet && !menuOpen && (roomy ? propsPinned : propsOpen);
+  const showProps = !viewOnly && !!propsTitle && !sheet && !menuOpen && (roomy ? propsPinned : propsOpen);
   const toolAgain = () => {
     if (roomy) useSettings.getState().set({ propsPanel: !propsPinned });
     else setPropsOpen((open) => !open);
@@ -964,7 +1006,7 @@ function Chrome({
         </motion.div>
       )}
 
-      <Toolbar
+      {!viewOnly && <Toolbar
         engine={engine}
         compact={compact}
         onToolAgain={toolAgain}
@@ -972,7 +1014,7 @@ function Chrome({
         onPickPdf={() => pick(pdfRef)}
         zoomBox={onPages ? { open: state.zoomBox, toggle: () => engine.setZoomBox(!state.zoomBox) } : undefined}
         frames={!onPages}
-      />
+      />}
 
       {!compact && (
         <motion.div
@@ -1082,6 +1124,18 @@ function Chrome({
                 ? () => {
                     setMenuOpen(false);
                     void onHandoff().then(setHandoffId);
+                  }
+                : undefined
+            }
+            onInvite={
+              onHandoff && !(onBoard && live.role === 'guest')
+                ? () => {
+                    setMenuOpen(false);
+                    if (!onBoard)
+                      startHosting(boardId, engine, async () => {
+                        await onHandoff();
+                      });
+                    setLiveOpen(true);
                   }
                 : undefined
             }
@@ -1319,6 +1373,31 @@ function Chrome({
       </AnimatePresence>
 
       <div className="toasts">
+        {onBoard && live.stage === 'live' && (
+          <div className="glass notice notice--action notice--live" role="status">
+            <span className="live-dot" aria-hidden />
+            <span>
+              Live · {live.people.length === 1 ? 'just you' : `${live.people.length} people`}
+              {viewOnly && <span className="notice__count"> · View only</span>}
+              {temporary && <span className="notice__count"> · not kept here</span>}
+            </span>
+            <button type="button" className="solid-button notice__button" onClick={() => setLiveOpen(true)}>
+              People
+            </button>
+          </div>
+        )}
+        {boardOver && (
+          <div className="glass notice notice--action" role="status">
+            <span>
+              {live.message} {live.keep === 'copy' ? 'Your copy is saved.' : ''}
+            </span>
+            {temporary && onBack && (
+              <button type="button" className="solid-button notice__button" onClick={onBack}>
+                Back to notes
+              </button>
+            )}
+          </div>
+        )}
         {changes && (
           <div className="glass notice notice--action notice--changes" role="status">
             <span className="notice__dot" aria-hidden />
@@ -1362,12 +1441,30 @@ function Chrome({
           </div>
         )}
 
-        {unsaved && (
+        {unsaved && !temporary && (
           <div className="glass notice" role="status">
             Not saving: this browser is blocking storage
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {liveOpen && onBoard && (
+          <motion.div
+            key="live"
+            className="sheet sheet--left glass"
+            role="dialog"
+            aria-label="Live board"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.13 } }}
+            transition={SPRING}
+          >
+            <p className="sheet__label">Live board</p>
+            <LivePanel onClose={() => setLiveOpen(false)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {handoffId && (
@@ -1468,6 +1565,7 @@ function MainMenu({
   onTutorial,
   onShortcuts,
   onHandoff,
+  onInvite,
 }: {
   up: boolean;
   title: string;
@@ -1483,6 +1581,8 @@ function MainMenu({
   onShortcuts?: () => void;
   /** Hand this note to another device. */
   onHandoff?: () => void;
+  /** Share this board live with someone. */
+  onInvite?: () => void;
 }) {
   return (
     <motion.div
@@ -1539,6 +1639,7 @@ function MainMenu({
       {pages && <MenuItem icon={<PagesIcon />} label="All pages" onClick={() => onSheet('pages')} />}
       <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
       <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
+      {onInvite && <MenuItem icon={<PeopleIcon />} label="Invite to work live" onClick={onInvite} />}
       {onHandoff && <MenuItem icon={<HandoffIcon />} label="Hand off this note" onClick={onHandoff} />}
       <span className="main-menu__rule" />
       <SnapItem />

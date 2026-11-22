@@ -23,6 +23,7 @@ import {
   DEFAULT_TITLE,
   type Folder,
   type NoteMeta,
+  type LoadedNote,
 } from '../../store/db';
 import {
   BACKUP_EXTENSION,
@@ -67,6 +68,7 @@ import type { LetterStyle } from '../../engine/letters/typeset';
 import { HandwritingSetup } from '../handwriting/HandwritingSetup';
 import { Tutorial } from '../tutorial/Tutorial';
 import { HandoffPanel, ReceivePanel } from '../handoff/Handoff';
+import { JoinPanel } from '../live/JoinPanel';
 import type { OpenedLink } from '../../handoff/seal';
 import { changeMarks, type ChangeMarks } from '../../handoff/payload';
 import { HandoffIcon, ReceiveIcon } from '../icons';
@@ -90,15 +92,20 @@ type Menu =
   /** Handing notes to another device: these, or pick them. */
   | { kind: 'handoff'; ids: string[] | null; to?: string }
   | { kind: 'receive'; code?: string }
+  /** Joining a live board with this code. */
+  | { kind: 'join'; code: string }
   | null;
 
 export function Library({
   onOpen,
   link,
   onLink,
+  onOpenLive,
 }: {
   /** Open a note; `from` is where its card sits on screen, for the opening animation. */
   onOpen(id: string, from?: DOMRect): void;
+  /** Open a live board that is not kept on this device. */
+  onOpenLive?(note: LoadedNote): void;
   /** A handoff link the app was opened with: receive at once, or pick notes to send. */
   link?: OpenedLink | null;
   /** The link has been taken up. */
@@ -166,7 +173,13 @@ export function Library({
   // Opened by a handoff link: receive straight away, or pick the notes to send.
   useEffect(() => {
     if (!link) return;
-    setMenu(link.kind === 'send' ? { kind: 'handoff', ids: null, to: link.code } : { kind: 'receive', code: link.code });
+    setMenu(
+      link.kind === 'send'
+        ? { kind: 'handoff', ids: null, to: link.code }
+        : link.kind === 'join'
+          ? { kind: 'join', code: link.code }
+          : { kind: 'receive', code: link.code },
+    );
     onLink?.();
   }, [link]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -539,12 +552,23 @@ export function Library({
             <HandoffPanel noteIds={menu.ids} to={menu.to} notes={(notes ?? []).filter((n) => !n.deletedAt)} onClose={() => setMenu(null)} />
           </Sheet>
         )}
+        {menu?.kind === 'join' && (
+          <Sheet key={`join-${menu.code}`} title="Join a live board" onClose={() => setMenu(null)}>
+            <JoinPanel
+              code={menu.code}
+              onOpen={(id) => onOpen(id)}
+              onOpenLive={(note) => onOpenLive?.(note)}
+              onClose={() => setMenu(null)}
+            />
+          </Sheet>
+        )}
         {menu?.kind === 'receive' && (
           <Sheet key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
             <ReceivePanel
               initialCode={menu.code}
               onReceived={() => void refreshPictures()}
               onSendTo={(code) => setMenu({ kind: 'handoff', ids: null, to: code })}
+              onJoin={(code) => setMenu({ kind: 'join', code })}
               onClose={() => setMenu(null)}
             />
           </Sheet>

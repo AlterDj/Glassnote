@@ -11,7 +11,7 @@ import { handoffLink, type OpenedLink } from './handoff/seal';
 type View =
   | { kind: 'loading' }
   | { kind: 'library' }
-  | { kind: 'editor'; note: LoadedNote; unsaved: boolean };
+  | { kind: 'editor'; note: LoadedNote; unsaved: boolean; temporary?: boolean };
 
 /** Remembers which note was open, so a tab that Android killed comes back to it. */
 const RESUME_KEY = 'glassnote.open';
@@ -77,7 +77,7 @@ export function App() {
   /** True while the browser history holds an entry for the open note. */
   const pushed = useRef(false);
 
-  const show = useCallback((note: LoadedNote, unsaved = false) => {
+  const show = useCallback((note: LoadedNote, unsaved = false, temporary = false) => {
     if (!unsaved) {
       remember(note.meta.id);
       if (!pushed.current) {
@@ -89,7 +89,7 @@ export function App() {
         }
       }
     }
-    setView({ kind: 'editor', note, unsaved });
+    setView({ kind: 'editor', note, unsaved, temporary });
   }, []);
 
   const toLibrary = useCallback(async () => {
@@ -189,7 +189,15 @@ export function App() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
         >
-          <Library onOpen={open} link={link} onLink={() => setLink(null)} />
+          <Library
+            onOpen={open}
+            link={link}
+            onLink={() => setLink(null)}
+            onOpenLive={(note) => {
+              setOrigin(clipFrom(undefined));
+              show(note, true, true);
+            }}
+          />
         </motion.div>
       )}
       {view.kind === 'editor' && (
@@ -213,7 +221,8 @@ export function App() {
           <Editor
             note={view.note}
             unsaved={view.unsaved}
-            onBack={view.unsaved ? undefined : back}
+            temporary={view.temporary}
+            onBack={view.unsaved && !view.temporary ? undefined : back}
             leaveRef={leaveRef}
           />
         </motion.div>

@@ -40,6 +40,11 @@ describe('the handoff code', () => {
     // Where no link can be made, the marked text still says which way.
     expect(handoffLink(qrTextOf(secret, null, 'send'))).toEqual({ kind: 'send', code: codeOf(secret) });
     expect(secretFromCode(qrTextOf(secret, null, 'send'))).toEqual(secret);
+    // A live board's link joins it.
+    const join = qrTextOf(secret, 'https://notes.example/', 'join');
+    expect(join).toBe(`https://notes.example/#join=${codeOf(secret)}`);
+    expect(handoffLink(join)).toEqual({ kind: 'join', code: codeOf(secret) });
+    expect(handoffLink(qrTextOf(secret, null, 'join')).kind).toBe('join');
     // A typed code says nothing about the way.
     expect(handoffLink(codeOf(secret)).kind).toBeNull();
   });
