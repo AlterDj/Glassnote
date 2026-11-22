@@ -29,6 +29,7 @@ export type ToolKey =
   | 'text'
   | 'sticky'
   | 'laser'
+  | 'frame'
   | 'lock'
   | 'picture';
 
@@ -76,6 +77,7 @@ export const TOOL_KEYS: Record<ToolKey, string[]> = {
   text: ['t', '8'],
   sticky: ['n'],
   laser: ['k'],
+  frame: ['f'],
   lock: ['q'],
   picture: ['9'],
 };
@@ -168,6 +170,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Sticky note', 'N'],
       ['Picture', '9'],
       ['Laser pointer', 'K'],
+      ['Frame (canvas notes)', 'F'],
       ['Keep the tool after placing', 'Q'],
     ],
   },
@@ -218,7 +221,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Zoom to 100%', `${MOD} 0`],
       ['Fit everything', 'Shift 1'],
       ['Fit the selection', 'Shift 2'],
-      ['Next or previous page', 'Page Down, Page Up'],
+      ['Next or previous page or frame', 'Page Down, Page Up'],
       ['These shortcuts', '?'],
     ],
   },

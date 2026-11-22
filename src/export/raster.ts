@@ -1,4 +1,5 @@
 import { unionBounds } from '../engine/geometry';
+import { frameOf, frameRect, isFrame } from '../engine/frames';
 import { Renderer } from '../engine/render/renderer';
 import type { Bounds, Paper, SceneElement } from '../engine/types';
 
@@ -20,6 +21,17 @@ const MAX_PIXELS = 16_000_000;
 
 /** The area an export covers: everything, plus a margin. Null when there is nothing to export. */
 export function exportBounds(elements: readonly SceneElement[]): Bounds | null {
+  // Frames and what is in them: exactly the frames, as they are cut.
+  const frames = elements.filter(isFrame);
+  if (frames.length && elements.every((el) => isFrame(el) || frameOf(el, frames))) {
+    const rects = frames.map(frameRect);
+    return {
+      minX: Math.floor(Math.min(...rects.map((r) => r.minX))),
+      minY: Math.floor(Math.min(...rects.map((r) => r.minY))),
+      maxX: Math.ceil(Math.max(...rects.map((r) => r.maxX))),
+      maxY: Math.ceil(Math.max(...rects.map((r) => r.maxY))),
+    };
+  }
   const b = unionBounds(elements);
   if (!b) return null;
   return {

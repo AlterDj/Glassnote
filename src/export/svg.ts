@@ -26,6 +26,7 @@ import {
   type TextAlign,
 } from '../engine/types';
 import { tableColors } from '../engine/render/paint';
+import { frameOf, frameRect, isFrame } from '../engine/frames';
 import { tableFillColor } from '../engine/table/fill';
 import { cellRect, cellStyle, layoutTable } from '../engine/table/layout';
 
@@ -155,6 +156,9 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
       const mirror = el.flipX || el.flipY ? ` transform="scale(${el.flipX ? -1 : 1} ${el.flipY ? -1 : 1})"` : '';
       return `${open}${round}<g${clipped}><image x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}" preserveAspectRatio="none" href="${href}"${mirror}/></g></g>`;
     }
+    case 'frame':
+      // Frames cut what is in them (see below); their edge and name are only for the screen.
+      return '';
     case 'table': {
       const L = layoutTable(el, src.measure);
       const colors = tableColors(paperDark);
@@ -237,9 +241,17 @@ export function buildSvg(src: SvgSource, bounds: Bounds): string {
     if (pattern) out.push(`<rect ${area} fill="url(#paper)"/>`);
   }
 
+  const frames = src.elements.filter(isFrame);
+  for (const f of frames) {
+    const r = frameRect(f);
+    out.push(`<clipPath id="frame-${esc(f.id)}"><rect x="${n(r.minX)}" y="${n(r.minY)}" width="${n(r.maxX - r.minX)}" height="${n(r.maxY - r.minY)}"/></clipPath>`);
+  }
   for (const el of src.elements) {
+    const f = frames.length ? frameOf(el, frames) : null;
+    if (f) out.push(`<g clip-path="url(#frame-${esc(f.id)})">`);
     if (el.type !== 'stroke') {
       out.push(box(el, src, paperDark));
+      if (f) out.push('</g>');
       continue;
     }
     const spec = PENS[el.pen];
@@ -250,6 +262,7 @@ export function buildSvg(src: SvgSource, bounds: Bounds): string {
     out.push(
       `<path d="${strokePathData(el, true)}" fill="${resolveColor(el.color, paperDark)}"${alpha}${blend}/>`,
     );
+    if (f) out.push('</g>');
   }
   out.push('</g>', '</svg>');
   return out.filter(Boolean).join('\n');
