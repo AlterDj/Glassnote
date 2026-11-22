@@ -62,7 +62,7 @@ import { readWord, type LetterLang, type Reading } from './letters/recognize';
 import { canTypeset, typesetWord, type LetterStyle } from './letters/typeset';
 import { AUTO_INK, DEFAULT_PAPER, PENS, resolveColor } from './pens';
 import type { PaintEnv } from './render/paint';
-import { Renderer, type Cursor } from './render/renderer';
+import { Renderer, type ChangeOutlines, type Cursor } from './render/renderer';
 import { frameFor, tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt, resizeCursor, snapAngle, stepAngle, type Handle } from './select';
 import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from './resize';
 import { clipboardText, cloneElements, copyMarker, stashCopy } from './clipboard';
@@ -568,6 +568,8 @@ export class Engine {
   private downKind: PointerKind = 'touch';
   /** The rectangle a mouse is dragging out to select, in world units. */
   private marquee: { x0: number; y0: number; x1: number; y1: number; add: boolean } | null = null;
+  /** Where another device changed this note: outlined over it, never part of it. */
+  private marks: ChangeOutlines | null = null;
   /** What a mouse resting on the page with Select in hand is over. */
   private hoverId: string | null = null;
   /** The cursor last set on the page. */
@@ -1002,6 +1004,34 @@ export class Engine {
     const target = fitBounds(b, this.width, this.height);
     const setup = this.pages();
     this.animateTo(setup ? this.pagesView(setup, target) : target);
+  }
+
+  /** Outline where another device changed the note (or stop, with null). */
+  setMarks(marks: { changed: Bounds[]; removed: Bounds[] } | null): void {
+    this.marks = marks && (marks.changed.length || marks.removed.length) ? { ...marks, current: -1 } : null;
+    this.liveDirty = true;
+    this.requestFrame();
+  }
+
+  /** How many changes are outlined. */
+  markCount(): number {
+    return this.marks ? this.marks.changed.length + this.marks.removed.length : 0;
+  }
+
+  /** Fly to one outlined change (changed areas first, then removed ones) and light it up. */
+  goToMark(i: number): void {
+    const m = this.marks;
+    if (!m) return;
+    const all = [...m.changed, ...m.removed];
+    const b = all[i];
+    if (!b) return;
+    this.marks = { ...m, current: i };
+    const pad = Math.max(40, Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.2);
+    const target = fitBounds({ minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad }, this.width, this.height, 24, 1.5);
+    const setup = this.pages();
+    this.animateTo(setup ? this.pagesView(setup, target) : target);
+    this.liveDirty = true;
+    this.requestFrame();
   }
 
   fitContent(): void {
@@ -1623,6 +1653,7 @@ export class Engine {
           ruler: this.ruler,
           hover: this.hover,
           zoomTarget: this.box ? this.box.target : null,
+          marks: this.marks,
         },
         this.paper,
         env,
