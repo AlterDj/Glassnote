@@ -1138,7 +1138,7 @@
   width: 2px;
   margin-left: -1px;
   border-radius: 1px;
-  background: #d3332b;
+  background: var(--danger-ink);
 }
 
 .pen-test__foot {
@@ -1226,10 +1226,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #b8690a;
+  color: var(--changed-text);
   font-weight: 550;
 }
 
 .surface-dark .card__when--changed {
-  color: #ffb84d;
+  color: var(--changed-dark);
 }

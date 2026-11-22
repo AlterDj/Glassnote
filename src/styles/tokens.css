@@ -43,6 +43,16 @@
   --bar: 50px;
   --gap: 16px;
 
+  /* The few colours the controls do use, each for one meaning. */
+  --danger-ink: #d3332b; /* Destructive actions and errors, over light glass. */
+  --danger-ink-dark: #ff7a6e; /* The same over dark glass. */
+  --illustration-accent: #2358d8; /* The tutorial pictures: finger, pen tip, guides. */
+  --changed: #e2840a; /* Marks of changes made on another device. */
+  --changed-dark: #ffb84d; /* The same over dark glass, and their text there. */
+  --changed-text: #b8690a; /* Their text over light glass. */
+  --live: #1fa36b; /* A live board is on. */
+  --live-glow: rgba(31, 163, 107, 0.22); /* The halo round the live dot. */
+
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --safe-top: env(safe-area-inset-top, 0px);

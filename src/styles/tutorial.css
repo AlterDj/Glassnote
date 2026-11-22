@@ -202,7 +202,7 @@
 }
 
 .tut-ink--scratch {
-  fill: #d3332b;
+  fill: var(--danger-ink);
 }
 
 .tut-soft {
@@ -210,9 +210,9 @@
 }
 
 .tut-finger {
-  fill: #2358d8;
+  fill: var(--illustration-accent);
   fill-opacity: 0.22;
-  stroke: #2358d8;
+  stroke: var(--illustration-accent);
   stroke-opacity: 0.55;
   stroke-width: 1.5;
 }
@@ -222,7 +222,7 @@
 }
 
 .tut-pen .tut-pen__tip {
-  fill: #2358d8;
+  fill: var(--illustration-accent);
 }
 
 .tut-badge {
@@ -248,7 +248,7 @@
 }
 
 .tut-baseline {
-  stroke: #2358d8;
+  stroke: var(--illustration-accent);
   stroke-opacity: 0.35;
   stroke-dasharray: 4 4;
 }
@@ -262,7 +262,7 @@
 
 .tut-box {
   fill: var(--well);
-  stroke: #2358d8;
+  stroke: var(--illustration-accent);
   stroke-opacity: 0.6;
 }
 
@@ -275,7 +275,7 @@
 }
 
 .tut-cell {
-  fill: #2358d8;
+  fill: var(--illustration-accent);
   fill-opacity: 0.12;
 }
 
