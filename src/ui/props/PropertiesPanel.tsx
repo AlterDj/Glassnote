@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Engine, SelectionInfo } from '../../engine/engine';
 import { PENS } from '../../engine/pens';
 import { STICKY_TEXT_SIZES, TEXT_FONTS, type TextFont } from '../../engine/text';
@@ -35,6 +35,7 @@ import {
   PreciseEraseIcon,
   RenameIcon,
   RulerIcon,
+  ShareIcon,
   TrashIcon,
   UnlockIcon,
   WholeStrokeIcon,
@@ -115,6 +116,7 @@ const KIND_NAMES: Record<SceneElement['type'], string> = {
   sticky: 'Sticky note',
   image: 'Picture',
   table: 'Table',
+  frame: 'Frame',
 };
 
 const FONT_OPTIONS: IconOption<TextFont>[] = TEXT_FONT_OPTIONS.map((o) => ({
@@ -156,6 +158,8 @@ export function panelTitle(selection: SelectionInfo | null): string | null {
       return 'Eraser';
     case 'laser':
       return 'Laser pointer';
+    case 'frame':
+      return 'Frame';
     case 'add':
       return ADD_LABELS[t.addKind];
     default:
@@ -681,6 +685,38 @@ function StyleSections({ look, parts, apply }: { look: Look; parts: Parts; apply
   );
 }
 
+/** A frame: its name, exporting it, and taking it away (with or without what is in it). */
+function FrameProps({ engine, frame, onExport }: { engine: Engine; frame: { id: string; name: string }; onExport?: () => void }) {
+  const [name, setName] = useState(frame.name);
+  useEffect(() => setName(frame.name), [frame.name]);
+  return (
+    <>
+      <Section label="Name">
+        <input
+          className="props__input"
+          aria-label="Frame name"
+          value={name}
+          maxLength={60}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => engine.renameFrame(frame.id, name)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+      </Section>
+      <Section label="Actions">
+        <div className="icon-choice">
+          {onExport && <IconAction label="Export this frame" icon={<ShareIcon />} onPress={onExport} />}
+          <IconAction label="Duplicate with its contents" icon={<DuplicateIcon />} onPress={() => engine.duplicateSelection()} />
+          <IconAction label="Remove the frame, keep its contents" icon={<UngroupIcon />} onPress={() => engine.removeFramesKeepContents()} />
+          <IconAction label="Lock" icon={<LockIcon />} onPress={() => engine.setSelectionLocked(true)} />
+          <IconAction label="Delete with its contents" icon={<TrashIcon />} danger onPress={() => engine.deleteSelection()} />
+        </div>
+      </Section>
+    </>
+  );
+}
+
 /** Quick sizes only: for a selection, where each choice is one undo step. */
 function PresetRow({ label, presets, value, onChange }: { label: string; presets: number[]; value?: number; onChange(v: number): void }) {
   const at = value === undefined ? -1 : presets.findIndex((p) => Math.abs(p - value) < 0.01);
@@ -777,8 +813,9 @@ function AddProps() {
   );
 }
 
-function SelectionProps({ engine, selection }: { engine: Engine; selection: SelectionInfo }) {
+function SelectionProps({ engine, selection, onExport }: { engine: Engine; selection: SelectionInfo; onExport?: () => void }) {
   const { style } = selection;
+  if (selection.frame && !selection.locked) return <FrameProps engine={engine} frame={selection.frame} onExport={onExport} />;
   if (selection.locked) {
     return (
       <Section label="Actions">
@@ -872,22 +909,27 @@ export function PropertiesPanel({
   title,
   roomy,
   onClose,
+  onExport,
 }: {
   engine: Engine;
   selection: SelectionInfo | null;
   title: string;
+  /** Open the export sheet (for a frame). */
+  onExport?: () => void;
   /** A roomy screen: the panel is folded rather than closed. */
   roomy: boolean;
   onClose(): void;
 }) {
   const t = useTools();
   let body: ReactNode;
-  if (selection) body = <SelectionProps engine={engine} selection={selection} />;
+  if (selection) body = <SelectionProps engine={engine} selection={selection} onExport={onExport} />;
   else if (t.active === 'pen') body = <PenProps engine={engine} />;
   else if (t.active === 'highlighter') body = <HighlighterProps engine={engine} />;
   else if (t.active === 'eraser') body = <EraserProps />;
   else if (t.active === 'add') body = <AddProps />;
   else if (t.active === 'laser') body = <p className="props__note">Points without writing: the trail fades and is never saved.</p>;
+  else if (t.active === 'frame')
+    body = <p className="props__note">Drag out a frame. What lies in it moves with it, is cut at its edge, and can be exported on its own.</p>;
 
   return (
     <motion.aside
