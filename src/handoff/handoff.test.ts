@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '../store/db';
 import type { ImageElement } from '../engine/types';
 import { applyHandoff, mergeChoice, packNotes, payloadBytes, payloadFrom } from './payload';
-import { codeOf, keyOf, meetingIdOf, newSecret, open, qrTextOf, seal, secretFromCode } from './seal';
+import { codeOf, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
 
 describe('the handoff code', () => {
   it('reads back the same secret, typed or scanned, in any case and with spaces', async () => {
@@ -13,6 +13,21 @@ describe('the handoff code', () => {
     expect(secretFromCode(code)).toEqual(secret);
     expect(secretFromCode(code.toLowerCase().replace(/-/g, ' '))).toEqual(secret);
     expect(secretFromCode(qrTextOf(secret))).toEqual(secret);
+  });
+
+  it('puts the code in a link any camera opens, after the # so it never reaches a server', () => {
+    const secret = newSecret();
+    const link = qrTextOf(secret, 'https://notes.example/app/');
+    expect(link).toBe(`https://notes.example/app/#receive=${codeOf(secret)}`);
+    expect(secretFromCode(link)).toEqual(secret);
+    expect(receiveCodeFrom(link)).toBe(codeOf(secret));
+    // Not an ordinary web page: the marked text instead.
+    expect(qrTextOf(secret, null)).toBe(`GLASSNOTE-HANDOFF:${codeOf(secret)}`);
+    expect(secretFromCode(qrTextOf(secret, null))).toEqual(secret);
+    // A link whose code was mistyped is refused, as is a link with no code.
+    const bad = link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A');
+    expect(secretFromCode(bad)).toBeNull();
+    expect(secretFromCode('https://notes.example/app/')).toBeNull();
   });
 
   it('catches a mistyped letter and refuses anything else', () => {
