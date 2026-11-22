@@ -22,11 +22,15 @@ export interface Status {
   /** For done and error: what happened, in a sentence. */
   message?: string;
   /**
-   * An error because both devices wanted the same direction: this device joined a code
-   * shown by a device that is also receiving (or also sending), so it should do the other.
+   * An error because this device joined a code meant for something else, and what it
+   * should do instead: send (the other device is waiting to receive), receive (it is
+   * sending too), or join (the code is for a live board).
    */
-  swap?: boolean;
+  swap?: Mode;
 }
+
+/** What a device is doing with a code: sending notes, receiving them, or sharing a live board. */
+export type Mode = 'send' | 'receive' | 'live';
 
 /** Pieces of this size keep the data channel's buffers comfortable. */
 const PIECE = 64 * 1024;
@@ -36,8 +40,11 @@ const WAIT_MS = 2 * 60_000;
 const CONNECT_MS = 25_000;
 
 type Message =
-  /** Said first by both: which way the notes are going, to catch two devices both receiving. */
-  | { t: 'hello'; sending: boolean }
+  /**
+   * Said first by both: what each is doing, to catch two devices both receiving (or a
+   * code meant for a live board). `sending` is for versions before `mode`.
+   */
+  | { t: 'hello'; sending: boolean; mode?: Mode }
   | { t: 'start'; n: number; size: number; from?: string }
   | { t: 'part'; i: number; b: ArrayBuffer | Uint8Array }
   | { t: 'end' }
@@ -130,11 +137,14 @@ function meet(secret: Uint8Array, how: 'host' | 'join', sending: boolean, onStat
       const attach = (conn: DataConnection) => {
         conn.on('open', () => {
           clearTimeout(timer);
-          conn.send({ t: 'hello', sending } satisfies Message);
+          conn.send({ t: 'hello', sending, mode: sending ? 'send' : 'receive' } satisfies Message);
         });
         conn.on('data', (raw) => {
           const msg = raw as Message;
-          if (msg.t !== 'hello' || msg.sending !== sending || finished) return;
+          if (msg.t !== 'hello' || finished) return;
+          const theirs: Mode = msg.mode ?? (msg.sending ? 'send' : 'receive');
+          const live = theirs === 'live';
+          if (!live && theirs !== (sending ? 'send' : 'receive')) return;
           if (how === 'host') {
             // The other device chose the same direction; it will switch and come back.
             conn.close();
@@ -146,10 +156,12 @@ function meet(secret: Uint8Array, how: 'host' | 'join', sending: boolean, onStat
           stop();
           onStatus({
             stage: 'error',
-            swap: true,
-            message: sending
-              ? 'The other device is sending too. Choose Receive on one of them.'
-              : 'The other device is waiting to receive. Choose the notes to send it.',
+            swap: live ? 'live' : sending ? 'receive' : 'send',
+            message: live
+              ? 'That code is for a live board.'
+              : sending
+                ? 'The other device is sending too. Choose Receive on one of them.'
+                : 'The other device is waiting to receive. Choose the notes to send it.',
           });
         });
         conn.on('error', (e) => fail(problem(e)));

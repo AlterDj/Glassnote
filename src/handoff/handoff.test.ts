@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '../store/db';
 import type { ImageElement } from '../engine/types';
 import { applyHandoff, changedAreas, clearMarks, joinAreas, marksFor, mergeChoice, packNotes, payloadBytes, payloadFrom } from './payload';
-import { codeOf, handoffLink, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
+import { codeOf, formatCode, handoffLink, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
 
 describe('the handoff code', () => {
   it('reads back the same secret, typed or scanned, in any case and with spaces', async () => {
@@ -42,6 +42,24 @@ describe('the handoff code', () => {
     expect(secretFromCode(qrTextOf(secret, null, 'send'))).toEqual(secret);
     // A typed code says nothing about the way.
     expect(handoffLink(codeOf(secret)).kind).toBeNull();
+  });
+
+  it('tidies a code as it is typed and says when it is whole and right', () => {
+    const secret = newSecret();
+    const code = codeOf(secret);
+    const plain = code.replace(/-/g, '');
+    expect(formatCode(plain.slice(0, 6).toLowerCase()).text).toBe(`${plain.slice(0, 4)}-${plain.slice(4, 6)}`);
+    expect(formatCode(plain.slice(0, 4) + '-').text).toBe(`${plain.slice(0, 4)}-`);
+    expect(formatCode(plain)).toEqual({ text: code, complete: true, valid: true });
+    expect(formatCode(` ${code.toLowerCase()} `).valid).toBe(true);
+    // A pasted link is kept as it is, and used.
+    const link = qrTextOf(secret, 'https://notes.example/');
+    expect(formatCode(link)).toEqual({ text: link, complete: true, valid: true });
+    // One letter wrong: complete, but not right.
+    const typo = plain.slice(0, 5) + (plain[5] === 'A' ? 'B' : 'A') + plain.slice(6);
+    expect(formatCode(typo)).toMatchObject({ complete: true, valid: false });
+    // Nothing past the check letter.
+    expect(formatCode(plain + 'XYZ').text).toBe(code);
   });
 
   it('catches a mistyped letter and refuses anything else', () => {
