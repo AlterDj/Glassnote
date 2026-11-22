@@ -234,6 +234,8 @@ export type EngineRequest =
   | 'paper'
   /** Some writing lies outside the pages: offer `bringOntoPage()`. */
   | 'pages-outside'
+  /** Something new was put on the page (pasted, a picture, a table) and selected: show it. */
+  | 'created'
   /** A frame's name was double-tapped: rename it (`frameToRename()`, `renameFrame()`). */
   | 'frame-name'
   /** A page's header was tapped: edit it (`headerToEdit()`, `setPageHeader()`). */
@@ -1038,7 +1040,7 @@ export class Engine {
     this.history.commit([this.scene.add(this.fitOnPage([el])[0])]);
     this.afterDocChange();
     this.select([el.id]);
-    this.request('use-lasso');
+    this.request('created');
   }
 
   // ── Selection actions ─────────────────────────────────────────────────────
@@ -1365,7 +1367,7 @@ export class Engine {
     this.commit(placed.map((el) => this.scene.add(el)));
     this.lastEvent = 'pasted';
     this.select(placed.filter((el) => !(el.type === 'stroke' && el.anchor)).map((el) => el.id));
-    this.request('use-lasso');
+    this.request('created');
   }
 
   bringToFront(): void {
@@ -2222,7 +2224,7 @@ export class Engine {
       this.lastEvent = 'frame';
       this.commit([this.scene.insert(draft, 0)]);
       this.select([draft.id]);
-      this.request('use-lasso');
+      this.request('placed');
       return;
     }
 
@@ -2234,6 +2236,9 @@ export class Engine {
       if (big) {
         this.lastEvent = draft.kind;
         this.commit([this.scene.add(this.fitOnPage([draft])[0])]);
+        // Picked at once, so it can be moved or restyled without going for Select.
+        this.select([draft.id]);
+        this.request('placed');
       } else {
         this.requestFrame();
       }
@@ -4193,6 +4198,7 @@ export class Engine {
       }
     }
     this.lastEvent = 'text';
+    if (ed.isNew && el && this.scene.byId(el.id)) this.selection = [el.id];
     this.refreshFrame();
     this.afterDocChange();
     if (ed.isNew) this.request('placed');
@@ -4274,7 +4280,7 @@ export class Engine {
     this.commit([this.scene.add(el)]);
     this.activeCell = { id: el.id, row: 0, col: 0 };
     this.select([el.id]);
-    this.request('use-lasso');
+    this.request('created');
     return el;
   }
 

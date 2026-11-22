@@ -679,8 +679,29 @@ function Chrome({
           return;
         }
         const t = useTools.getState();
-        if (req === 'use-lasso') t.setActive('lasso');
-        else if (t.active === 'add' && !t.lockTool) t.returnToPrevious();
+        /** Its options come out with it: on a phone the panel opens; elsewhere it unfolds. */
+        const showOptions = () => {
+          if (roomyRef.current) useSettings.getState().set({ propsPanel: true });
+          else setPropsOpen(true);
+        };
+        if (req === 'use-lasso') {
+          t.setActive('lasso');
+        } else if (req === 'created') {
+          // Pasted things, pictures and tables are picked at once, with Select in hand.
+          t.setActive('lasso');
+          showOptions();
+        } else if (req === 'placed') {
+          // Made with a tool: picked at once with Select in hand, as in Excalidraw. A locked
+          // tool stays for the next one; writing tools (text from a three-finger swipe) stay too.
+          const making = t.active === 'add' || t.active === 'frame';
+          const writing = t.active === 'pen' || t.active === 'highlighter';
+          if (writing || (making && t.lockTool)) {
+            engine.clearSelection();
+          } else {
+            t.setActive('lasso');
+            showOptions();
+          }
+        }
         setSheet(null);
       }),
     [engine],

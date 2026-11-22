@@ -2012,12 +2012,13 @@ input:focus-visible,
 
 /* ── Keys: small letters on the tools, where there is a keyboard ────────── */
 
+/* Inside the selected tool's rounded capsule (inset 3px, corners 13px), clear of its curve. */
 .tool__key {
   position: absolute;
-  right: 5px;
-  bottom: 3px;
+  right: 10px;
+  bottom: 7px;
   display: none;
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 650;
   line-height: 1;
   color: var(--text-muted);
