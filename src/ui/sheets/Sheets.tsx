@@ -76,7 +76,7 @@ export function PaperSheet({
   const setup = activePages(paper);
   const set = (patch: Partial<PageSetup>) => setup && onChange({ ...paper, pages: { ...setup, ...patch } });
   return (
-    <Sheet anchor="left" label={setup ? 'Paper and pages' : 'Paper'}>
+    <Sheet anchor="left" label={setup ? 'Background and pages' : 'Background and paper'}>
       <div className="paper-grid" role="radiogroup" aria-label="Paper colour">
         {PAPER_COLORS.map((p) => (
           <button
