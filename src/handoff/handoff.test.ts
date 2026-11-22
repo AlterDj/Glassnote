@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { createNote, getAsset, listNotes, loadNote, putAsset, saveNote } from '../store/db';
 import type { ImageElement } from '../engine/types';
-import { applyHandoff, mergeChoice, packNotes, payloadBytes, payloadFrom } from './payload';
+import { applyHandoff, changedAreas, clearMarks, joinAreas, marksFor, mergeChoice, packNotes, payloadBytes, payloadFrom } from './payload';
 import { codeOf, handoffLink, keyOf, meetingIdOf, newSecret, open, qrTextOf, receiveCodeFrom, seal, secretFromCode } from './seal';
 
 describe('the handoff code', () => {
@@ -112,5 +112,54 @@ describe('merging handed notes', () => {
   it('refuses a backup that was not sent as a handoff', () => {
     const bytes = new TextEncoder().encode(JSON.stringify({ app: 'glassnote', version: 1, kind: 'library', notes: [], folders: [], assets: {}, exportedAt: 0 }));
     expect(() => payloadFrom(bytes)).toThrow();
+  });
+});
+
+const pic = (id: string, cx: number, cy: number, w = 10): ImageElement => ({ id, type: 'image', cx, cy, w, h: w, rotation: 0, assetId: 'a' });
+
+describe('marking what another device changed', () => {
+  it('finds what was added, changed and taken away, and nothing when unchanged', () => {
+    const before = [pic('a', 0, 0), pic('b', 500, 0), pic('c', 0, 500)];
+    expect(changedAreas(before, before)).toEqual({ changed: [], removed: [] });
+    // b moved, d is new, c is gone.
+    const after = [pic('a', 0, 0), pic('b', 520, 0), pic('d', 900, 900)];
+    const { changed, removed } = changedAreas(before, after);
+    expect(changed).toHaveLength(2);
+    expect(changed[0].minX).toBeCloseTo(515);
+    expect(removed).toHaveLength(1);
+    expect(removed[0].minY).toBeCloseTo(495);
+  });
+
+  it('joins nearby areas into one mark, top to bottom, and never more than the limit', () => {
+    const words = [0, 1, 2, 3].map((i) => ({ minX: i * 40, minY: 0, maxX: i * 40 + 30, maxY: 20 }));
+    expect(joinAreas(words)).toEqual([{ minX: 0, minY: 0, maxX: 150, maxY: 20 }]);
+    const far = [{ minX: 0, minY: 900, maxX: 10, maxY: 910 }, { minX: 0, minY: 0, maxX: 10, maxY: 10 }];
+    expect(joinAreas(far).map((b) => b.minY)).toEqual([0, 900]);
+    const many = Array.from({ length: 50 }, (_, i) => ({ minX: i * 100, minY: 0, maxX: i * 100 + 10, maxY: 10 }));
+    expect(joinAreas(many, 24, 20).length).toBeLessThanOrEqual(20);
+  });
+
+  it('marks a replaced note as changed on the sending device, not an added one, and clears', async () => {
+    const { meta } = await createNote();
+    await saveNote({ ...meta, title: 'Plans', updatedAt: 200 }, [pic('x', 0, 0)]);
+    const arriving = (elements: ImageElement[], updatedAt: number) => ({
+      app: 'glassnote' as const,
+      version: 1 as const,
+      kind: 'handoff' as const,
+      exportedAt: 0,
+      folders: [],
+      assets: {},
+      notes: [{ meta: { ...meta, title: 'Plans', updatedAt }, elements }],
+    });
+    await applyHandoff(arriving([pic('x', 0, 0), pic('y', 300, 300)], 300), { [meta.id]: 200 }, 'computer', 'phone');
+    const marks = await marksFor(meta.id);
+    expect(marks?.from).toBe('phone');
+    expect(marks?.changed).toHaveLength(1);
+    await clearMarks([meta.id]);
+    expect(await marksFor(meta.id)).toBeNull();
+
+    const fresh = 'brand-new-note';
+    await applyHandoff({ ...arriving([pic('z', 0, 0)], 50), notes: [{ meta: { ...meta, id: fresh, updatedAt: 50 }, elements: [pic('z', 0, 0)] }] }, {}, 'computer', 'phone');
+    expect(await marksFor(fresh)).toBeNull();
   });
 });
