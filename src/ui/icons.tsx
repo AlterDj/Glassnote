@@ -568,3 +568,11 @@ export const CaretIcon = () => (
     <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+/** A keyboard: the keyboard shortcuts. */
+export const KeyboardIcon = () => (
+  <Icon>
+    <rect x="3" y="6.5" width="18" height="11" rx="2" />
+    <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 13.5h.01M17 13.5h.01M9.5 14h5" strokeWidth="2" />
+  </Icon>
+);

@@ -240,9 +240,21 @@ describe('selection frame', () => {
     const f = frameFor([rect()])!;
     const screen = frameOnScreen(f, cam);
     expect(handleAt(f, cam, 100, 100)).toBe('move');
-    expect(handleAt(f, cam, screen.corners[2][0], screen.corners[2][1])).toBe('scale');
+    expect(handleAt(f, cam, screen.corners[2][0], screen.corners[2][1])).toBe('se');
     expect(handleAt(f, cam, screen.rotate[0], screen.rotate[1])).toBe('rotate');
     expect(handleAt(f, cam, 300, 300)).toBeNull();
+  });
+
+  it('offers the middles of the sides only for things that stretch', () => {
+    const f = frameFor([rect()])!;
+    const screen = frameOnScreen(f, cam);
+    const [ex, ey] = screen.handles.e;
+    expect(handleAt(f, cam, ex, ey)).toBe('move');
+    expect(handleAt(f, cam, ex, ey, { sides: true, reach: 10 })).toBe('e');
+    // A mouse has to be closer to a handle than a finger does.
+    expect(handleAt(f, cam, ex + 15, ey, { sides: true, reach: 10 })).toBeNull();
+    // A side too short for a finger to tell its handle from the corners has none.
+    expect(handleAt(f, cam, ex, ey, { sides: true })).toBe('move');
   });
 
   it('snaps rotation near 45° steps and nowhere else', () => {

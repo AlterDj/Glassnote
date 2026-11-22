@@ -12,8 +12,9 @@
  * Three or more fingers never move the page: they are commands. A quick move of all of
  * them in one direction is a swipe, reported when they lift; standing still, a tap.
  *
- * With an active pen (`penOnly`), none of that guessing is needed: the pen draws and
- * fingers only move the page: one finger pans, two pinch, two or three tap to undo/redo.
+ * With an active pen (`penOnly`), none of that guessing is needed: the pen (or a mouse)
+ * draws and fingers only move the page: one finger pans, two pinch, two or three tap to
+ * undo/redo.
  *
  * Pure state machine: no DOM, no timers, so it can be unit-tested.
  */
@@ -193,7 +194,8 @@ export class Arbiter {
     }
 
     if (cfg.penOnly) {
-      if (p.kind === 'pen') {
+      // A mouse is as precise as the pen: it uses the tool in hand too, never pans.
+      if (p.kind === 'pen' || p.kind === 'mouse') {
         if (this.mode === 'stroke') return;
         // The pen wins: whatever the fingers were doing stops, and it draws.
         if (this.mode === 'gesture' || this.mode === 'settle') {

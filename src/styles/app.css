@@ -932,28 +932,6 @@ input:focus-visible,
 
 /* ── Paste ──────────────────────────────────────────────────────────────── */
 
-.paste-pill {
-  position: fixed;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 18px 0 14px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.paste-pill svg {
-  width: 20px;
-  height: 20px;
-}
-
 .paste-box {
   position: fixed;
   z-index: 40;
@@ -1538,7 +1516,7 @@ input:focus-visible,
 /* Tools with a menu of their own carry a small caret. */
 .tool__caret {
   position: absolute;
-  right: 5px;
+  left: 5px;
   bottom: 5px;
   display: grid;
   width: 8px;
@@ -2030,4 +2008,203 @@ input:focus-visible,
 
 .chrome--compact .props {
   width: min(256px, calc(100% - 2 * var(--gap)));
+}
+
+/* ── Keys: small letters on the tools, where there is a keyboard ────────── */
+
+.tool__key {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  display: none;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.tool[aria-pressed='true'] .tool__key {
+  color: var(--on-solid);
+  opacity: 0.7;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tool__key {
+    display: block;
+  }
+}
+
+.table-pop__key,
+.context-menu__item kbd {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+/* ── Context menu ────────────────────────────────────────────────────────── */
+
+.context-menu {
+  --glass-tint: var(--glass-tint-dense);
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 232px;
+  padding: 5px;
+  border-radius: 16px;
+  transform-origin: 0 0;
+}
+
+.context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.context-menu__item svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.context-menu__item:active {
+  background: var(--press);
+}
+
+.context-menu__item--danger {
+  color: #d3332b;
+}
+
+.surface-dark .context-menu__item--danger {
+  color: #ff7a6e;
+}
+
+.context-menu__rule {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--rule);
+}
+
+/* Touch screens get roomier rows. */
+@media (pointer: coarse) {
+  .context-menu__item {
+    min-height: 44px;
+    font-size: 14.5px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .context-menu__item:hover {
+    background: var(--well-strong);
+  }
+}
+
+/* ── Keyboard shortcuts ──────────────────────────────────────────────────── */
+
+.shortcuts-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.18);
+}
+
+.shortcuts {
+  --glass-tint: var(--glass-tint-dense);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(880px, 100%);
+  max-height: min(720px, 100%);
+  padding: 16px 18px 18px;
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+.shortcuts__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shortcuts__head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.shortcuts__head .soft-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+}
+
+.shortcuts__head .soft-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.shortcuts__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 6px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shortcuts__group h3 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.shortcuts__group dl {
+  margin: 0;
+}
+
+.shortcuts__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.shortcuts__row dd {
+  margin: 0;
+  text-align: right;
+}
+
+.shortcuts__row kbd {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
