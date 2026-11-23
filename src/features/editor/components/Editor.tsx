@@ -42,16 +42,16 @@ import {
   HandoffIcon,
   PeopleIcon,
 } from '@/components/ui/icons';
-import { addImage, firstImage } from '@/features/editor/images';
+import { addImage, firstImage } from '../images';
 import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '@/hooks/layout';
-import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '@/features/editor/paste';
+import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';
 import { PaperSheet } from './EditorSheets';
-import { PageStrip } from '@/features/editor/components/pages/PageStrip';
-import { PagePanel } from '@/features/editor/components/pages/PagePanel';
-import { panelTitle, PropertiesPanel } from '@/features/editor/components/properties/PropertiesPanel';
+import { PageStrip } from './pages/PageStrip';
+import { PagePanel } from './pages/PagePanel';
+import { panelTitle, PropertiesPanel } from './properties/PropertiesPanel';
 import { useHandwriting } from '@/features/handwriting';
 import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '@/features/settings';
-import { toolConfig, useTools } from '@/features/editor/tools';
+import { toolConfig, useTools } from '../tools';
 import { setStatusBar } from '@/lib/statusBar';
 import { SurfaceDark } from '@/components/ui/surface';
 import { writeThumb } from '@/lib/thumbs';
@@ -61,9 +61,9 @@ import { ContextMenu, type MenuAt } from './ContextMenu';
 import { Shortcuts } from './Shortcuts';
 import { clearMarks, HandoffPanel, marksFor } from '@/features/handoff';
 import { clearLive, Guest, Host, liveBoard, LivePanel, startHosting, stopHosting, useLive } from '@/features/live';
-import { FormatBar } from '@/features/editor/components/properties/FormatBar';
-import { FrameNameEditor, FramePanel } from '@/features/editor/components/pages/FramePanel';
-import { MagnetIcon } from '@/features/editor/components/properties/styleIcons';
+import { FormatBar } from './properties/FormatBar';
+import { FrameNameEditor, FramePanel } from './pages/FramePanel';
+import { MagnetIcon } from './properties/styleIcons';
 import { PAPER_COLORS, PAPER_PATTERNS } from '@/engine/pens';
 import { shortcutFor, type ToolKey } from '@/engine/input/shortcuts';
 import { stashFor } from '@/engine/clipboard';

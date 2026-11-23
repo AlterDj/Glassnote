@@ -1,5 +1,7 @@
 /** Handing notes between devices by code. Its pairing (codes, sealing, connecting) is also what live boards build on. */
-export { CopyButton, HandoffPanel, ReceivePanel, ShowCode } from './components/Handoff';
+export { HandoffPanel } from './components/HandoffPanel';
+export { ReceivePanel } from './components/ReceivePanel';
+export { CopyButton, ShowCode } from './components/ShowCode';
 export { loadPeer, problem } from './link';
 export {
   agreedTimes,

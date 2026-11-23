@@ -34,14 +34,14 @@ import {
   UnlockIcon,
   ZoomBoxIcon,
 } from '@/components/ui/icons';
-import { isShapeKind, SHAPE_KINDS, useTools, type ActiveTool, type AddKind } from '@/features/editor/tools';
+import { isShapeKind, SHAPE_KINDS, useTools, type ActiveTool, type AddKind } from '../tools';
 import { useSettings } from '@/features/settings';
 import { penOnlyFor } from '@/engine/input/pen';
 import { SurfaceDark } from '@/components/ui/surface';
 import { TABLE_FILLS } from '@/engine/table/fill';
 import { MARK_KEYS } from '@/engine/richText';
-import { FrameIcon } from '@/features/editor/components/properties/styleIcons';
-import { MarkIcon, MARK_NAMES } from '@/features/editor/components/properties/FormatBar';
+import { FrameIcon } from './properties/styleIcons';
+import { MarkIcon, MARK_NAMES } from './properties/FormatBar';
 
 /** A touch screen that also has a fine pointer (a pen or a trackpad), such as a Surface. */
 const touchAndPen =

@@ -45,7 +45,7 @@ import {
   type LoadedNote,
 } from '@/lib/storage/db';
 import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
-import { arrangeNotes, formatWhen, SORTS } from '@/features/library/arrange';
+import { arrangeNotes, formatWhen, SORTS } from '../arrange';
 import { layoutPages } from '@/engine/pages';
 import { ExportPanel, fileName, saveFile } from '@/features/export';
 import { SPRING } from '@/components/ui/motion';
@@ -70,7 +70,7 @@ import {
   TrashIcon,
   TutorialIcon,
 } from '@/components/ui/icons';
-import { useLibraryPrefs } from '@/features/library/prefs';
+import { useLibraryPrefs } from '../prefs';
 import { SizeSlider } from '@/features/editor';
 import { Segmented } from '@/components/ui/Segmented';
 import { describePdf, importPdf, PAGE_WIDTH } from '@/features/import';

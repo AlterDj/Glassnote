@@ -13,7 +13,7 @@ import type {
   StickySize,
   TextAlign,
 } from '@/engine/types';
-import { FontGlyph, SizeGlyph, SizeSlider, StrokeSample, Swatches } from '@/features/editor/components/inkControls';
+import { FontGlyph, SizeGlyph, SizeSlider, StrokeSample, Swatches } from '../inkControls';
 import { IconAction, IconChoice, IconToggle, type IconOption } from '@/components/ui/IconButtons';
 import { Segmented } from '@/components/ui/Segmented';
 import { SPRING } from '@/components/ui/motion';
@@ -41,7 +41,7 @@ import {
   WholeStrokeIcon,
 } from '@/components/ui/icons';
 import { FILL_COLORS, HIGHLIGHT_COLORS, INK_COLORS, STICKY_COLORS, type NamedColor } from '@/constants/palettes';
-import { ColorPicker } from '@/features/editor/components/ColorPicker';
+import { ColorPicker } from '../ColorPicker';
 import {
   AlignCenterIcon,
   AlignLeftIcon,
@@ -68,7 +68,7 @@ import type { StylePatch } from '@/engine/style';
 import type { AlignHow } from '@/engine/arrange';
 import { MARK_KEYS, type MarkKey } from '@/engine/richText';
 import { MarkIcon, MARK_NAMES } from './FormatBar';
-import { TableSizePicker } from '@/features/editor/components/EditorSheets';
+import { TableSizePicker } from '../EditorSheets';
 import { LETTER_LANGS, useSettings } from '@/features/settings';
 import {
   ERASER_MAX,
@@ -81,7 +81,7 @@ import {
   useTools,
   WRITING_PENS,
   type AddKind,
-} from '@/features/editor/tools';
+} from '../../tools';
 
 /** Quick sizes for each pen, thin to bold; the slider below gives every size between. */
 const PEN_SIZES: Record<PenKind, number[]> = {

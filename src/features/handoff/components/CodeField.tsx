@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { formatCode } from '@/features/handoff/seal';
+import { formatCode } from '../seal';
 
 /** Where a keyboard is likely, the field is ready to type into at once. */
 const keyboardLikely = () => {

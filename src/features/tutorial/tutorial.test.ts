@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS } from './cards';
-import { ILLUSTRATED } from '@/features/tutorial/components/illustrations';
+import { ILLUSTRATED } from './components/illustrations';
 
 describe('the tutorial', () => {
   it('has a short card with a picture for every feature, in a fixed order', () => {
