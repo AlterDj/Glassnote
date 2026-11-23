@@ -1,118 +1,44 @@
-import {
-  BARREL_ACTIONS,
-  EFFECTS,
-  type EffectsSetting,
-  LETTER_LANGS,
-  LETTER_STYLES,
-  type LetterLangSetting,
-  NEAT_LEVELS,
-  type NeatSetting,
-  PALM_LEVELS,
-  type PalmLevel,
-  PenTest,
-  useSettings,
-} from '@/features/settings';
-import { LIFT_MAX } from '@/engine/input/pen';
-import {
-  FLOW_OPTIONS,
-  ORIENTATION_OPTIONS,
-  PAGE_SIZE_OPTIONS,
-  STYLE_OPTIONS,
-  TEMPLATE_OPTIONS,
-} from '@/constants/pageOptions';
-import { activePages, type Orientation, type PageFlow, type PageSize, type PageTemplate } from '@/engine/pageSetup';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal } from '@/components/ui/Modal';
+import { SPRING } from '@/components/ui/motion';
+import { PlusIcon } from '@/components/ui/icons';
+import { HandoffPanel, type OpenedLink, ReceivePanel } from '@/features/handoff';
+import { HandwritingSetup } from '@/features/handwriting';
+import { clearFarewell, JoinPanel, useLive } from '@/features/live';
+import { useSettings } from '@/features/settings';
+import { Tutorial } from '@/features/tutorial';
 import {
+  copyNoteAs,
   createFolder,
   createNote,
-  deleteFolder,
-  deleteNote,
-  copyNoteAs,
-  duplicateNote,
-  listFolders,
-  listNotes,
-  listThumbs,
-  loadNote,
-  renameFolder,
-  restoreNote,
-  saveNote,
-  trashNote,
-  updateNote,
   DEFAULT_TITLE,
-  type Folder,
-  type NoteMeta,
+  deleteFolder,
+  duplicateNote,
+  renameFolder,
+  updateNote,
   type LoadedNote,
 } from '@/lib/storage/db';
-import { BACKUP_EXTENSION, backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
-import { arrangeNotes, formatWhen, SORTS } from '../arrange';
-import { layoutPages } from '@/engine/pages';
-import { ExportPanel, fileName, saveFile } from '@/features/export';
-import { SPRING } from '@/components/ui/motion';
-import {
-  CheckIcon,
-  CloseIcon,
-  CanvasIcon,
-  DuplicateIcon,
-  PagesIcon,
-  FolderIcon,
-  ImportIcon,
-  LettersIcon,
-  MoreIcon,
-  PinIcon,
-  PlusIcon,
-  RenameIcon,
-  SaveIcon,
-  SearchIcon,
-  SettingsIcon,
-  ShareIcon,
-  SortIcon,
-  TrashIcon,
-  TutorialIcon,
-} from '@/components/ui/icons';
-import { useLibraryPrefs } from '../prefs';
-import { SizeSlider } from '@/features/editor';
-import { Segmented } from '@/components/ui/Segmented';
-import { describePdf, importPdf, PAGE_WIDTH } from '@/features/import';
-import { backfillThumb } from '@/lib/thumbs';
-import type { BarrelAction } from '@/engine/engine';
-import type { LetterStyle } from '@/engine/letters/typeset';
-import { HandwritingSetup, useHandwriting } from '@/features/handwriting';
-import { Tutorial } from '@/features/tutorial';
-import { changeMarks, type ChangeMarks, HandoffPanel, type OpenedLink, ReceivePanel } from '@/features/handoff';
-import { clearFarewell, JoinPanel, useLive } from '@/features/live';
-import { HandoffIcon, ReceiveIcon } from '@/components/ui/icons';
-import { lastInput } from '@/engine/input/pen';
 import { DESK_DARK, DESK_LIGHT, setStatusBar, useSystemDark } from '@/lib/statusBar';
-import { Modal } from '@/components/ui/Modal';
-import { Row, SwitchRow } from '@/components/ui/Row';
+import { arrangeNotes } from '../arrange';
+import { useLibraryFiles } from '../hooks/useLibraryFiles';
+import { useLibraryNotes } from '../hooks/useLibraryNotes';
+import { useMessage } from '../hooks/useMessage';
+import { useUndoDelete } from '../hooks/useUndoDelete';
+import type { LibraryMenu } from '../menu';
+import { useLibraryPrefs } from '../prefs';
+import { FolderMenu } from './FolderMenu';
+import { LibraryHeader } from './LibraryHeader';
+import { LibraryToasts } from './LibraryToasts';
+import { MoreSheet } from './MoreSheet';
+import { NameForm } from './NameForm';
+import { newPageOptions, NewNotePanel } from './NewNotePanel';
+import { NoteGrid } from './NoteGrid';
+import { NoteMenu } from './NoteMenu';
+import { SettingsPanel } from './SettingsPanel';
+import { SortSheet } from './SortSheet';
 
-/** How long a deleted note can be brought back. */
-const UNDO_MS = 6000;
-
-type Menu =
-  | { kind: 'note'; id: string }
-  | { kind: 'folder'; id: string }
-  | { kind: 'new-folder'; moveNoteId?: string }
-  | { kind: 'sort' }
-  | { kind: 'more' }
-  | { kind: 'settings' }
-  | { kind: 'handwriting' }
-  | { kind: 'tutorial' }
-  | { kind: 'new-note'; from: DOMRect }
-  /** Handing notes to another device: these, or pick them. */
-  | { kind: 'handoff'; ids: string[] | null; to?: string }
-  | { kind: 'receive'; code?: string }
-  /** Joining a live board with this code. */
-  | { kind: 'join'; code: string }
-  | null;
-
-export function Library({
-  onOpen,
-  link,
-  onLink,
-  onOpenLive,
-}: {
+interface LibraryProps {
   /** Open a note; `from` is where its card sits on screen, for the opening animation. */
   onOpen(id: string, from?: DOMRect): void;
   /** Open a live board that is not kept on this device. */
@@ -121,65 +47,24 @@ export function Library({
   link?: OpenedLink | null;
   /** The link has been taken up. */
   onLink?(): void;
-}) {
+}
+
+/** The library: every note as a card, folders, search, and the sheets that act on them. */
+export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
   const dark = useSystemDark();
-  const tutorialSeen = useSettings((s) => s.tutorialSeen);
   useEffect(() => setStatusBar(dark ? DESK_DARK : DESK_LIGHT), [dark]);
   const prefs = useLibraryPrefs();
-  const [notes, setNotes] = useState<NoteMeta[] | null>(null);
-  const [folders, setFolders] = useState<Folder[]>([]);
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  /** Notes changed on another device, with marks not yet looked at. */
-  const [changed, setChanged] = useState<Record<string, ChangeMarks>>({});
+  const { notes, folders, thumbs, changed, refresh, refreshPictures } = useLibraryNotes();
   const [search, setSearch] = useState('');
-  const [menu, setMenu] = useState<Menu>(null);
-  const [deleted, setDeleted] = useState<NoteMeta | null>(null);
-  const [message, setMessage] = useState('');
-  const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [menu, setMenu] = useState<LibraryMenu>(null);
+  const { message, say } = useMessage();
+  const trash = useUndoDelete(refresh);
   const fileRef = useRef<HTMLInputElement>(null);
-  const urls = useRef(new Map<string, string>());
-  const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const alive = useRef(true);
-
-  /** Show a picture for every listed note that has none on screen yet. */
-  const syncThumbs = useCallback(async (list: NoteMeta[]) => {
-    const missing = list.filter((n) => !urls.current.has(n.id));
-    if (missing.length === 0) return;
-    const stored = await listThumbs();
-    for (const n of missing) {
-      // Notes written before the library existed have no picture stored; draw one now.
-      const blob = stored.get(n.id) ?? (await backfillThumb(n.id));
-      if (!alive.current) return;
-      if (!blob || urls.current.has(n.id)) continue;
-      const url = URL.createObjectURL(blob);
-      urls.current.set(n.id, url);
-      setThumbs((t) => ({ ...t, [n.id]: url }));
-    }
-  }, []);
-
-  const refresh = useCallback(async () => {
-    const [n, f, c] = await Promise.all([listNotes(), listFolders(), changeMarks().catch(() => ({}))]);
-    if (!alive.current) return n;
-    setNotes(n);
-    setFolders(f);
-    setChanged(c);
-    void syncThumbs(n).catch((err) => console.error('Could not draw the thumbnails', err));
-    return n;
-  }, [syncThumbs]);
-
-  useEffect(() => {
-    alive.current = true;
-    void refresh().catch((err) => console.error('Could not read the library', err));
-    const held = urls.current;
-    return () => {
-      alive.current = false;
-      clearTimeout(undoTimer.current);
-      clearTimeout(messageTimer.current);
-      for (const url of held.values()) URL.revokeObjectURL(url);
-      held.clear();
-    };
-  }, [refresh]);
+  // A remembered folder may have been deleted since.
+  const folder = folders.find((f) => f.id === prefs.folderId) ?? null;
+  const folderId = folder?.id ?? null;
+  const files = useLibraryFiles({ folderId, say, onOpen: (id) => onOpen(id), onImported: refreshPictures });
 
   // Opened by a handoff link: receive straight away, or pick the notes to send.
   useEffect(() => {
@@ -194,12 +79,6 @@ export function Library({
     onLink?.();
   }, [link]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const say = (text: string) => {
-    clearTimeout(messageTimer.current);
-    setMessage(text);
-    messageTimer.current = setTimeout(() => setMessage(''), 4500);
-  };
-
   // Taken out of a live board that ended: say why, once.
   const farewell = useLive((s) => s.farewell);
   useEffect(() => {
@@ -207,10 +86,6 @@ export function Library({
     say(farewell);
     clearFarewell();
   }, [farewell]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // A remembered folder may have been deleted since.
-  const folder = folders.find((f) => f.id === prefs.folderId) ?? null;
-  const folderId = folder?.id ?? null;
 
   const shown = useMemo(
     () => (notes ? arrangeNotes(notes, { folderId, search, sort: prefs.sort }) : []),
@@ -230,81 +105,6 @@ export function Library({
     onOpen(note.meta.id, from);
   };
 
-  const remove = async (note: NoteMeta) => {
-    setMenu(null);
-    clearTimeout(undoTimer.current);
-    // Only the latest deletion can be undone; an earlier one is now final.
-    if (deleted) void deleteNote(deleted.id);
-    await trashNote(note.id);
-    await refresh();
-    setDeleted(note);
-    undoTimer.current = setTimeout(() => {
-      void deleteNote(note.id);
-      setDeleted(null);
-    }, UNDO_MS);
-  };
-
-  const undoDelete = async () => {
-    if (!deleted) return;
-    clearTimeout(undoTimer.current);
-    await restoreNote(deleted.id);
-    setDeleted(null);
-    await refresh();
-  };
-
-  const backUp = async () => {
-    setMenu(null);
-    try {
-      const stamp = new Date().toISOString().slice(0, 10);
-      const how = await saveFile(fileName(`Glassnote backup ${stamp}`, BACKUP_EXTENSION), await backupBlob());
-      if (how !== 'cancelled') say(total === 1 ? 'Backed up 1 note' : `Backed up ${total} notes`);
-    } catch (err) {
-      console.error('Backup failed', err);
-      say('The backup could not be saved');
-    }
-  };
-
-  /** A PDF becomes a new note with its pages laid out, ready to write on. */
-  const importPdfFile = async (file: File) => {
-    try {
-      say('Opening the PDF…');
-      const result = await importPdf(file, (done, n) => say(`Reading page ${Math.min(done + 1, n)} of ${n}`));
-      const title = file.name.replace(/\.pdf$/i, '').trim() || DEFAULT_TITLE;
-      const note = await createNote(title, folderId);
-      const margin = 16;
-      const zoom = Math.min(1.5, (window.innerWidth - margin * 2) / PAGE_WIDTH);
-      await saveNote(
-        { ...note.meta, camera: { x: -margin / zoom, y: -margin / zoom, zoom } },
-        layoutPages(result.pages, PAGE_WIDTH / 2, 0),
-      );
-      say(describePdf(result));
-      onOpen(note.meta.id);
-    } catch (err) {
-      console.error('Could not read the PDF', err);
-      say('That PDF could not be read');
-    }
-  };
-
-  const importFile = async (file: File) => {
-    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return importPdfFile(file);
-    try {
-      const result = await importNoteFile(file);
-      await refreshPictures();
-      say(describeImport(result));
-    } catch (err) {
-      console.error('Import failed', err);
-      say(err instanceof Error ? err.message : 'That file could not be imported');
-    }
-  };
-
-  /** After notes arrive: updated notes need new pictures, so every thumbnail is fetched again. */
-  const refreshPictures = async () => {
-    for (const url of urls.current.values()) URL.revokeObjectURL(url);
-    urls.current.clear();
-    setThumbs({});
-    await refresh();
-  };
-
   const act = async (work: Promise<unknown>, close = true) => {
     if (close) setMenu(null);
     await work;
@@ -314,129 +114,30 @@ export function Library({
   const total = notes?.length ?? 0;
   const menuNote = menu?.kind === 'note' ? notes?.find((n) => n.id === menu.id) : undefined;
   const menuFolder = menu?.kind === 'folder' ? folders.find((f) => f.id === menu.id) : undefined;
-  const searching = search.trim() !== '';
+  const close = () => setMenu(null);
 
   return (
     <div className={dark ? 'library surface-dark' : 'library'}>
       <div className="library__scroll">
-        <header className="library__head">
-          <div className="library__titles">
-            <h1>{folder ? folder.name : 'Notes'}</h1>
-            <p>{notes === null ? ' ' : shown.length === 1 ? '1 note' : `${shown.length} notes`}</p>
-          </div>
-          <div className="library__actions glass pill">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Receive notes from another device"
-              aria-expanded={menu?.kind === 'receive'}
-              onClick={() => setMenu({ kind: 'receive' })}
-            >
-              <ReceiveIcon />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Sort notes"
-              aria-expanded={menu?.kind === 'sort'}
-              onClick={() => setMenu({ kind: 'sort' })}
-            >
-              <SortIcon />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Backup, import and folder options"
-              aria-expanded={menu?.kind === 'more'}
-              onClick={() => setMenu({ kind: 'more' })}
-            >
-              <MoreIcon />
-            </button>
-          </div>
-        </header>
-
-        <label className="search">
-          <SearchIcon />
-          <input
-            type="search"
-            className="field"
-            placeholder="Search titles"
-            aria-label="Search notes by title"
-            enterKeyHint="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {searching && (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
-              <CloseIcon />
-            </button>
-          )}
-        </label>
-
-        {!tutorialSeen && (
-          <div className="tour-card" role="note">
-            <TutorialIcon />
-            <p>New here? Take the one-minute tour.</p>
-            <button type="button" className="solid-button" onClick={() => setMenu({ kind: 'tutorial' })}>
-              Show me
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Not now"
-              onClick={() => useSettings.getState().set({ tutorialSeen: true })}
-            >
-              <CloseIcon />
-            </button>
-          </div>
-        )}
-
-        <nav className="chips" aria-label="Folders">
-          <Chip label="All notes" selected={folderId === null} onPress={() => prefs.setFolder(null)} />
-          {folders.map((f) => (
-            <Chip
-              key={f.id}
-              label={f.name}
-              selected={folderId === f.id}
-              onPress={() => prefs.setFolder(f.id)}
-              onHold={() => setMenu({ kind: 'folder', id: f.id })}
-            />
-          ))}
-          <button
-            type="button"
-            className="chip chip--add"
-            aria-label="New folder"
-            onClick={() => setMenu({ kind: 'new-folder' })}
-          >
-            <PlusIcon />
-          </button>
-        </nav>
-
-        {notes !== null && shown.length === 0 ? (
-          <div className="library__empty">
-            <p className="hint__title">
-              {searching ? 'Nothing found' : total === 0 ? 'No notes yet' : 'This folder is empty'}
-            </p>
-            <p className="hint__body">
-              {searching ? `No title contains “${search.trim()}”.` : 'Tap New note to start writing.'}
-            </p>
-          </div>
-        ) : (
-          <ul className="grid">
-            <AnimatePresence mode="popLayout" initial={false}>
-              {shown.map((n) => (
-                <Card
-                  key={n.id}
-                  note={n}
-                  thumb={thumbs[n.id]}
-                  changedOn={changed[n.id]?.from}
-                  onOpen={(rect) => onOpen(n.id, rect)}
-                  onMenu={() => setMenu({ kind: 'note', id: n.id })}
-                />
-              ))}
-            </AnimatePresence>
-          </ul>
-        )}
+        <LibraryHeader
+          folder={folder}
+          folders={folders}
+          count={notes === null ? null : shown.length}
+          search={search}
+          onSearch={setSearch}
+          menu={menu}
+          onMenu={setMenu}
+          onFolder={prefs.setFolder}
+        />
+        <NoteGrid
+          shown={notes === null ? null : shown}
+          thumbs={thumbs}
+          changed={changed}
+          search={search}
+          total={total}
+          onOpen={(id, rect) => onOpen(id, rect)}
+          onMenu={(id) => setMenu({ kind: 'note', id })}
+        />
       </div>
 
       <motion.button
@@ -452,38 +153,7 @@ export function Library({
         New note
       </motion.button>
 
-      <AnimatePresence>
-        {deleted && (
-          <motion.div
-            className="toast glass"
-            role="status"
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-            transition={SPRING}
-          >
-            <span>Deleted “{deleted.title}”</span>
-            <button type="button" onClick={() => void undoDelete()}>
-              Undo
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {message && !deleted && (
-          <motion.div
-            className="toast toast--plain glass"
-            role="status"
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-            transition={SPRING}
-          >
-            <span>{message}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <LibraryToasts deleted={trash.deleted} message={message} onUndo={() => void trash.undo()} />
 
       <input
         ref={fileRef}
@@ -493,55 +163,28 @@ export function Library({
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (file) void importFile(file);
+          if (file) void files.importFile(file);
         }}
       />
 
       <AnimatePresence>
         {menu?.kind === 'more' && (
-          <Modal key="more" title="Library" onClose={() => setMenu(null)}>
-            <div className="rows">
-              <Row
-                icon={<TutorialIcon />}
-                label="Tutorial: what you can do"
-                onPress={() => setMenu({ kind: 'tutorial' })}
-              />
-              <Row
-                icon={<HandoffIcon />}
-                label="Hand off notes to another device"
-                onPress={() => setMenu({ kind: 'handoff', ids: null })}
-              />
-              <Row
-                icon={<ReceiveIcon />}
-                label="Receive notes from another device"
-                onPress={() => setMenu({ kind: 'receive' })}
-              />
-              <Row icon={<SaveIcon />} label="Back up all notes" onPress={() => void backUp()} />
-              <Row
-                icon={<ImportIcon />}
-                label="Import notes, a backup or a PDF"
-                onPress={() => {
-                  setMenu(null);
-                  fileRef.current?.click();
-                }}
-              />
-              <Row icon={<SettingsIcon />} label="Settings" onPress={() => setMenu({ kind: 'settings' })} />
-              {folder && (
-                <Row
-                  icon={<FolderIcon />}
-                  label={`Folder “${folder.name}”`}
-                  onPress={() => setMenu({ kind: 'folder', id: folder.id })}
-                />
-              )}
-            </div>
-            <p className="sheet__note">
-              A PDF opens as a new note to write on. A backup is one file holding every note, folder and picture.
-              Importing never removes anything: it adds notes and replaces only older copies of the same note.
-            </p>
-          </Modal>
+          <MoreSheet
+            key="more"
+            folder={folder}
+            onMenu={setMenu}
+            onBackUp={() => {
+              setMenu(null);
+              void files.backUp(total);
+            }}
+            onImport={() => {
+              setMenu(null);
+              fileRef.current?.click();
+            }}
+          />
         )}
         {menu?.kind === 'settings' && (
-          <Modal key="settings" title="Settings" onClose={() => setMenu(null)}>
+          <Modal key="settings" title="Settings" onClose={close}>
             <SettingsPanel
               onHandwriting={() => setMenu({ kind: 'handwriting' })}
               onTutorial={() => setMenu({ kind: 'tutorial' })}
@@ -564,39 +207,39 @@ export function Library({
           <Modal
             key={`handoff-${menu.to ?? ''}`}
             title={menu.to ? 'Send to your other device' : 'Hand off to another device'}
-            onClose={() => setMenu(null)}
+            onClose={close}
           >
             <HandoffPanel
               noteIds={menu.ids}
               to={menu.to}
               notes={(notes ?? []).filter((n) => !n.deletedAt)}
-              onClose={() => setMenu(null)}
+              onClose={close}
             />
           </Modal>
         )}
         {menu?.kind === 'join' && (
-          <Modal key={`join-${menu.code}`} title="Join a live board" onClose={() => setMenu(null)}>
+          <Modal key={`join-${menu.code}`} title="Join a live board" onClose={close}>
             <JoinPanel
               code={menu.code}
               onOpen={(id) => onOpen(id)}
               onOpenLive={(note) => onOpenLive?.(note)}
-              onClose={() => setMenu(null)}
+              onClose={close}
             />
           </Modal>
         )}
         {menu?.kind === 'receive' && (
-          <Modal key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={() => setMenu(null)}>
+          <Modal key={`receive-${menu.code ?? ''}`} title="Receive from another device" onClose={close}>
             <ReceivePanel
               initialCode={menu.code}
               onReceived={() => void refreshPictures()}
               onSendTo={(code) => setMenu({ kind: 'handoff', ids: null, to: code })}
               onJoin={(code) => setMenu({ kind: 'join', code })}
-              onClose={() => setMenu(null)}
+              onClose={close}
             />
           </Modal>
         )}
         {menu?.kind === 'new-note' && (
-          <Modal key="new-note" title="New note" onClose={() => setMenu(null)}>
+          <Modal key="new-note" title="New note" onClose={close}>
             <NewNotePanel onCreate={(kind) => void createAs(kind, menu.from)} />
           </Modal>
         )}
@@ -605,7 +248,7 @@ export function Library({
             key="note"
             note={menuNote}
             folders={folders}
-            onClose={() => setMenu(null)}
+            onClose={close}
             onRename={(title) => act(updateNote(menuNote.id, { title }))}
             onPin={() => act(updateNote(menuNote.id, { pinned: !menuNote.pinned }))}
             onDuplicate={() => act(duplicateNote(menuNote.id))}
@@ -613,14 +256,17 @@ export function Library({
             onCopyAs={(kind) => act(copyNoteAs(menuNote.id, kind, newPageOptions()))}
             onMove={(to) => act(updateNote(menuNote.id, { folderId: to }))}
             onNewFolder={() => setMenu({ kind: 'new-folder', moveNoteId: menuNote.id })}
-            onDelete={() => void remove(menuNote)}
+            onDelete={() => {
+              setMenu(null);
+              void trash.remove(menuNote);
+            }}
           />
         )}
         {menuFolder && (
           <FolderMenu
             key="folder"
             folder={menuFolder}
-            onClose={() => setMenu(null)}
+            onClose={close}
             onRename={(name) => act(renameFolder(menuFolder.id, name))}
             onDelete={() => {
               if (prefs.folderId === menuFolder.id) prefs.setFolder(null);
@@ -629,7 +275,7 @@ export function Library({
           />
         )}
         {menu?.kind === 'new-folder' && (
-          <Modal key="new-folder" title="New folder" onClose={() => setMenu(null)}>
+          <Modal key="new-folder" title="New folder" onClose={close}>
             <NameForm
               label="Folder name"
               initial=""
@@ -645,624 +291,8 @@ export function Library({
             />
           </Modal>
         )}
-        {menu?.kind === 'sort' && (
-          <Modal key="sort" title="Sort by" onClose={() => setMenu(null)}>
-            <div className="rows" role="radiogroup" aria-label="Sort by">
-              {SORTS.map((s) => (
-                <button
-                  key={s.value}
-                  type="button"
-                  role="radio"
-                  className="row"
-                  aria-checked={prefs.sort === s.value}
-                  onClick={() => {
-                    prefs.setSort(s.value);
-                    setMenu(null);
-                  }}
-                >
-                  <span className="row__label">{s.label}</span>
-                  {prefs.sort === s.value && <CheckIcon />}
-                </button>
-              ))}
-            </div>
-            <p className="sheet__note">Pinned notes always stay first.</p>
-          </Modal>
-        )}
+        {menu?.kind === 'sort' && <SortSheet key="sort" onClose={close} />}
       </AnimatePresence>
-    </div>
-  );
-}
-
-/** What touched the screen last, so a pen that is not recognised can be spotted. */
-function InputCheck() {
-  const last = useSyncExternalStore(lastInput.subscribe, lastInput.get);
-  if (!last) return <>Last input: none yet. Touch the screen with a finger or the pen to check it.</>;
-  const what = last.pen ? 'pen' : last.type === 'touch' ? 'finger' : last.type;
-  const detail = last.pen
-    ? ` (reported as ${last.type}, pressure ${last.pressure}, tilt ${last.tilt}°)`
-    : ` (reported as ${last.type})`;
-  return (
-    <>
-      Last input: {what}
-      {detail}.
-    </>
-  );
-}
-
-function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; onTutorial(): void }) {
-  const s = useSettings();
-  const mineReady = useHandwriting((h) => h.ready);
-  return (
-    <>
-      <p className="sheet__label">New notes</p>
-      <Segmented<'ask' | 'canvas' | 'pages'>
-        label="New notes start as"
-        value={s.newNotes}
-        options={[
-          { value: 'ask', label: 'Ask each time' },
-          { value: 'canvas', label: 'Canvas' },
-          { value: 'pages', label: 'Pages' },
-        ]}
-        onChange={(newNotes) => s.set({ newNotes })}
-      />
-      {s.newNotes === 'pages' && (
-        <Segmented<PageSize>
-          label="Page size for new notes"
-          value={s.newPageSize}
-          options={PAGE_SIZE_OPTIONS}
-          onChange={(newPageSize) => s.set({ newPageSize })}
-        />
-      )}
-      <p className="sheet__note">
-        A note is an endless canvas or a set of pages for good. Pages suit lessons and study: A4 or A3 sheets with
-        school paper, page numbers and a PDF that prints true to size. To change a note's kind, use Copy as pages or
-        Copy as canvas in its menu.
-      </p>
-      <div className="rows">
-        <SwitchRow
-          label="Left-handed layout"
-          note="Side controls move to the right on wide screens"
-          value={s.leftHanded}
-          onChange={(leftHanded) => s.set({ leftHanded })}
-        />
-      </div>
-      <p className="sheet__label">Neat handwriting</p>
-      <Segmented<NeatSetting>
-        label="Neat handwriting"
-        value={s.neat}
-        options={NEAT_LEVELS}
-        onChange={(neat) => s.set({ neat })}
-      />
-      <p className="sheet__note">
-        Tidies your own writing as you go: shaky lines smooth out, and each word settles onto the line at an even size,
-        slant and spacing. Nothing is read or sent anywhere. With Write as letters on too, the letters line up the same
-        way.
-      </p>
-      <div className="rows">
-        <SwitchRow
-          label="Write as letters"
-          note="Each word you write is read and redrawn in a neat handwriting font"
-          value={s.letters}
-          onChange={(letters) => s.set({ letters })}
-        />
-      </div>
-      {s.letters && (
-        <>
-          <Segmented<LetterLangSetting>
-            label="Language for letters"
-            value={s.lettersLang}
-            options={LETTER_LANGS}
-            onChange={(lettersLang) => s.set({ lettersLang })}
-          />
-          <Segmented<LetterStyle>
-            label="Letter style"
-            value={s.letterStyle === 'mine' && !mineReady ? 'print' : s.letterStyle}
-            options={LETTER_STYLES.filter((o) => o.value !== 'mine' || mineReady)}
-            onChange={(letterStyle) => s.set({ letterStyle })}
-          />
-          <div className="rows">
-            <SwitchRow
-              label="Match my writing"
-              note="Letters lean and stretch like each word as you wrote it"
-              value={s.matchStyle}
-              onChange={(matchStyle) => s.set({ matchStyle })}
-            />
-            <Row
-              icon={<LettersIcon />}
-              label={mineReady ? 'Edit my handwriting' : 'Set up my handwriting'}
-              onPress={onHandwriting}
-            />
-          </div>
-          {!mineReady && (
-            <p className="sheet__note">
-              Write each letter once, and Mine draws words with your own letters. It is offered once the lowercase
-              letters are done.
-            </p>
-          )}
-          <p className="sheet__label">My words</p>
-          <textarea
-            className="field my-words"
-            rows={2}
-            placeholder="Dhruv, Glassnote, …"
-            aria-label="My words: names and words to keep exactly as spelled"
-            spellCheck={false}
-            value={s.myWords}
-            onChange={(e) => s.set({ myWords: e.target.value })}
-          />
-          <p className="sheet__note">
-            Names and words no dictionary knows, separated by commas. When your writing looks like one of them, in
-            English or German, it is kept exactly as spelled here. Both reads every word in English and German and keeps
-            the reading that fits best.
-          </p>
-        </>
-      )}
-      <p className="sheet__note">
-        To read your writing, the shape of each word (its pen lines only, nothing else from the note) is sent to
-        Google's handwriting service. Needs a connection; offline, your writing simply stays as ink.
-      </p>
-      <p className="sheet__label">Gestures</p>
-      <div className="rows">
-        <SwitchRow
-          label="Three-finger gestures"
-          note="Swipe up to type, left and right to undo and redo, down to hide the controls"
-          value={s.threeFinger}
-          onChange={(threeFinger) => s.set({ threeFinger })}
-        />
-        <SwitchRow
-          label="Scribble to erase"
-          note="Scratch quickly over writing to rub it out"
-          value={s.scribble}
-          onChange={(scribble) => s.set({ scribble })}
-        />
-      </div>
-      <div className="rows">
-        <Row icon={<TutorialIcon />} label="See the tutorial" onPress={onTutorial} />
-      </div>
-      <dl className="gesture-list">
-        <dt>One finger or pen</dt>
-        <dd>Write · hold still on something to pick it up · pause at the end of a shape to tidy it</dd>
-        <dt>Two fingers</dt>
-        <dd>Move and zoom · tap to undo · double-tap to fit the page, again to go back</dd>
-        <dt>Three fingers</dt>
-        <dd>
-          Tap to redo · swipe up for a text box · swipe left / right to undo / redo · swipe down to hide the controls
-        </dd>
-        <dt>Scribble</dt>
-        <dd>A quick scratch over writing erases it</dd>
-      </dl>
-      <p className="sheet__note">
-        Some phones use three-finger swipes themselves (OnePlus takes a screenshot on a swipe down; iPad undoes). Turn
-        that off in the device's settings, or switch these off here.
-      </p>
-      <p className="sheet__label">Visual effects</p>
-      <Segmented<EffectsSetting>
-        label="Visual effects"
-        value={s.effects}
-        options={EFFECTS}
-        onChange={(effects) => s.set({ effects })}
-      />
-      <p className="sheet__note">
-        Light drops the frosted glass and keeps animations short, for smoother menus on slower tablets. Auto chooses for
-        you.
-      </p>
-      <div className="rows">
-        <SwitchRow
-          label="Show touch readout"
-          note="What the screen reports for each touch: for tuning pens and palm rejection"
-          value={s.showReadout}
-          onChange={(showReadout) => s.set({ showReadout })}
-        />
-      </div>
-      <p className="sheet__label">Active stylus</p>
-      <div className="rows">
-        <SwitchRow
-          label="Pen mode"
-          note={
-            s.penSeen
-              ? 'Only the pen writes; fingers pan and zoom'
-              : 'Turns on by itself the first time you use an active pen (Surface Pen, Apple Pencil, S Pen)'
-          }
-          value={s.stylusAuto}
-          onChange={(stylusAuto) => s.set({ stylusAuto })}
-        />
-      </div>
-      <p className="sheet__note">
-        <InputCheck />
-      </p>
-      <p className="sheet__label">Pen touch</p>
-      <SizeSlider
-        label="Writes from"
-        value={Math.round((s.penLift ?? 0.02) * 100)}
-        min={0}
-        max={Math.round(LIFT_MAX * 100)}
-        step={1}
-        onChange={(v) => s.set({ penLift: v / 100 })}
-      />
-      <p className="sheet__note">
-        The pen writes only when it presses at least this hard (in % of full pressure). If ink keeps drawing when you
-        lift the pen a little between letters, raise it until the line breaks in the pad below; lower it if light
-        strokes go missing.
-      </p>
-      <PenTest liftAt={s.penLift ?? 0.02} />
-      {s.penSeen && (
-        <div className="rows">
-          <Row
-            icon={<CloseIcon />}
-            label="Forget my pen"
-            onPress={() => s.set({ penSeen: false, fingers: 'auto', penNoticeSeen: false })}
-          />
-        </div>
-      )}
-      {s.penSeen && (
-        <>
-          <p className="sheet__label">Pen side button</p>
-          <Segmented<BarrelAction>
-            label="Pen side button"
-            value={s.barrelAction}
-            options={BARREL_ACTIONS}
-            onChange={(barrelAction) => s.set({ barrelAction })}
-          />
-          <p className="sheet__note">
-            Hold the button while writing to erase or lasso; with Undo, press it while the pen hovers. The eraser end of
-            a Surface Pen always erases. Apple Pencil double-tap and squeeze are not available to web pages.
-          </p>
-        </>
-      )}
-      <p className="sheet__label">Palm rejection</p>
-      <Segmented<PalmLevel>
-        label="Palm rejection"
-        value={s.palm}
-        options={PALM_LEVELS}
-        onChange={(palm) => s.set({ palm })}
-      />
-      <p className="sheet__note">
-        Palm rejection ignores touches with a large contact patch.{' '}
-        {s.palm === 'off'
-          ? 'Off: every touch counts.'
-          : s.palm === 'strict'
-            ? 'Strict: use this if your hand still leaves marks. A flat fingertip may be ignored.'
-            : 'Normal suits most hands.'}
-      </p>
-    </>
-  );
-}
-
-function Chip({
-  label,
-  selected,
-  onPress,
-  onHold,
-}: {
-  label: string;
-  selected: boolean;
-  onPress(): void;
-  onHold?(): void;
-}) {
-  return (
-    <button
-      type="button"
-      className="chip"
-      aria-pressed={selected}
-      onClick={onPress}
-      onContextMenu={(e) => {
-        if (!onHold) return;
-        e.preventDefault();
-        onHold();
-      }}
-    >
-      <span className="chip__label">{label}</span>
-    </button>
-  );
-}
-
-function Card({
-  note,
-  thumb,
-  changedOn,
-  onOpen,
-  onMenu,
-}: {
-  note: NoteMeta;
-  thumb: string | undefined;
-  /** Changed on another device (phone, tablet…) and not yet looked at. */
-  changedOn?: string;
-  onOpen(rect: DOMRect): void;
-  onMenu(): void;
-}) {
-  const paperRef = useRef<HTMLSpanElement>(null);
-  return (
-    <motion.li
-      className="card"
-      layout
-      initial={{ opacity: 0, scale: 0.94 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.16 } }}
-      transition={SPRING}
-    >
-      <motion.button
-        type="button"
-        className="card__open"
-        whileTap={{ scale: 0.97 }}
-        transition={SPRING}
-        onClick={() => onOpen(paperRef.current!.getBoundingClientRect())}
-        // A long press on a touchscreen arrives as a context-menu request.
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onMenu();
-        }}
-      >
-        <span ref={paperRef} className="card__paper" style={{ background: note.paper.color }}>
-          {thumb && <img src={thumb} alt="" draggable={false} />}
-          {note.pinned && (
-            <span className="card__pin" aria-label="Pinned">
-              <PinIcon />
-            </span>
-          )}
-        </span>
-        <span className="card__title">{note.title}</span>
-        {changedOn ? (
-          <span className="card__when card__when--changed">
-            <span className="card__dot" aria-hidden />
-            Changed on your {changedOn}
-          </span>
-        ) : (
-          <span className="card__when">{formatWhen(note.updatedAt)}</span>
-        )}
-      </motion.button>
-      <button type="button" className="card__more" aria-label={`Options for ${note.title}`} onClick={onMenu}>
-        <MoreIcon />
-      </button>
-    </motion.li>
-  );
-}
-
-function NameForm({
-  label,
-  initial,
-  submit,
-  onSubmit,
-}: {
-  label: string;
-  initial: string;
-  submit: string;
-  onSubmit(name: string): void;
-}) {
-  const [value, setValue] = useState(initial);
-  const name = value.trim();
-  return (
-    <form
-      className="name-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name) onSubmit(name);
-      }}
-    >
-      <input
-        className="field field--boxed"
-        aria-label={label}
-        placeholder={label}
-        value={value}
-        maxLength={80}
-        autoFocus
-        enterKeyHint="done"
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <button type="submit" className="solid-button" disabled={!name}>
-        {submit}
-      </button>
-    </form>
-  );
-}
-
-function NoteMenu({
-  note,
-  folders,
-  onClose,
-  onRename,
-  onPin,
-  onDuplicate,
-  onCopyAs,
-  onHandoff,
-  onMove,
-  onNewFolder,
-  onDelete,
-}: {
-  note: NoteMeta;
-  folders: Folder[];
-  onClose(): void;
-  onRename(title: string): void;
-  onPin(): void;
-  onDuplicate(): void;
-  /** A copy as the other kind of note: pages from a canvas, or a canvas from pages. */
-  onCopyAs(kind: 'pages' | 'canvas'): void;
-  /** Hand this note to another device. */
-  onHandoff(): void;
-  onMove(folderId: string | null): void;
-  onNewFolder(): void;
-  onDelete(): void;
-}) {
-  const [mode, setMode] = useState<'actions' | 'rename' | 'move' | 'export'>('actions');
-
-  if (mode === 'export') {
-    return (
-      <Modal title="Share or export" subtitle={note.title} onClose={onClose}>
-        <ExportPanel
-          title={note.title}
-          load={async () => {
-            const loaded = await loadNote(note.id);
-            return loaded && { elements: loaded.elements, paper: loaded.meta.paper };
-          }}
-          noteFile={() => backupBlob([note.id])}
-        />
-      </Modal>
-    );
-  }
-
-  if (mode === 'rename') {
-    return (
-      <Modal title="Rename note" onClose={onClose}>
-        <NameForm label="Title" initial={note.title} submit="Save" onSubmit={onRename} />
-      </Modal>
-    );
-  }
-
-  if (mode === 'move') {
-    return (
-      <Modal title="Move to" subtitle={note.title} onClose={onClose}>
-        <div className="rows" role="radiogroup" aria-label="Folder">
-          {[{ id: null as string | null, name: 'No folder' }, ...folders].map((f) => (
-            <button
-              key={f.id ?? 'none'}
-              type="button"
-              role="radio"
-              className="row"
-              aria-checked={note.folderId === f.id}
-              onClick={() => onMove(f.id)}
-            >
-              <FolderIcon />
-              <span className="row__label">{f.name}</span>
-              {note.folderId === f.id && <CheckIcon />}
-            </button>
-          ))}
-          <Row icon={<PlusIcon />} label="New folder" onPress={onNewFolder} />
-        </div>
-      </Modal>
-    );
-  }
-
-  return (
-    <Modal title={note.title} subtitle={`Edited ${formatWhen(note.updatedAt)}`} onClose={onClose}>
-      <div className="rows">
-        <Row icon={<RenameIcon />} label="Rename" onPress={() => setMode('rename')} />
-        <Row icon={<PinIcon />} label={note.pinned ? 'Unpin' : 'Pin to top'} onPress={onPin} />
-        <Row icon={<DuplicateIcon />} label="Duplicate" onPress={onDuplicate} />
-        {activePages(note.paper) ? (
-          <Row icon={<CanvasIcon />} label="Copy as canvas" onPress={() => onCopyAs('canvas')} />
-        ) : (
-          <Row icon={<PagesIcon />} label="Copy as pages" onPress={() => onCopyAs('pages')} />
-        )}
-        <Row icon={<FolderIcon />} label="Move to folder" onPress={() => setMode('move')} />
-        <Row icon={<HandoffIcon />} label="Hand off to another device" onPress={onHandoff} />
-        <Row icon={<ShareIcon />} label="Share or export" onPress={() => setMode('export')} />
-        <Row icon={<TrashIcon />} label="Delete" danger onPress={onDelete} />
-      </div>
-    </Modal>
-  );
-}
-
-function FolderMenu({
-  folder,
-  onClose,
-  onRename,
-  onDelete,
-}: {
-  folder: Folder;
-  onClose(): void;
-  onRename(name: string): void;
-  onDelete(): void;
-}) {
-  const [renaming, setRenaming] = useState(false);
-
-  if (renaming) {
-    return (
-      <Modal title="Rename folder" onClose={onClose}>
-        <NameForm label="Folder name" initial={folder.name} submit="Save" onSubmit={onRename} />
-      </Modal>
-    );
-  }
-
-  return (
-    <Modal title={folder.name} subtitle="Folder" onClose={onClose}>
-      <div className="rows">
-        <Row icon={<RenameIcon />} label="Rename" onPress={() => setRenaming(true)} />
-        <Row icon={<TrashIcon />} label="Delete folder" danger onPress={onDelete} />
-      </div>
-      <p className="sheet__note">Deleting a folder keeps its notes; they move to All notes.</p>
-    </Modal>
-  );
-}
-
-/** The page choices for a new note (or a copy as pages), as last chosen. */
-function newPageOptions() {
-  const s = useSettings.getState();
-  return {
-    size: s.newPageSize,
-    orientation: s.newPageOrientation,
-    pattern: s.newPagePattern,
-    template: s.newPageTemplate,
-    flow: s.newPageFlow,
-  };
-}
-
-/** Choosing what kind of note to start: an endless canvas, or pages set up as wanted. */
-function NewNotePanel({ onCreate }: { onCreate(kind: 'canvas' | 'pages'): void }) {
-  const s = useSettings();
-  const [kind, setKind] = useState<'canvas' | 'pages'>(s.newNotes === 'canvas' ? 'canvas' : 'pages');
-  return (
-    <div className="new-note">
-      <div className="new-note__kinds" role="radiogroup" aria-label="Kind of note">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={kind === 'canvas'}
-          className="new-note__kind"
-          onClick={() => setKind('canvas')}
-        >
-          <CanvasIcon />
-          <span className="new-note__name">Endless canvas</span>
-          <span className="new-note__about">Room in every direction, for ideas, maps and sketches.</span>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={kind === 'pages'}
-          className="new-note__kind"
-          onClick={() => setKind('pages')}
-        >
-          <PagesIcon />
-          <span className="new-note__name">Pages</span>
-          <span className="new-note__about">Real sheets with school paper, for lessons and study.</span>
-        </button>
-      </div>
-      {kind === 'pages' && (
-        <div className="new-note__pages">
-          <Segmented<PageSize>
-            label="Page size"
-            value={s.newPageSize}
-            options={PAGE_SIZE_OPTIONS}
-            onChange={(newPageSize) => s.set({ newPageSize })}
-          />
-          <Segmented<Orientation>
-            label="Orientation"
-            value={s.newPageOrientation}
-            options={ORIENTATION_OPTIONS}
-            onChange={(newPageOrientation) => s.set({ newPageOrientation })}
-          />
-          <Segmented<'ruled' | 'grid' | 'dots' | 'blank'>
-            label="Paper"
-            value={s.newPagePattern}
-            options={STYLE_OPTIONS}
-            onChange={(newPagePattern) => s.set({ newPagePattern })}
-          />
-          <Segmented<PageTemplate>
-            label="Layout of each page"
-            value={s.newPageTemplate}
-            options={TEMPLATE_OPTIONS}
-            onChange={(newPageTemplate) => s.set({ newPageTemplate })}
-          />
-          <Segmented<PageFlow>
-            label="Turning pages"
-            value={s.newPageFlow}
-            options={FLOW_OPTIONS}
-            onChange={(newPageFlow) => s.set({ newPageFlow })}
-          />
-        </div>
-      )}
-      <p className="sheet__note">A note stays the kind you choose. You can make a copy as the other kind later.</p>
-      <button type="button" className="solid-button new-note__create" onClick={() => onCreate(kind)}>
-        Create {kind === 'pages' ? 'pages' : 'canvas'}
-      </button>
     </div>
   );
 }
