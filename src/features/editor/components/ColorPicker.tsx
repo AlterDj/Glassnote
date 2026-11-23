@@ -1,9 +1,9 @@
 import { useContext, useEffect, useState } from 'react';
 import { resolveColor } from '@/engine/pens';
 import { shadesOf } from '@/constants/palettes';
-import { useTools } from '@/features/editor/tools';
+import { useTools } from '../tools';
 import { SurfaceDark } from '@/components/ui/surface';
-import { EyedropperIcon } from '@/features/editor/components/properties/styleIcons';
+import { EyedropperIcon } from './properties/styleIcons';
 
 /** The browser's colour picker from the screen, where there is one (Chrome and Edge on computers). */
 interface EyeDropperLike {

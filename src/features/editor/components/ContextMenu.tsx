@@ -20,7 +20,7 @@ import {
   TrashIcon,
   UnlockIcon,
 } from '@/components/ui/icons';
-import { FlipIcon, GroupIcon, StyleIcon, UngroupIcon } from '@/features/editor/components/properties/styleIcons';
+import { FlipIcon, GroupIcon, StyleIcon, UngroupIcon } from './properties/styleIcons';
 
 /** A scissors: cut. */
 const CutIcon = () => (

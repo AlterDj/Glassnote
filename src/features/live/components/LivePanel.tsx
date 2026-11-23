@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Guest, Host, liveBoard, useLive, type Keep, type Rights } from '@/features/live/session';
+import { Guest, Host, liveBoard, useLive, type Keep, type Rights } from '../session';
 import { useSettings } from '@/features/settings';
 import { Segmented } from '@/components/ui/Segmented';
 import { CopyButton, ShowCode } from '@/features/handoff';
