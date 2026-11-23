@@ -17,14 +17,6 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-/** No fill: an empty square with a slash. */
-export const FillNoneIcon = () => (
-  <Icon>
-    <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
-    <path d="m6.5 17.5 11-11" />
-  </Icon>
-);
-
 export const FillSolidIcon = () => (
   <Icon>
     <rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor" />

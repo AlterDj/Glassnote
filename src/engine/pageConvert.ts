@@ -4,9 +4,9 @@
  */
 
 import { applyToPoint, transformElement, type Similarity } from './elements';
-import { boundsOf, unionBounds } from './geometry';
+import { unionBounds } from './geometry';
 import { MM, pageGuides, pageRect, type PageSetup } from './pageSetup';
-import type { Bounds, SceneElement } from './types';
+import type { SceneElement } from './types';
 
 /** What moves together: a table with the handwriting in its cells, or one element. */
 function units(elements: readonly SceneElement[]): SceneElement[][] {
@@ -96,9 +96,4 @@ export function layOntoPages(
     lastPage = Math.max(lastPage, slot);
   }
   return { elements: elements.map((el) => placed.get(el.id) ?? el), pages: Math.max(setup.minPages, lastPage + 1) };
-}
-
-/** The bounds of each element, for tests and checks. */
-export function boundsList(elements: readonly SceneElement[]): Bounds[] {
-  return elements.map(boundsOf);
 }
