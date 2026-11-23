@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { Engine, type DebugInfo } from '@/engine/engine';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { Engine } from '@/engine/engine';
 import { isDarkColor, type Paper } from '@/engine/types';
-import { activePages, backdropColor, headerDate } from '@/engine/pageSetup';
+import { activePages, backdropColor } from '@/engine/pageSetup';
 import { createAutosave } from '@/lib/storage/autosave';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '@/lib/storage/db';
 import { backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
@@ -22,36 +22,28 @@ import {
   BackChevronIcon,
   CloseIcon,
   HelpIcon,
-  KeyboardIcon,
   ImageIcon,
-  ImportIcon,
   MenuIcon,
   MinusIcon,
   NoteFileIcon,
-  PagesIcon,
   PaletteIcon,
-  PaperIcon,
   PasteIcon,
   PdfIcon,
   PlusIcon,
   RedoIcon,
   ShareIcon,
   TableIcon,
-  TutorialIcon,
   UndoIcon,
-  HandoffIcon,
-  PeopleIcon,
 } from '@/components/ui/icons';
 import { addImage, firstImage } from '../images';
-import { PAGE_PANEL_WIDTH, PROPS_WIDTH, useCompact, useRoomy } from '@/hooks/layout';
+import { useCompact, useRoomy } from '@/hooks/layout';
 import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';
 import { PaperSheet } from './EditorSheets';
 import { PageStrip } from './pages/PageStrip';
 import { PagePanel } from './pages/PagePanel';
 import { panelTitle, PropertiesPanel } from './properties/PropertiesPanel';
-import { useHandwriting } from '@/features/handwriting';
-import { browserLang, PALM_CONTACT, parseMyWords, useSettings } from '@/features/settings';
-import { toolConfig, useTools } from '../tools';
+import { useSettings } from '@/features/settings';
+import { useTools } from '../tools';
 import { setStatusBar } from '@/lib/statusBar';
 import { SurfaceDark } from '@/components/ui/surface';
 import { writeThumb } from '@/lib/thumbs';
@@ -59,18 +51,26 @@ import { TableBar, Toolbar } from './Toolbar';
 import { Tutorial } from '@/features/tutorial';
 import { ContextMenu, type MenuAt } from './ContextMenu';
 import { Shortcuts } from './Shortcuts';
-import { clearMarks, HandoffPanel, marksFor } from '@/features/handoff';
+import { HandoffPanel } from '@/features/handoff';
 import { clearLive, Guest, Host, liveBoard, LivePanel, startHosting, stopHosting, useLive } from '@/features/live';
 import { FormatBar } from './properties/FormatBar';
 import { FrameNameEditor, FramePanel } from './pages/FramePanel';
-import { MagnetIcon } from './properties/styleIcons';
-import { PAPER_COLORS, PAPER_PATTERNS } from '@/engine/pens';
 import { shortcutFor, type ToolKey } from '@/engine/input/shortcuts';
 import { stashFor } from '@/engine/clipboard';
 import { MOD as MOD_KEY } from '@/engine/input/shortcuts';
 import { useMedia } from '@/hooks/layout';
-import { Sheet, SheetForm } from '@/components/ui/Sheet';
+import { Sheet } from '@/components/ui/Sheet';
 import { Row } from '@/components/ui/Row';
+import { TitleName } from './TitleName';
+import { MainMenu, type ChromeSheet } from './MainMenu';
+import { DebugHud } from './DebugHud';
+import { PasteBox } from './PasteBox';
+import { ZoomBoxBar } from './ZoomBoxBar';
+import { HeaderEditor } from './pages/HeaderEditor';
+import { useChangeMarks } from '../hooks/useChangeMarks';
+import { useEngineSettings } from '../hooks/useEngineSettings';
+import { usePageInsets } from '../hooks/usePageInsets';
+import { usePassThrough } from '../hooks/usePassThrough';
 
 // The touch readout: a switch in Settings, or ?debug / #debug in the address.
 const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
@@ -291,37 +291,7 @@ function Chrome({
   }, [boardOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Changes another device made to this note, outlined until cleared. */
-  const [changes, setChanges] = useState<{ from: string; count: number } | null>(null);
-  const [changeAt, setChangeAt] = useState(-1);
-
-  useEffect(() => {
-    if (!noteId) return;
-    let alive = true;
-    void marksFor(noteId).then((m) => {
-      if (!alive || !m) return;
-      engine.setMarks(m);
-      const count = engine.markCount();
-      if (count) setChanges({ from: m.from, count });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [engine, noteId]);
-
-  const stepChange = (dir: 1 | -1) => {
-    if (!changes) return;
-    const n = changes.count;
-    const i = changeAt < 0 ? (dir > 0 ? 0 : n - 1) : (changeAt + dir + n) % n;
-    setChangeAt(i);
-    engine.goToMark(i);
-  };
-
-  const clearChanges = () => {
-    engine.setMarks(null);
-    setChanges(null);
-    setChangeAt(-1);
-    if (noteId) void clearMarks([noteId]);
-  };
+  const { changes, changeAt, stepChange, clearChanges } = useChangeMarks(engine, noteId);
 
   const onPages = !!state.page;
   const roomy = useRoomy();
@@ -342,34 +312,7 @@ function Chrome({
   const roomyRef = useRef(roomy);
   roomyRef.current = roomy;
 
-  // Pages settle clear of the controls: tell the engine how much of the screen they cover.
-  // On roomy screens the side panels keep their room whether or not they are showing at
-  // this moment, so the page never jumps when a panel comes or goes.
-  useLayoutEffect(() => {
-    const measure = () => {
-      const host = engine.host.getBoundingClientRect();
-      const bar = document.querySelector('.pages-bar')?.getBoundingClientRect();
-      const tools = document.querySelector('.toolbar')?.getBoundingClientRect();
-      const bottom = document.querySelector('.bottom-bar')?.getBoundingClientRect();
-      const top = bar ? bar.bottom - host.top + 8 : tools ? tools.bottom - host.top + 12 : 76;
-      const gap = 16;
-      const propsRoom = roomy && propsPinned ? gap + PROPS_WIDTH + 12 : 0;
-      const pagesRoom = showPagePanel && pagePanelOpen ? gap + PAGE_PANEL_WIDTH + 12 : 0;
-      engine.setViewInsets(
-        top,
-        bottom ? host.bottom - bottom.top + 10 : 24,
-        leftHanded ? pagesRoom : propsRoom,
-        leftHanded ? propsRoom : pagesRoom,
-      );
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    window.visualViewport?.addEventListener('resize', measure);
-    return () => {
-      window.removeEventListener('resize', measure);
-      window.visualViewport?.removeEventListener('resize', measure);
-    };
-  }, [engine, onPages, roomy, compact, propsPinned, showPagePanel, pagePanelOpen, leftHanded]);
+  usePageInsets(engine, { onPages, roomy, compact, propsPinned, showPagePanel, pagePanelOpen, leftHanded });
   const tools = useTools();
   const [sheet, setSheet] = useState<ChromeSheet | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -615,117 +558,11 @@ function Chrome({
     }
   };
 
-  // The engine does whatever the toolbar currently has selected.
-  useEffect(() => {
-    engine.setTool(toolConfig(tools));
-  }, [engine, tools]);
-
-  const snap = useSettings((s) => s.snap ?? true);
-  useEffect(() => engine.setSnapping(snap), [engine, snap]);
-  const palm = useSettings((s) => s.palm);
-  useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
-  const neat = useSettings((s) => s.neat);
-  useEffect(() => engine.setNeat(neat), [engine, neat]);
-  const letters = useSettings((s) => s.letters);
-  const lettersLang = useSettings((s) => s.lettersLang);
-  const letterStyle = useSettings((s) => s.letterStyle);
-  const myWordsText = useSettings((s) => s.myWords);
-  const matchStyle = useSettings((s) => s.matchStyle);
-  const mineReady = useHandwriting((s) => s.ready);
-  useEffect(
-    () =>
-      engine.setLetters({
-        on: letters,
-        langs: lettersLang === 'both' ? ['en', 'de'] : [lettersLang],
-        prefer: lettersLang === 'both' ? browserLang() : lettersLang,
-        // Mine needs the lowercase letters written; until then, print stands in.
-        style: letterStyle === 'mine' && !mineReady ? 'print' : letterStyle,
-        myWords: parseMyWords(myWordsText),
-        matchStyle,
-      }),
-    [engine, letters, lettersLang, letterStyle, myWordsText, matchStyle, mineReady],
-  );
-  const threeFinger = useSettings((s) => s.threeFinger);
+  useEngineSettings(engine, tools, say);
   const showReadout = useSettings((s) => s.showReadout);
-  const scribble = useSettings((s) => s.scribble);
-  useEffect(() => engine.setGestures({ threeFinger, scribble }), [engine, threeFinger, scribble]);
-  useEffect(
-    () =>
-      engine.setTextDefaults({
-        fontSize: tools.textSize,
-        font: tools.textFont,
-        weight: tools.textWeight,
-        color: tools.penColor,
-      }),
-    [engine, tools.textSize, tools.textFont, tools.textWeight, tools.penColor],
-  );
   const [focus, setFocus] = useState(false);
-  const stylusAuto = useSettings((s) => s.stylusAuto);
-  const penSeen = useSettings((s) => s.penSeen);
-  const barrelAction = useSettings((s) => s.barrelAction);
-  const fingers = useSettings((s) => s.fingers);
-  const penLift = useSettings((s) => s.penLift ?? 0.02);
-  const fingersShown = useRef(fingers);
-  useEffect(() => {
-    if (fingersShown.current === fingers) return;
-    fingersShown.current = fingers;
-    if (fingers === 'pan') say('Fingers move the page; only the pen draws', 2500);
-    else if (fingers === 'draw') say('Fingers draw too', 2500);
-  }, [fingers]); // eslint-disable-line react-hooks/exhaustive-deps
-  const eraserMode = tools.eraserMode;
-  const eraserRadius = tools.eraserRadius;
-  useEffect(
-    () =>
-      engine.setStylus({
-        auto: stylusAuto,
-        penSeen,
-        barrel: barrelAction,
-        eraser: { mode: eraserMode, radius: eraserRadius },
-        fingers,
-        liftAt: penLift,
-      }),
-    [engine, stylusAuto, penSeen, barrelAction, eraserMode, eraserRadius, fingers, penLift],
-  );
 
-  // While the tip is down: any control it passes under
-  // fades and lets the stroke through. Done on the elements directly, since this runs
-  // for every touch sample.
-  const chromeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const REACH = 26;
-    let targets: { el: HTMLElement; rect: DOMRect }[] = [];
-    let calm: ReturnType<typeof setTimeout> | undefined;
-    const clear = () => {
-      for (const t of targets) t.el.classList.remove('is-under');
-      targets = [];
-    };
-    const off = engine.onTouch((r) => {
-      if (r.kind === 'start') {
-        clear();
-        clearTimeout(calm);
-        chromeRef.current?.classList.add('chrome--writing');
-        const controls = chromeRef.current?.querySelectorAll<HTMLElement>('.toolbar, .dock, .props, .props-tab');
-        targets = [...(controls ?? [])].map((el) => ({ el, rect: el.getBoundingClientRect() }));
-        return;
-      }
-      if (r.kind === 'end') {
-        clear();
-        clearTimeout(calm);
-        calm = setTimeout(() => chromeRef.current?.classList.remove('chrome--writing'), 700);
-        return;
-      }
-      for (const { el, rect } of targets) {
-        const under =
-          r.x > rect.left - REACH && r.x < rect.right + REACH && r.y > rect.top - REACH && r.y < rect.bottom + REACH;
-        el.classList.toggle('is-under', under);
-      }
-    });
-    return () => {
-      off();
-      clear();
-      clearTimeout(calm);
-    };
-  }, [engine]);
+  const chromeRef = usePassThrough(engine);
 
   // The engine can ask for a tool change: something got selected, or a note was placed.
   useEffect(
@@ -1512,373 +1349,5 @@ function Chrome({
       <TooltipLayer />
       {(debugInAddress || showReadout) && <DebugHud engine={engine} lower={!compact} />}
     </div>
-  );
-}
-
-/** The note's title beside the menu; tap it to change it. */
-function TitleName({ title, onRename }: { title: string; onRename(title: string): void }) {
-  const [editing, setEditing] = useState(false);
-  return editing ? (
-    <input
-      className="title-name__input"
-      aria-label="Note title"
-      defaultValue={title}
-      maxLength={80}
-      autoFocus
-      enterKeyHint="done"
-      onFocus={(e) => e.target.select()}
-      onBlur={(e) => {
-        onRename(e.target.value);
-        setEditing(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') {
-          e.currentTarget.value = title;
-          e.currentTarget.blur();
-        }
-      }}
-    />
-  ) : (
-    <button
-      type="button"
-      className="title-name"
-      aria-label={`Title: ${title}. Tap to rename.`}
-      data-tip="Rename"
-      onClick={() => setEditing(true)}
-    >
-      {title}
-    </button>
-  );
-}
-
-type ChromeSheet = 'paper' | 'export' | 'import' | 'pages';
-
-/**
- * The main menu (☰): back to the library, the note's paper, bringing things in and
- * sending them out, and the tutorial. It drops from the top left, or rises from the
- * bottom left on phones.
- */
-function MainMenu({
-  up,
-  title,
-  onRename,
-  onBack,
-  pages,
-  paper,
-  onPaper,
-  onSheet,
-  onTutorial,
-  onShortcuts,
-  onHandoff,
-  onInvite,
-}: {
-  up: boolean;
-  title: string;
-  onRename(title: string): void;
-  onBack?: () => void;
-  pages: boolean;
-  /** The note's paper: its background colour and pattern, chosen right here. */
-  paper: Paper;
-  onPaper(paper: Paper): void;
-  onSheet(sheet: ChromeSheet): void;
-  onTutorial(): void;
-  /** Where there may be a keyboard. */
-  onShortcuts?: () => void;
-  /** Hand this note to another device. */
-  onHandoff?: () => void;
-  /** Share this board live with someone. */
-  onInvite?: () => void;
-}) {
-  return (
-    <motion.div
-      className={up ? 'main-menu main-menu--up glass' : 'main-menu glass'}
-      role="menu"
-      aria-label="Menu"
-      initial={{ opacity: 0, y: up ? 6 : -6, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: up ? 4 : -4, transition: { duration: 0.1 } }}
-      transition={SPRING}
-    >
-      {up && onBack && (
-        <div className="main-menu__title">
-          <TitleName title={title} onRename={onRename} />
-        </div>
-      )}
-      {onBack && <MenuItem icon={<BackChevronIcon />} label="All notes" onClick={onBack} />}
-      <div className="main-menu__section">
-        <span className="main-menu__label">Background</span>
-        <div className="main-menu__swatches" role="radiogroup" aria-label="Background colour">
-          {PAPER_COLORS.map((p) => (
-            <button
-              key={p.color}
-              type="button"
-              role="radio"
-              className="main-menu__paper"
-              aria-checked={p.color === paper.color}
-              aria-label={p.label}
-              data-tip={p.label}
-              style={{ background: p.color }}
-              onClick={() => onPaper({ ...paper, color: p.color })}
-            />
-          ))}
-        </div>
-        <span className="main-menu__label">Pattern</span>
-        <div className="main-menu__swatches" role="radiogroup" aria-label="Paper pattern">
-          {PAPER_PATTERNS.map((p) => (
-            <button
-              key={p.pattern}
-              type="button"
-              role="radio"
-              className={`main-menu__paper pattern pattern--${p.pattern}`}
-              aria-checked={p.pattern === paper.pattern}
-              aria-label={p.label}
-              data-tip={p.label}
-              data-dark={isDarkColor(paper.color)}
-              style={{ backgroundColor: paper.color }}
-              onClick={() => onPaper({ ...paper, pattern: p.pattern })}
-            />
-          ))}
-        </div>
-      </div>
-      {pages && <MenuItem icon={<PaperIcon />} label="Page options" onClick={() => onSheet('paper')} />}
-      {pages && <MenuItem icon={<PagesIcon />} label="All pages" onClick={() => onSheet('pages')} />}
-      <MenuItem icon={<ImportIcon />} label="Import" onClick={() => onSheet('import')} />
-      <MenuItem icon={<ShareIcon />} label="Share or export" onClick={() => onSheet('export')} />
-      {onInvite && <MenuItem icon={<PeopleIcon />} label="Invite to work live" onClick={onInvite} />}
-      {onHandoff && <MenuItem icon={<HandoffIcon />} label="Hand off this note" onClick={onHandoff} />}
-      <span className="main-menu__rule" />
-      <SnapItem />
-      {onShortcuts && <MenuItem icon={<KeyboardIcon />} label="Keyboard shortcuts" onClick={onShortcuts} />}
-      <MenuItem icon={<TutorialIcon />} label="Tutorial" onClick={onTutorial} />
-    </motion.div>
-  );
-}
-
-/** Snapping to other things, on or off. */
-function SnapItem() {
-  const on = useSettings((s) => s.snap ?? true);
-  return (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={on}
-      className="main-menu__item"
-      onClick={() => useSettings.getState().set({ snap: !on })}
-    >
-      <MagnetIcon />
-      <span>Snap to objects</span>
-      <span className="table-pop__check" data-on={on} aria-hidden="true" />
-    </button>
-  );
-}
-
-function MenuItem({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick(): void }) {
-  return (
-    <button type="button" role="menuitem" className="main-menu__item" onClick={onClick}>
-      {icon}
-      <span>{label}</span>
-    </button>
-  );
-}
-
-/** Live readout of what the touchscreen reports; used to tune palm rejection on a real device. */
-function DebugHud({ engine, lower }: { engine: Engine; lower: boolean }) {
-  const [info, setInfo] = useState<DebugInfo | null>(null);
-
-  // Every touch sample reports; the readout shows the latest five times a second.
-  useEffect(() => {
-    let latest: DebugInfo | null = null;
-    engine.onDebug((d) => {
-      latest = d;
-    });
-    const timer = setInterval(() => {
-      if (latest) setInfo(latest);
-      latest = null;
-    }, 200);
-    return () => {
-      engine.onDebug(null);
-      clearInterval(timer);
-    };
-  }, [engine]);
-
-  const text = info
-    ? [
-        `type     ${info.kind}`,
-        `contact  ${info.contact}px`,
-        `pressure ${info.pressure}`,
-        `mode     ${info.mode}`,
-        `touches  ${info.pointers}`,
-        `samples  ${info.samplesPerSec}/s`,
-        `last     ${info.last}`,
-      ].join('\n')
-    : 'touch the screen';
-
-  return <div className={lower ? 'dock glass debug-hud debug-hud--second' : 'dock glass debug-hud'}>{text}</div>;
-}
-
-/**
- * When the page may not read the clipboard itself, the phone's own Paste still works in a
- * box: press and hold in it, choose Paste, and what lands is put on the page.
- */
-function PasteBox({ onPaste, onClose }: { onPaste(data: Pasted): void; onClose(): void }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.focus();
-  }, []);
-  // Some keyboards paste by typing it in (their clipboard strip) rather than a paste event.
-  const onInput = (e: React.FormEvent<HTMLDivElement>) => {
-    const native = e.nativeEvent as InputEvent;
-    const el = e.currentTarget;
-    const typedOne = native.inputType === 'insertText' && (native.data?.length ?? 0) <= 1;
-    if (typedOne) return;
-    const html = el.innerHTML;
-    const text = el.innerText;
-    if (!text.trim() && !el.querySelector('img')) return;
-    const img = el.querySelector('img');
-    if (img?.src.startsWith('data:')) {
-      void fetch(img.src)
-        .then((r) => r.blob())
-        .then((image) => onPaste({ image }));
-      return;
-    }
-    onPaste({ image: null, html, text });
-  };
-  return (
-    <div className="paste-box glass" role="dialog" aria-label="Paste">
-      <p className="paste-box__hint">Press and hold in the box, then choose Paste.</p>
-      <div
-        ref={box}
-        className="paste-box__field"
-        contentEditable
-        suppressContentEditableWarning
-        role="textbox"
-        aria-label="Paste here"
-        aria-multiline="true"
-        onPaste={(e) => {
-          e.preventDefault();
-          const data = fromPasteEvent(e.clipboardData);
-          if (isEmpty(data)) return;
-          onPaste(data);
-        }}
-        onInput={onInput}
-      />
-      <div className="paste-box__foot">
-        <button type="button" className="soft-button" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The zoom writing box's controls, along its top edge: how much it magnifies, moving
- * back and on along the line, a new line, and closing it. The box itself belongs to
- * the canvas.
- */
-function ZoomBoxBar({ engine }: { engine: Engine }) {
-  const [factor, setFactor] = useState(() => engine.zoomBoxFactor() ?? 3);
-  const zoom = (by: number) => {
-    const next = Math.max(2, Math.min(4, Math.round((factor + by) * 2) / 2));
-    setFactor(next);
-    engine.setZoomBoxFactor(next);
-  };
-  // Pressing a control must not take the pen's place in the box.
-  const keep = (e: React.PointerEvent) => e.stopPropagation();
-  return (
-    <div className="zoom-box-bar glass" role="toolbar" aria-label="Zoom writing box" onPointerDown={keep}>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Smaller"
-        disabled={factor <= 2}
-        onClick={() => zoom(-0.5)}
-      >
-        −
-      </button>
-      <span className="zoom-box-bar__factor">{factor}×</span>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Bigger"
-        disabled={factor >= 4}
-        onClick={() => zoom(0.5)}
-      >
-        +
-      </button>
-      <span className="zoom-box-bar__rule" />
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Back along the line"
-        onClick={() => engine.zoomBoxMove('back')}
-      >
-        ←
-      </button>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="On along the line"
-        onClick={() => engine.zoomBoxMove('on')}
-      >
-        →
-      </button>
-      <button type="button" className="icon-button" aria-label="Next line" onClick={() => engine.zoomBoxMove('line')}>
-        ↵
-      </button>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Close the zoom writing box"
-        onClick={() => engine.setZoomBox(false)}
-      >
-        <CloseIcon />
-      </button>
-    </div>
-  );
-}
-
-/** Changing what a page's header says: its topic and its date. */
-function HeaderEditor({ engine, page, onClose }: { engine: Engine; page: number; onClose(): void }) {
-  const start = engine.pageHeader(page);
-  const [topic, setTopic] = useState(start.topic);
-  const [date, setDate] = useState(start.date);
-  const save = () => {
-    engine.setPageHeader(page, { topic: topic.trim(), date: date.trim() });
-    onClose();
-  };
-  return (
-    <SheetForm
-      anchor="top"
-      label={`Header of page ${page + 1}`}
-      className="header-editor"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-    >
-      <p className="sheet__label">Page {page + 1} header</p>
-      <label className="header-editor__field">
-        <span>Topic</span>
-        <input value={topic} onChange={(e) => setTopic(e.target.value)} autoFocus />
-      </label>
-      <label className="header-editor__field">
-        <span>Date</span>
-        <input value={date} onChange={(e) => setDate(e.target.value)} />
-      </label>
-      <div className="header-editor__foot">
-        <button type="button" className="soft-button" onClick={() => setDate(headerDate())}>
-          Today
-        </button>
-        <span />
-        <button type="button" className="soft-button" onClick={onClose}>
-          Cancel
-        </button>
-        <button type="submit" className="solid-button">
-          Done
-        </button>
-      </div>
-    </SheetForm>
   );
 }
