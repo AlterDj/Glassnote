@@ -5,17 +5,9 @@ import { isDarkColor, type Paper } from '@/engine/types';
 import { activePages, backdropColor } from '@/engine/pageSetup';
 import { createAutosave } from '@/lib/storage/autosave';
 import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '@/lib/storage/db';
-import { backupBlob, describeImport, importNoteFile } from '@/lib/storage/backup';
-import { toCSV, toHTML, toMarkdown, toTSV } from '@/engine/table/edit';
-import {
-  describePdf,
-  type ImportedTable,
-  importPdf,
-  parseClipboardTable,
-  parseTableFile,
-  TABLE_FILE_TYPES,
-} from '@/features/import';
-import { exportNote, ExportPanel, fileName, saveFile } from '@/features/export';
+import { backupBlob } from '@/lib/storage/backup';
+import { TABLE_FILE_TYPES } from '@/features/import';
+import { ExportPanel } from '@/features/export';
 import { SPRING } from '@/components/ui/motion';
 import { TooltipLayer } from '@/components/ui/Tooltip';
 import {
@@ -37,7 +29,6 @@ import {
 } from '@/components/ui/icons';
 import { addImage, firstImage } from '../images';
 import { useCompact, useRoomy } from '@/hooks/layout';
-import { fromPasteEvent, htmlText, isEmpty, readClipboard, type Pasted } from '../paste';
 import { PaperSheet } from './EditorSheets';
 import { PageStrip } from './pages/PageStrip';
 import { PagePanel } from './pages/PagePanel';
@@ -49,14 +40,13 @@ import { SurfaceDark } from '@/components/ui/surface';
 import { writeThumb } from '@/lib/thumbs';
 import { TableBar, Toolbar } from './Toolbar';
 import { Tutorial } from '@/features/tutorial';
-import { ContextMenu, type MenuAt } from './ContextMenu';
+import { ContextMenu } from './ContextMenu';
 import { Shortcuts } from './Shortcuts';
 import { HandoffPanel } from '@/features/handoff';
 import { clearLive, Guest, Host, liveBoard, LivePanel, startHosting, stopHosting, useLive } from '@/features/live';
 import { FormatBar } from './properties/FormatBar';
 import { FrameNameEditor, FramePanel } from './pages/FramePanel';
-import { shortcutFor, type ToolKey } from '@/engine/input/shortcuts';
-import { stashFor } from '@/engine/clipboard';
+import { type ToolKey } from '@/engine/input/shortcuts';
 import { MOD as MOD_KEY } from '@/engine/input/shortcuts';
 import { useMedia } from '@/hooks/layout';
 import { Sheet } from '@/components/ui/Sheet';
@@ -71,6 +61,13 @@ import { useChangeMarks } from '../hooks/useChangeMarks';
 import { useEngineSettings } from '../hooks/useEngineSettings';
 import { usePageInsets } from '../hooks/usePageInsets';
 import { usePassThrough } from '../hooks/usePassThrough';
+import { useEditorClipboard } from '../hooks/useEditorClipboard';
+import { useEditorImports } from '../hooks/useEditorImports';
+import { useStatus } from '../hooks/useStatus';
+import { useEngineRequests } from '../hooks/useEngineRequests';
+import { useCloseSheets } from '../hooks/useCloseSheets';
+import { useClipboardKeys } from '../hooks/useClipboardKeys';
+import { useToolKeys } from '../hooks/useToolKeys';
 
 // The touch readout: a switch in Settings, or ?debug / #debug in the address.
 const debugInAddress = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
@@ -319,175 +316,34 @@ function Chrome({
   const pdfRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState('');
-  const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(statusTimer.current), []);
-
-  const addPdf = async (file: File) => {
-    clearTimeout(statusTimer.current);
-    setStatus('Opening the PDF…');
-    let text: string;
-    try {
-      const result = await importPdf(file, (done, total) =>
-        setStatus(`Reading page ${Math.min(done + 1, total)} of ${total}`),
-      );
-      engine.insertPages(result.pages);
-      text = describePdf(result);
-    } catch (err) {
-      console.error('Could not read the PDF', err);
-      text = 'That PDF could not be read';
-    }
-    setStatus(text);
-    statusTimer.current = setTimeout(() => setStatus(''), 3500);
-  };
-
-  const pasteDataRef = useRef<((data: Pasted, at?: { x: number; y: number }) => void) | null>(null);
-  /** Where on the page the Paste menu is showing; null when it is not. */
-  /** Where the context menu is showing (and the paste box pastes to); null when not. */
-  const [pasteAt, setPasteAt] = useState<MenuAt | null>(null);
-  const pasteAtRef = useRef(pasteAt);
-  pasteAtRef.current = pasteAt;
-  /** The clipboard could not be read: a box to paste into with the phone's own menu. */
-  const [pasteBox, setPasteBox] = useState(false);
+  const statusLine = useStatus();
+  const { status, say } = statusLine;
+  const selection = state.selection;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const {
+    pasteAt,
+    setPasteAt,
+    pasteAtRef,
+    pasteBox,
+    setPasteBox,
+    pasteDataRef,
+    placeTable,
+    closePaste,
+    pasteData,
+    pasteFromClipboard,
+    copyTable,
+    saveTable,
+    copyFromMenu,
+    copyPicture,
+  } = useEditorClipboard(engine, say, selectionRef, title);
+  const { addPdf, addTableFile, addNoteFile } = useEditorImports(engine, statusLine, placeTable);
   /** Writing from before pages were strict lies outside them: offer to bring it on. */
   const [outside, setOutside] = useState(false);
   /** The frame being renamed. */
   const [frameName, setFrameName] = useState<{ id: string; name: string } | null>(null);
   /** The page whose header is being changed. */
   const [headerPage, setHeaderPage] = useState<number | null>(null);
-  const say = (text: string, ms = 3500) => {
-    clearTimeout(statusTimer.current);
-    setStatus(text);
-    statusTimer.current = setTimeout(() => setStatus(''), ms);
-  };
-
-  /** A table brought in: on the page, selected, and a word about what came across. */
-  const placeTable = (table: ImportedTable | null, at?: { x: number; y: number }) => {
-    if (!table) return say('No table found there');
-    const el = engine.insertTable(table, at);
-    if (!el) return say('That table was empty');
-    const size = `${el.rows.length} × ${el.colWidths.length}`;
-    say(table.truncated ? `Table added (${size}); the rest was too large to bring in` : `Table added: ${size}`);
-  };
-
-  const closePaste = () => {
-    setPasteAt(null);
-    setPasteBox(false);
-    engine.dismissPasteMenu();
-  };
-
-  /** Whatever was copied, on the page: a picture, a table, or else the text in a text box. */
-  const pasteData = (data: Pasted, at?: { x: number; y: number }) => {
-    closePaste();
-    if (data.image) {
-      void addImage(engine, data.image, at).then(
-        () => say('Picture added', 2000),
-        (err) => {
-          console.error('Could not add the picture', err);
-          say('That picture could not be added');
-        },
-      );
-      return;
-    }
-    const table = parseClipboardTable(data.html, data.text);
-    if (table) return placeTable(table, at);
-    const text = data.text ?? (data.html ? htmlText(data.html) : '');
-    if (text.trim() && engine.insertText(text, at)) return say('Text added', 2000);
-    say('Nothing to paste. Copy some text, a table or a picture first.');
-  };
-
-  pasteDataRef.current = pasteData;
-
-  /** Phones have no paste key on a canvas: read the clipboard when asked, or offer a box. */
-  const pasteFromClipboard = async (at?: { x: number; y: number }) => {
-    try {
-      const data = await readClipboard();
-      // Things copied here come back as themselves.
-      const own = stashFor(data.text);
-      if (own) {
-        closePaste();
-        return engine.pasteElements(own, at);
-      }
-      if (isEmpty(data)) {
-        closePaste();
-        return say('Nothing to paste. Copy some text, a table or a picture first.');
-      }
-      pasteData(data, at);
-    } catch (err) {
-      // Not allowed to read it: the phone's own Paste works in a box.
-      console.info('Clipboard not readable here; offering a paste box', err);
-      setPasteAt(at ? { onObject: false, ...at } : pasteAtRef.current);
-      setPasteBox(true);
-    }
-  };
-
-  const addTableFile = async (file: File) => {
-    try {
-      placeTable(await parseTableFile(file));
-    } catch (err) {
-      console.error('Could not read the table', err);
-      say(err instanceof Error ? err.message : 'That table could not be read');
-    }
-  };
-
-  /** Copy the selected table so it pastes into Notion, Sheets or Docs as a table. */
-  const copyTable = async () => {
-    const t = engine.selectedTable();
-    if (!t) return;
-    try {
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([toHTML(t)], { type: 'text/html' }),
-            'text/plain': new Blob([toTSV(t)], { type: 'text/plain' }),
-          }),
-        ]);
-      } else {
-        await navigator.clipboard.writeText(toTSV(t));
-      }
-      say('Table copied');
-    } catch (err) {
-      console.error('Could not copy the table', err);
-      say('The table could not be copied here');
-    }
-  };
-
-  /** Save the selected table as CSV or Markdown. */
-  const saveTable = async (kind: 'csv' | 'md') => {
-    const t = engine.selectedTable();
-    if (!t) return;
-    const text = kind === 'csv' ? '\uFEFF' + toCSV(t) : toMarkdown(t) + '\n';
-    const blob = new Blob([text], { type: kind === 'csv' ? 'text/csv' : 'text/markdown' });
-    const base = `${title || DEFAULT_TITLE} table`;
-    try {
-      const done = await saveFile(fileName(base, kind), blob);
-      if (done === 'saved') say(kind === 'csv' ? 'Saved as CSV' : 'Saved as Markdown');
-    } catch (err) {
-      // Some places only accept some kinds of file: a .txt still opens anywhere.
-      if ((err as { code?: string } | null)?.code === 'rejected_extension') {
-        await saveFile(fileName(base, `${kind}.txt`), blob);
-        say(`Saved as .${kind}.txt: rename it to .${kind} to open it as a table`, 5000);
-      } else {
-        console.error('Could not save the table', err);
-        say('The table could not be saved');
-      }
-    }
-  };
-
-  /** A note or backup file joins the library, as it would from there; this note stays open. */
-  const addNoteFile = async (file: File) => {
-    clearTimeout(statusTimer.current);
-    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return addPdf(file);
-    let text: string;
-    try {
-      text = `Library: ${describeImport(await importNoteFile(file))}`;
-    } catch (err) {
-      console.error('Import failed', err);
-      text = err instanceof Error ? err.message : 'That file could not be imported';
-    }
-    setStatus(text);
-    statusTimer.current = setTimeout(() => setStatus(''), 3500);
-  };
 
   const pick = (input: RefObject<HTMLInputElement | null>) => {
     setSheet(null);
@@ -522,214 +378,29 @@ function Chrome({
   const pickToolRef = useRef(pickTool);
   pickToolRef.current = pickTool;
 
-  /** Copy the selection from the menu: through the page's own copy, else the clipboard. */
-  const copyFromMenu = (cut: boolean) => {
-    let done = false;
-    try {
-      done = document.execCommand('copy');
-    } catch {
-      done = false;
-    }
-    if (!done) {
-      const text = engine.copySelection(false);
-      if (text !== null) void navigator.clipboard?.writeText(text).catch(() => undefined);
-    }
-    if (cut && !selectionRef.current?.locked) engine.deleteSelection();
-  };
-
-  /** The selection as a picture on the clipboard, to paste into other apps. */
-  const copyPicture = () => {
-    const els = engine.selectedElements();
-    if (els.length === 0) return;
-    const blob = exportNote('png', {
-      elements: els,
-      paper: engine.currentPaper(),
-      withPaper: false,
-      image: engine.loadedImage,
-      assetBlob: getAsset,
-    }).then((b) => b ?? new Blob());
-    try {
-      void navigator.clipboard
-        .write([new ClipboardItem({ 'image/png': blob })])
-        .then(() => say('Copied as a picture', 2000))
-        .catch(() => say('Pictures cannot be copied here'));
-    } catch {
-      say('Pictures cannot be copied here');
-    }
-  };
-
   useEngineSettings(engine, tools, say);
   const showReadout = useSettings((s) => s.showReadout);
   const [focus, setFocus] = useState(false);
 
   const chromeRef = usePassThrough(engine);
 
-  // The engine can ask for a tool change: something got selected, or a note was placed.
-  useEffect(
-    () =>
-      engine.onRequest((req) => {
-        if (req === 'pen-detected') {
-          const st = useSettings.getState();
-          st.set({ penSeen: true, penNoticeSeen: true });
-          if (!st.penNoticeSeen && st.fingers === 'auto') {
-            say('Pen mode: fingers move the page. Tap the hand to change.', 5000);
-          }
-          return;
-        }
-        if (req === 'focus') {
-          setFocus((f) => !f);
-          setSheet(null);
-          return;
-        }
-        if (req === 'paper') {
-          onPaper(engine.currentPaper());
-          return;
-        }
-        if (req === 'pages-outside') {
-          setOutside(true);
-          return;
-        }
-        if (req === 'frame-name') {
-          setFrameName(engine.frameToRename());
-          return;
-        }
-        if (req === 'header-edit') {
-          setHeaderPage(engine.headerToEdit());
-          return;
-        }
-        if (req === 'context-menu') {
-          const at = engine.menuPoint();
-          setPasteBox(false);
-          setPasteAt(at ? { ...at } : null);
-          return;
-        }
-        if (req === 'letters-offline') {
-          clearTimeout(statusTimer.current);
-          setStatus("Couldn't reach the handwriting reader; your writing stays as ink");
-          statusTimer.current = setTimeout(() => setStatus(''), 4500);
-          return;
-        }
-        const t = useTools.getState();
-        /** Its options come out with it: on a phone the panel opens; elsewhere it unfolds. */
-        const showOptions = () => {
-          if (roomyRef.current) useSettings.getState().set({ propsPanel: true });
-          else setPropsOpen(true);
-        };
-        if (req === 'use-lasso') {
-          t.setActive('lasso');
-        } else if (req === 'created') {
-          // Pasted things, pictures and tables are picked at once, with Select in hand.
-          t.setActive('lasso');
-          showOptions();
-        } else if (req === 'placed') {
-          // Made with a tool: picked at once with Select in hand, as in Excalidraw. A locked
-          // tool stays for the next one; writing tools (text from a three-finger swipe) stay too.
-          const making = t.active === 'add' || t.active === 'frame';
-          const writing = t.active === 'pen' || t.active === 'highlighter';
-          if (writing || (making && t.lockTool)) {
-            engine.clearSelection();
-          } else {
-            t.setActive('lasso');
-            showOptions();
-          }
-        }
-        setSheet(null);
-      }),
-    [engine, onPaper],
-  );
+  useEngineRequests(engine, {
+    say,
+    onPaper,
+    setFocus,
+    setSheet,
+    setOutside,
+    setFrameName,
+    setHeaderPage,
+    setPasteBox,
+    setPasteAt,
+    setPropsOpen,
+    roomyRef,
+  });
+  useCloseSheets(engine, { setSheet, setMenuOpen, setPropsOpen, roomyRef, pasteAtRef, setPasteAt, setPasteBox });
+  useClipboardKeys(engine, pasteAtRef, pasteDataRef);
+  useToolKeys(pickToolRef, setShortcuts);
 
-  // Touching the canvas, or pressing Escape, puts any open sheet away.
-  useEffect(() => {
-    const close = () => {
-      setSheet(null);
-      setMenuOpen(false);
-      if (!roomyRef.current) setPropsOpen(false);
-      // The Paste menu goes too.
-      if (pasteAtRef.current) {
-        setPasteAt(null);
-        setPasteBox(false);
-        engine.dismissPasteMenu();
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    const onCanvas = () => {
-      close();
-      // Touching the page also finishes typing a title.
-      const focused = document.activeElement;
-      if (focused instanceof HTMLInputElement) focused.blur();
-    };
-    engine.host.addEventListener('pointerdown', onCanvas);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      engine.host.removeEventListener('pointerdown', onCanvas);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [engine]);
-
-  // Pictures, tables and text can also be pasted straight in with the keyboard, and
-  // things on the page copied, cut and pasted back.
-  useEffect(() => {
-    const typing = () => {
-      // Typing somewhere: the clipboard is for that. (The paste box handles its own.)
-      const target = document.activeElement;
-      if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return true;
-      return target instanceof HTMLElement && target.isContentEditable;
-    };
-    const onPaste = (e: ClipboardEvent) => {
-      if (typing()) return;
-      const own = stashFor(e.clipboardData?.getData('text/plain'));
-      if (own) {
-        e.preventDefault();
-        engine.pasteElements(own, pasteAtRef.current ?? undefined);
-        return;
-      }
-      const data = fromPasteEvent(e.clipboardData);
-      if (isEmpty(data)) return;
-      e.preventDefault();
-      pasteDataRef.current?.(data, pasteAtRef.current ?? undefined);
-    };
-    const onCopy = (e: ClipboardEvent) => {
-      if (typing() || window.getSelection()?.toString()) return;
-      const text = engine.copySelection(e.type === 'cut');
-      if (text === null) return;
-      e.preventDefault();
-      e.clipboardData?.setData('text/plain', text);
-    };
-    window.addEventListener('paste', onPaste);
-    window.addEventListener('copy', onCopy);
-    window.addEventListener('cut', onCopy);
-    return () => {
-      window.removeEventListener('paste', onPaste);
-      window.removeEventListener('copy', onCopy);
-      window.removeEventListener('cut', onCopy);
-    };
-  }, [engine]);
-
-  // Tools by their letters, and "?" for the shortcuts. (The engine does the rest.)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      const cut = shortcutFor(e);
-      if (!cut) return;
-      if (cut.kind === 'help') {
-        e.preventDefault();
-        setShortcuts((open) => !open);
-        return;
-      }
-      if (cut.kind !== 'tool') return;
-      e.preventDefault();
-      pickToolRef.current(cut.tool);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const selection = state.selection;
-  const selectionRef = useRef(selection);
-  selectionRef.current = selection;
   const propsTitle = panelTitle(selection);
   const showProps = !viewOnly && !!propsTitle && !sheet && !menuOpen && (roomy ? propsPinned : propsOpen);
   const toolAgain = () => {
