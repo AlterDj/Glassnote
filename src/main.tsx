@@ -1,19 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { App } from '@/app/App';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
 // Italics for slanted words in text; Caveat has none, so the browser slants it.
 import '@fontsource-variable/instrument-sans/wght-italic.css';
 import '@fontsource-variable/jetbrains-mono/wght-italic.css';
 import '@fontsource-variable/caveat';
-import './styles/tokens.css';
-import './styles/app.css';
-import './styles/library.css';
-import './styles/tutorial.css';
+import './styles/index.css';
 
 // Once installed from a real web address, the app opens with no connection. The worker
-// only exists in a normal build served over HTTPS; the single-file test page has none.
+// only exists in a normal build served over HTTPS, and not in a build with the debug readout.
 if (
   import.meta.env.PROD &&
   import.meta.env.VITE_DEBUG_HUD !== '1' &&

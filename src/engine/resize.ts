@@ -72,8 +72,8 @@ export function resizeBox(b: Box, h: ResizeHandle, x: number, y: number, opts: R
   }
 
   // The new middle, in the box's frame: half the new size out from the fixed side.
-  const lx = opts.fromCentre || dx === 0 ? 0 : dx * (w - b.w) / 2;
-  const ly = opts.fromCentre || dy === 0 ? 0 : dy * (hgt - b.h) / 2;
+  const lx = opts.fromCentre || dx === 0 ? 0 : (dx * (w - b.w)) / 2;
+  const ly = opts.fromCentre || dy === 0 ? 0 : (dy * (hgt - b.h)) / 2;
   const cos = Math.cos(b.rotation);
   const sin = Math.sin(b.rotation);
   return { cx: b.cx + lx * cos - ly * sin, cy: b.cy + lx * sin + ly * cos, w, h: hgt, rotation: b.rotation };

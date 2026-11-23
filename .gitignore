@@ -1,6 +1,5 @@
 node_modules
 dist
-dist-share
 *.local
 .vite
 

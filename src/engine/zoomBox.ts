@@ -65,7 +65,15 @@ function lineSpan(setup: PageSetup, page: number): { left: number; right: number
  * near (x, y) on `page`. On ruled pages a rule sits two thirds of the way down, where the
  * letters' baseline goes. It stays within the page's writing area.
  */
-export function targetAt(setup: PageSetup, paper: Paper, page: number, box: BoxRect, zoom: number, x: number, y: number): ZoomTarget {
+export function targetAt(
+  setup: PageSetup,
+  paper: Paper,
+  page: number,
+  box: BoxRect,
+  zoom: number,
+  x: number,
+  y: number,
+): ZoomTarget {
   const w = box.width / zoom;
   const h = box.height / zoom;
   const span = lineSpan(setup, page);

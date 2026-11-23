@@ -26,8 +26,7 @@
   --glass-tint-dense: rgb(255 255 255 / 0.76);
   --glass-edge: rgb(0 0 0 / 0.07);
   --glass-highlight: rgb(255 255 255 / 0.9);
-  --glass-shadow:
-    0 10px 28px -14px rgb(24 24 48 / 0.28), 0 1px 4px -1px rgb(24 24 48 / 0.1);
+  --glass-shadow: 0 10px 28px -14px rgb(24 24 48 / 0.28), 0 1px 4px -1px rgb(24 24 48 / 0.1);
   --glass-blur: blur(20px) saturate(180%);
 
   --press: rgb(20 22 34 / 0.07);
@@ -43,6 +42,16 @@
   --hit: 44px;
   --bar: 50px;
   --gap: 16px;
+
+  /* The few colours the controls do use, each for one meaning. */
+  --danger-ink: #d3332b; /* Destructive actions and errors, over light glass. */
+  --danger-ink-dark: #ff7a6e; /* The same over dark glass. */
+  --illustration-accent: #2358d8; /* The tutorial pictures: finger, pen tip, guides. */
+  --changed: #e2840a; /* Marks of changes made on another device. */
+  --changed-dark: #ffb84d; /* The same over dark glass, and their text there. */
+  --changed-text: #b8690a; /* Their text over light glass. */
+  --live: #1fa36b; /* A live board is on. */
+  --live-glow: rgba(31, 163, 107, 0.22); /* The halo round the live dot. */
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -75,8 +84,7 @@
   --glass-tint-dense: rgb(46 47 52 / 0.82);
   --glass-edge: rgb(255 255 255 / 0.1);
   --glass-highlight: rgb(255 255 255 / 0.16);
-  --glass-shadow:
-    0 10px 28px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.35);
+  --glass-shadow: 0 10px 28px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.35);
   --press: rgb(255 255 255 / 0.12);
   --well: rgb(255 255 255 / 0.07);
   --well-strong: rgb(255 255 255 / 0.13);

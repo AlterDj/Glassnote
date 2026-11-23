@@ -44,7 +44,20 @@ describe('copying a canvas as pages', () => {
   });
 
   it('keeps handwriting with its table', () => {
-    const table: SceneElement = { id: 't', type: 'table', cx: 100, cy: 3000, w: 200, h: 60, rotation: 0, rows: [[{ text: 'a' }]], colWidths: [200], header: false, fontSize: 15, color: 'ink' };
+    const table: SceneElement = {
+      id: 't',
+      type: 'table',
+      cx: 100,
+      cy: 3000,
+      w: 200,
+      h: 60,
+      rotation: 0,
+      rows: [[{ text: 'a' }]],
+      colWidths: [200],
+      header: false,
+      fontSize: 15,
+      color: 'ink',
+    };
     const ink: StrokeElement = { ...line('i', 20, 2990, 40), anchor: { table: 't', row: 0, col: 0 } };
     const { elements } = layOntoPages([line('a', 0, 0), table, ink], A4);
     const t = boundsOf(elements[1]);

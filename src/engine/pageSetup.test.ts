@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_GAP } from './pages';
-import { activePages, defaultSetup, fitOnto, ghostRect, pageAt, pageCount, pageGuides, pageIndexAt, pageOf, pageRect, pageSize, ruleNear, setupAround } from './pageSetup';
+import {
+  activePages,
+  defaultSetup,
+  fitOnto,
+  ghostRect,
+  pageAt,
+  pageCount,
+  pageGuides,
+  pageIndexAt,
+  pageOf,
+  pageRect,
+  pageSize,
+  ruleNear,
+  setupAround,
+} from './pageSetup';
 
 const A4 = { ...defaultSetup(), x: 0, y: 0 };
 
@@ -96,7 +110,7 @@ describe('keeping things on their page', () => {
   });
 });
 
-describe('a page\'s rules', () => {
+describe("a page's rules", () => {
   const ruled = { color: '#fff', pattern: 'ruled' as const };
   it('are found near a height, and only in the ruled area', () => {
     const g = pageGuides(A4);

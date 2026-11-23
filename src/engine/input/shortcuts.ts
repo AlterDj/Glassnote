@@ -86,7 +86,8 @@ export const TOOL_KEYS: Record<ToolKey, string[]> = {
 export const toolKeyLabel = (tool: ToolKey): string => TOOL_KEYS[tool][0].toUpperCase();
 
 const BY_KEY = new Map<string, ToolKey>();
-for (const [tool, keys] of Object.entries(TOOL_KEYS) as [ToolKey, string[]][]) for (const k of keys) BY_KEY.set(k, tool);
+for (const [tool, keys] of Object.entries(TOOL_KEYS) as [ToolKey, string[]][])
+  for (const k of keys) BY_KEY.set(k, tool);
 
 /** What a key press asks for, or null when it is not a shortcut. */
 export function shortcutFor(e: KeyLike): Shortcut | null {
@@ -111,7 +112,9 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
     if (key === 'l' && e.shiftKey) return { kind: 'lock' };
     if (key === 'g') return { kind: e.shiftKey ? 'ungroup' : 'group' };
     if (e.shiftKey) {
-      const how = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' } as const)[e.key as 'ArrowLeft'];
+      const how = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' } as const)[
+        e.key as 'ArrowLeft'
+      ];
       if (how) return { kind: 'align', how };
     }
     return null;

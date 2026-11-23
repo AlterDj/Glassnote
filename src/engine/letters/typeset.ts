@@ -37,10 +37,6 @@ export function setMyHandwriting(table: FontTable | null): void {
   slants.delete('mine');
 }
 
-export function hasMyHandwriting(): boolean {
-  return mine !== null;
-}
-
 /** Points along each line are this far apart, in world units, so ink draws smoothly. */
 const STEP = 1.5;
 
@@ -120,7 +116,15 @@ const slants = new Map<LetterStyle, number>();
 function styleSlant(style: LetterStyle): number {
   let s = slants.get(style);
   if (s === undefined) {
-    const strokes = layout('lhdbkt', { x: 0, baseline: 0, xHeight: 20, style, pen: 'fineliner', color: '', size: 1 }).lines;
+    const strokes = layout('lhdbkt', {
+      x: 0,
+      baseline: 0,
+      xHeight: 20,
+      style,
+      pen: 'fineliner',
+      color: '',
+      size: 1,
+    }).lines;
     s = wordMetrics(strokes).slant;
     slants.set(style, s);
   }

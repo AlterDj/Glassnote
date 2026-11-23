@@ -1,0 +1,1888 @@
+/* ── Editor ─────────────────────────────────────────────────────────────── */
+
+.editor {
+  position: absolute;
+  inset: 0;
+  color: var(--text);
+}
+
+/* Light paper keeps light controls even when the phone is in dark mode. */
+.editor:not(.surface-dark) {
+  color-scheme: light;
+}
+
+.canvas-host {
+  position: absolute;
+  inset: 0;
+  /* The canvas owns every touch. */
+  touch-action: none;
+  /* A small dot where the pen or mouse is, ringed so it shows on any paper. */
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Ccircle cx='6' cy='6' r='2.4' fill='%231b1b1f' stroke='%23ffffff' stroke-width='1.3'/%3E%3C/svg%3E")
+      6 6,
+    default;
+}
+
+/* Floating controls sit above the canvas and let touches through everywhere else. */
+.chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chrome > * {
+  pointer-events: auto;
+}
+
+.dock {
+  position: absolute;
+  display: flex;
+  align-items: center;
+}
+
+.dock--top-right {
+  top: calc(var(--safe-top) + var(--gap));
+  right: calc(var(--safe-right) + var(--gap));
+}
+
+.dock--bottom-left {
+  bottom: calc(var(--safe-bottom) + var(--gap));
+  left: calc(var(--safe-left) + var(--gap));
+}
+
+.dock--top-left {
+  top: calc(var(--safe-top) + var(--gap));
+  left: calc(var(--safe-left) + var(--gap));
+}
+
+/* ── Toolbar ────────────────────────────────────────────────────────────── */
+
+.toolbar {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: calc(var(--safe-top) + var(--gap));
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 18px;
+}
+
+.tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+  transition: color 180ms var(--ease-out);
+}
+
+.tool[aria-pressed='true'] {
+  color: var(--on-solid);
+}
+
+/* The filled capsule slides from tool to tool. */
+.tool__capsule {
+  position: absolute;
+  inset: 3px;
+  border-radius: 13px;
+  background: var(--solid);
+}
+
+.tool__icon {
+  position: relative;
+  display: grid;
+}
+
+.toolbar__rule {
+  width: 1px;
+  height: 22px;
+  margin: 0 5px;
+  background: var(--rule);
+}
+
+.color-dot {
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.color-dot span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.14),
+    0 0 0 2.5px var(--glass-highlight);
+}
+
+.color-dot[aria-expanded='true'] span {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.14),
+    0 0 0 2.5px var(--solid);
+}
+
+.color-dot:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ── Empty-note hint ────────────────────────────────────────────────────── */
+
+.hint {
+  position: absolute;
+  top: 36%;
+  left: 50%;
+  width: min(320px, calc(100% - 64px));
+  translate: -50% -50%;
+  text-align: center;
+  pointer-events: none;
+}
+
+.hint__title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  opacity: 0.8;
+}
+
+.hint__body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* ── Add sheet ──────────────────────────────────────────────────────────── */
+
+.add-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 6px 10px;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    box-shadow 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
+}
+
+.add-tile svg,
+.shape-button svg,
+.action svg {
+  width: 22px;
+  height: 22px;
+}
+
+.add-tile:active {
+  background: var(--well-strong);
+}
+
+.add-tile[aria-pressed='true'],
+.shape-button[aria-pressed='true'] {
+  background: var(--well-strong);
+  box-shadow: inset 0 0 0 1.5px var(--solid);
+  color: var(--text);
+}
+
+.shape-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shape-button {
+  display: grid;
+  place-items: center;
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    box-shadow 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 58px;
+  padding: 8px 6px 6px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.action:active {
+  background: var(--press);
+}
+
+/* ── Focus mode: only the page, and a small pill to bring the controls back ── */
+
+/* The controls set their own opacity as they animate in, so this has to win over it. */
+.chrome--focus > :not(.focus-pill):not(.toasts) {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    visibility 0s linear 200ms;
+}
+
+.focus-pill {
+  position: absolute;
+  top: calc(var(--safe-top) + 8px);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.focus-pill span {
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+/* ── The table bar: one scrolling row of table buttons above the selection bar ── */
+
+.table-bar {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 10px);
+  translate: -50% 0;
+  display: flex;
+  gap: 2px;
+  max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right));
+  padding: 4px;
+  border-radius: 22px;
+}
+
+.table-bar .action {
+  flex: none;
+  min-width: 52px;
+}
+
+/* A table's menu: rows, columns, style or more, just above its bar. */
+.table-pop {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(272px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 18px;
+}
+
+.table-pop__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.table-pop__item svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.table-pop__item span:first-of-type {
+  flex: 1;
+}
+
+.table-pop__item:active {
+  background: var(--press);
+}
+
+.table-pop__item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.table-pop__item--danger {
+  color: var(--danger-ink);
+}
+
+.table-pop__check {
+  position: relative;
+  width: 36px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--well-strong);
+  transition: background 160ms var(--ease-out);
+}
+
+.table-pop__check::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0.55;
+  transition:
+    translate 200ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+
+.table-pop__check[data-on='true'] {
+  background: var(--solid);
+}
+
+.table-pop__check[data-on='true']::after {
+  translate: 14px 0;
+  background: var(--on-solid);
+  opacity: 1;
+}
+
+.table-pop__label {
+  padding: 8px 12px 2px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.table-pop__swatches {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 12px 10px;
+}
+
+.action--on {
+  background: var(--well-strong);
+}
+
+/* ── Paste ──────────────────────────────────────────────────────────────── */
+
+.paste-box {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: calc(var(--safe-top) + 72px);
+  width: min(360px, calc(100vw - 32px));
+  translate: -50% 0;
+  padding: 14px;
+  border-radius: 20px;
+}
+
+.paste-box__hint {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.paste-box__field {
+  min-height: 72px;
+  max-height: 160px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--well);
+  outline: 2px dashed var(--rule);
+  outline-offset: -2px;
+  font-size: 15px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.paste-box__field:focus {
+  outline-color: var(--solid);
+}
+
+.paste-box__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+/* ── New table size ─────────────────────────────────────────────────────── */
+
+.table-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.table-pick__grid {
+  display: grid;
+  gap: 3px;
+}
+
+.table-pick__row {
+  display: flex;
+  gap: 3px;
+}
+
+.table-pick__cell {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--well-strong);
+  cursor: pointer;
+  transition: background 120ms var(--ease-out);
+}
+
+.table-pick__cell[data-on='true'] {
+  background: var(--solid);
+  opacity: 0.75;
+}
+
+.table-pick__size {
+  min-width: 52px;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-dark .table-pop__item--danger {
+  color: var(--danger-ink-dark);
+}
+
+/* ── Class mode: pages ──────────────────────────────────────────────────── */
+
+.rows--sheet {
+  margin: 0;
+}
+
+.row--compact {
+  min-height: 46px;
+  padding-block: 6px;
+}
+
+.page-strip {
+  gap: 10px;
+}
+
+.page-strip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.page-strip__head .sheet__label {
+  margin: 0;
+}
+
+.page-strip__head .soft-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.page-strip__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-strip__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-strip__thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 2px 8px rgb(0 0 0 / 0.12);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.page-strip__item[data-current='true'] .page-strip__thumb {
+  box-shadow:
+    0 0 0 2px var(--solid),
+    0 2px 8px rgb(0 0 0 / 0.12);
+}
+
+.page-strip__picture {
+  width: 100%;
+}
+
+.page-strip__canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.page-strip__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-strip__more {
+  width: 32px;
+  height: 32px;
+}
+
+.page-strip__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--well);
+}
+
+.page-strip__which {
+  flex: 1;
+  padding-left: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.page-strip__actions .action {
+  min-width: 50px;
+}
+
+.page-strip__actions .action:disabled {
+  opacity: 0.35;
+}
+
+.action--danger {
+  color: var(--danger-ink);
+}
+
+.surface-dark .action--danger {
+  color: var(--danger-ink-dark);
+}
+
+.page-strip__arrow {
+  height: 22px;
+  font-size: 18px;
+  line-height: 22px;
+}
+
+.sheet .soft-button svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/*
+ * On pages, the controls along the top sit on a frosted bar of the desk's colour, so the
+ * pages slide under a bar instead of under loose controls.
+ */
+.pages-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar));
+  background: color-mix(in srgb, var(--desk) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 1px 0 var(--rule);
+  pointer-events: none !important;
+}
+
+.chrome--pages .dock--top-left,
+.chrome--pages .dock--top-right,
+.chrome--pages .toolbar {
+  top: calc(var(--safe-top) + var(--gap) * 0.75);
+}
+
+.chrome--focus .pages-bar {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+
+/* ── Zoom writing box ───────────────────────────────────────────────────── */
+
+.zoom-box {
+  --zoom-box-h: min(30vh, 240px);
+  position: absolute;
+  left: calc(var(--safe-left) + 8px);
+  right: calc(var(--safe-right) + 8px);
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 12px);
+  height: var(--zoom-box-h);
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 10px 30px rgb(0 0 0 / 0.22);
+  touch-action: none;
+}
+
+.zoom-box-bar {
+  position: absolute;
+  z-index: 3;
+  right: calc(var(--safe-right) + 16px);
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 12px + min(30vh, 240px) - 22px);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+}
+
+.zoom-box-bar .icon-button {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.zoom-box-bar .icon-button:disabled {
+  opacity: 0.35;
+}
+
+.zoom-box-bar .icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.zoom-box-bar__factor {
+  min-width: 30px;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-box-bar__rule {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--rule);
+}
+
+/* ── Pages panel (roomy screens) ─────────────────────────────────────────── */
+
+.page-panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 10px);
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 12px);
+  right: calc(var(--safe-right) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 116px;
+  padding: 6px 0;
+  border-radius: 20px;
+}
+
+:root[data-hand='left'] .page-panel {
+  right: auto;
+  left: calc(var(--safe-left) + var(--gap));
+}
+
+.page-panel,
+.page-panel-tab {
+  transition: opacity 220ms var(--ease-out);
+}
+
+/* While writing, the pages step back out of the way. */
+.chrome--writing .page-panel,
+.chrome--writing .page-panel-tab {
+  opacity: 0.18;
+  pointer-events: none;
+}
+.page-panel__list {
+  flex: 1;
+  width: 100%;
+  margin: 0;
+  padding: 4px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.page-panel__list li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.page-panel__thumb {
+  display: block;
+  width: 88px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: transparent;
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 2px 6px rgb(0 0 0 / 0.12);
+  cursor: pointer;
+}
+
+.page-panel__list li[data-current='true'] .page-panel__thumb {
+  box-shadow:
+    0 0 0 2px var(--solid),
+    0 2px 6px rgb(0 0 0 / 0.12);
+}
+
+.page-panel__number {
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.page-panel__fold,
+.page-panel__add,
+.page-panel-tab {
+  width: 36px;
+  height: 36px;
+}
+
+.page-panel-tab {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 10px);
+  right: calc(var(--safe-right) + var(--gap));
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  cursor: pointer;
+}
+
+:root[data-hand='left'] .page-panel-tab {
+  right: auto;
+  left: calc(var(--safe-left) + var(--gap));
+}
+
+.page-panel svg,
+.page-panel-tab svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Page header editor ─────────────────────────────────────────────────── */
+
+.header-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.header-editor__field input {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  outline: none;
+}
+
+.header-editor__field input:focus {
+  box-shadow: inset 0 0 0 2px var(--solid);
+}
+
+.header-editor__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-editor__foot > span {
+  flex: 1;
+}
+
+.header-editor__foot .solid-button,
+.header-editor__foot .soft-button {
+  height: 38px;
+  padding: 0 14px;
+}
+
+/* ── Layout (Excalidraw's, in glass) ────────────────────────────────────────
+   Tools along the top in the middle; the menu and title top left; sharing top right;
+   zoom and history bottom left; the page count and help bottom right; the options
+   panel down the left and the pages panel down the right (mirrored for a left hand).
+   On phones the menu joins undo and redo at the bottom left. */
+
+.dock--bottom-right {
+  right: calc(var(--safe-right) + var(--gap));
+  bottom: calc(var(--safe-bottom) + var(--gap));
+}
+
+.bottom-bar {
+  gap: 8px;
+}
+
+.zoom-pill .icon-button {
+  width: 38px;
+}
+
+.zoom-pill .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.zoom-pill__value {
+  min-width: 52px;
+  height: var(--hit);
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-chip,
+.page-count {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.round-button {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+}
+
+.round-button[aria-pressed='true'] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+/* The title beside the menu, top left. */
+.title-name {
+  max-width: min(28vw, 260px);
+  height: var(--hit);
+  padding: 0 14px 0 4px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.title-name__input {
+  width: min(40vw, 240px);
+  height: 34px;
+  margin: 0 6px 0 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--well-strong);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Tools with a menu of their own carry a small caret. */
+.tool__caret {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  display: grid;
+  width: 8px;
+  height: 8px;
+  opacity: 0.6;
+}
+
+.tool__caret svg {
+  width: 8px;
+  height: 8px;
+}
+
+.tool__lock {
+  display: grid;
+  color: var(--text-muted);
+}
+
+.tool__lock[data-on='true'] {
+  color: var(--text);
+}
+
+/* A tool's small menu, just under the toolbar. */
+.tool-fly {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(256px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 18px;
+}
+
+.tool-fly--shapes {
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+  flex-direction: row;
+  width: auto;
+  padding: 5px;
+  gap: 4px;
+}
+
+/* ── Main menu ───────────────────────────────────────────────────────────── */
+
+.main-menu {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 6px);
+  left: calc(var(--safe-left) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(264px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 18px;
+  transform-origin: 0 0;
+}
+
+.main-menu--up {
+  top: auto;
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 6px);
+  transform-origin: 0 100%;
+}
+
+.main-menu__title {
+  display: flex;
+  padding: 0 0 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.main-menu__title .title-name {
+  max-width: 100%;
+  padding-left: 10px;
+}
+
+.main-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.main-menu__item svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.main-menu__item:active,
+.table-pop__item:active {
+  background: var(--press);
+}
+
+.table-pop__item--on {
+  background: var(--well-strong);
+  box-shadow: inset 0 0 0 1.5px var(--solid);
+}
+
+.main-menu__rule {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--rule);
+}
+
+/* Sheets opened from the menu drop from the top left. */
+.sheet--left {
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
+  left: calc(var(--safe-left) + var(--gap));
+  transform-origin: 0 0;
+}
+
+/* ── Properties panel ────────────────────────────────────────────────────── */
+
+.props {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 12px);
+  left: calc(var(--safe-left) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 232px;
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 2 * var(--gap) - 2 * var(--bar) - 24px);
+  padding: 8px 12px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-radius: 20px;
+  transition: opacity 160ms var(--ease-out);
+}
+
+:root[data-hand='left'] .props {
+  left: auto;
+  right: calc(var(--safe-right) + var(--gap));
+}
+
+.props__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-right: -6px;
+}
+
+.props__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.props__close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+}
+
+.props__close svg {
+  width: 17px;
+  height: 17px;
+}
+
+:root[data-hand='left'] .props__close svg {
+  scale: -1 1;
+}
+
+.props__section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.props__label {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.props__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.props .swatches {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px 0;
+}
+
+.props .swatch {
+  width: 26px;
+  height: 26px;
+}
+
+.props .swatch::after {
+  inset: -4px;
+}
+
+.props .swatch-row {
+  flex-wrap: wrap;
+  gap: 9px;
+  min-height: 0;
+  padding: 0 2px;
+}
+
+.props .slider--bare {
+  grid-template-columns: minmax(0, 1fr) 3.4ch;
+  gap: 8px;
+  margin-top: -4px;
+}
+
+.props .slider__track,
+.props .slider input,
+.props .slider input::-webkit-slider-runnable-track {
+  height: 30px;
+}
+
+.props .slider input::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: 5px;
+}
+
+.props .slider input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+}
+
+.props .slider__wedge {
+  height: 10px;
+}
+
+.props .segmented button {
+  height: 32px;
+  font-size: 13px;
+}
+
+.props__favourites {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.props__favourites .favourite {
+  height: 36px;
+  border-radius: 10px;
+}
+
+.favourite[data-replacing='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--solid);
+}
+
+.props .table-pick {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.props .table-pick__cell {
+  width: 21px;
+  height: 18px;
+}
+
+.props-tab {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 12px);
+  left: calc(var(--safe-left) + var(--gap));
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  cursor: pointer;
+}
+
+:root[data-hand='left'] .props-tab {
+  left: auto;
+  right: calc(var(--safe-right) + var(--gap));
+}
+
+.props-tab svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── Phones: a full-width toolbar at the top, the menu at the bottom ─────── */
+
+.chrome--compact .toolbar {
+  padding: 2px;
+  gap: 0;
+}
+
+.chrome--compact .tool {
+  width: 38px;
+  height: 42px;
+}
+
+@media (max-width: 380px) {
+  .chrome--compact .tool {
+    width: 35px;
+  }
+}
+
+.chrome--compact .sheet--left,
+.chrome--compact .sheet--top {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  transform-origin: 50% 0;
+}
+
+.chrome--compact .props {
+  width: min(256px, calc(100% - 2 * var(--gap)));
+}
+
+/* ── Keys: small letters on the tools, where there is a keyboard ────────── */
+
+/* Inside the selected tool's rounded capsule (inset 3px, corners 13px), clear of its curve. */
+.tool__key {
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  display: none;
+  font-size: 8.5px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.tool[aria-pressed='true'] .tool__key {
+  color: var(--on-solid);
+  opacity: 0.7;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tool__key {
+    display: block;
+  }
+}
+
+.table-pop__key,
+.context-menu__item kbd {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+/* ── Context menu ────────────────────────────────────────────────────────── */
+
+.context-menu {
+  --glass-tint: var(--glass-tint-dense);
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 232px;
+  padding: 5px;
+  border-radius: 16px;
+  transform-origin: 0 0;
+}
+
+.context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.context-menu__item svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.context-menu__item:active {
+  background: var(--press);
+}
+
+.context-menu__item--danger {
+  color: var(--danger-ink);
+}
+
+.surface-dark .context-menu__item--danger {
+  color: var(--danger-ink-dark);
+}
+
+.context-menu__rule {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--rule);
+}
+
+/* Touch screens get roomier rows. */
+@media (pointer: coarse) {
+  .context-menu__item {
+    min-height: 44px;
+    font-size: 14.5px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .context-menu__item:hover {
+    background: var(--well-strong);
+  }
+}
+
+/* ── Keyboard shortcuts ──────────────────────────────────────────────────── */
+
+.shortcuts-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.18);
+}
+
+.shortcuts {
+  --glass-tint: var(--glass-tint-dense);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(880px, 100%);
+  max-height: min(720px, 100%);
+  padding: 16px 18px 18px;
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+.shortcuts__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shortcuts__head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.shortcuts__head .soft-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+}
+
+.shortcuts__head .soft-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.shortcuts__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 6px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shortcuts__group h3 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.shortcuts__group dl {
+  margin: 0;
+}
+
+.shortcuts__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.shortcuts__row dd {
+  margin: 0;
+  text-align: right;
+}
+
+.shortcuts__row kbd {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ── Colour picker: shades, hex, dropper, recent ─────────────────────────── */
+
+.color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--well);
+}
+
+.color-picker__shades {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.color-picker__shade {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  cursor: pointer;
+}
+
+.color-picker__shade[aria-checked='true'] {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.12),
+    0 0 0 2px var(--solid);
+}
+
+.color-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-picker__hex {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--well-strong);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.color-picker__hex input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.props .swatch--small,
+.color-picker .swatch {
+  width: 26px;
+  height: 26px;
+}
+
+.color-picker__recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Two choices side by side in one section (across and down). */
+.props__pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+/* ── Formatting while typing ─────────────────────────────────────────────── */
+
+.format-bar {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
+  translate: -50% 0;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+}
+
+.chrome--pages .format-bar {
+  top: calc(var(--safe-top) + var(--gap) * 1.5 + var(--bar) + 8px);
+}
+
+.mark-icon {
+  font-size: 16px;
+  line-height: 1;
+  color: inherit;
+}
+
+.table-bar .mark-icon {
+  font-size: 18px;
+}
+
+/* ── Frames ──────────────────────────────────────────────────────────────── */
+
+.props__input {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--well-strong);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.props__input:focus {
+  box-shadow: inset 0 0 0 2px var(--solid);
+}
+
+.frame-panel .page-panel__number {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.frame-panel__order {
+  display: flex;
+  gap: 2px;
+}
+
+.frame-panel__order .icon-button {
+  width: 26px;
+  height: 22px;
+  font-size: 12px;
+}
+
+/* ── The menu's background and pattern, chosen in place ─────────────────── */
+
+.main-menu__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.main-menu__label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.main-menu__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.main-menu__paper {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
+  cursor: pointer;
+}
+
+.main-menu__paper[aria-checked='true'] {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.14),
+    0 0 0 2px var(--glass-tint-dense),
+    0 0 0 3.5px var(--solid);
+}
+
+.main-menu__paper.pattern {
+  background-size: 7px 7px;
+}
+
+/* ── Editor: back and title ─────────────────────────────────────────────── */
+
+.title-pill {
+  max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right) - 242px);
+  padding-right: 6px;
+}
+
+.title-pill .icon-button {
+  flex: none;
+}
+
+.title-pill__name {
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 10px 0 2px;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.title-pill input {
+  width: min(46vw, 220px);
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--well-strong);
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+}
+
+.zoom-badge--second {
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 8px);
+}
+
+.debug-hud--second {
+  top: calc(var(--safe-top) + var(--gap) + var(--bar) + 54px);
+}
+
+/* ── Controls step aside for the pen ────────────────────────────────────── */
+
+.toolbar,
+.dock,
+.props {
+  transition: opacity 160ms var(--ease-out);
+}
+
+/* Set while a stroke passes underneath; inline animation styles must not win. */
+.is-under {
+  opacity: 0.16 !important;
+  pointer-events: none;
+}
+
+/* ── Favourite pens ─────────────────────────────────────────────────────── */
+
+.favourites {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.favourite {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px dashed var(--rule);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.favourite:has(canvas) {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--well);
+}
+
+.favourite:active {
+  background: var(--well-strong);
+}
+
+.favourite svg {
+  width: 18px;
+  height: 18px;
+}
+
+.favourite canvas {
+  max-width: 100%;
+}
+
+/* ── Left-handed: side controls sit on the right ────────────────────────── */
+
+@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
+  [data-hand='left'] .toolbar {
+    left: auto;
+    right: calc(var(--safe-right) + var(--gap));
+  }
+
+  [data-hand='left'] .sheet--tools,
+  [data-hand='left'] .selection-bar {
+    left: auto;
+    right: calc(var(--safe-right) + var(--gap) + var(--bar) + 10px);
+    transform-origin: 100% 50%;
+  }
+
+  /* The top-right group would sit over the toolbar, so the two top groups swap sides. */
+  [data-hand='left'] .dock--top-right {
+    right: auto;
+    left: calc(var(--safe-left) + var(--gap));
+  }
+
+  [data-hand='left'] .dock--top-left {
+    left: auto;
+    right: calc(var(--safe-right) + var(--gap));
+  }
+
+  [data-hand='left'] .sheet--top {
+    right: auto;
+    left: calc(var(--safe-left) + var(--gap));
+    transform-origin: 0 0;
+  }
+}
+
+/* Long labels must shrink inside a list of rows, not widen it. */
+.rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sheet__label {
+  margin: 4px 6px -4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.row__label:has(small) {
+  white-space: normal;
+}
+
+.row__label small {
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* A small box for typing My words in Settings. */
+.my-words {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--well);
+  font-size: 15px;
+  line-height: 1.4;
+  resize: vertical;
+}

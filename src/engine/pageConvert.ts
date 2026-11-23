@@ -4,9 +4,9 @@
  */
 
 import { applyToPoint, transformElement, type Similarity } from './elements';
-import { boundsOf, unionBounds } from './geometry';
+import { unionBounds } from './geometry';
 import { MM, pageGuides, pageRect, type PageSetup } from './pageSetup';
-import type { Bounds, SceneElement } from './types';
+import type { SceneElement } from './types';
 
 /** What moves together: a table with the handwriting in its cells, or one element. */
 function units(elements: readonly SceneElement[]): SceneElement[][] {
@@ -33,7 +33,10 @@ function units(elements: readonly SceneElement[]): SceneElement[][] {
  * moves on with it, so nothing is cut and nothing overlaps more than it did. Something
  * taller than a page is shrunk to fit one.
  */
-export function layOntoPages(elements: readonly SceneElement[], setup: PageSetup): { elements: SceneElement[]; pages: number } {
+export function layOntoPages(
+  elements: readonly SceneElement[],
+  setup: PageSetup,
+): { elements: SceneElement[]; pages: number } {
   const all = unionBounds(elements);
   if (!all) return { elements: [], pages: Math.max(1, setup.minPages) };
   const g = pageGuides(setup);
@@ -93,9 +96,4 @@ export function layOntoPages(elements: readonly SceneElement[], setup: PageSetup
     lastPage = Math.max(lastPage, slot);
   }
   return { elements: elements.map((el) => placed.get(el.id) ?? el), pages: Math.max(setup.minPages, lastPage + 1) };
-}
-
-/** The bounds of each element, for tests and checks. */
-export function boundsList(elements: readonly SceneElement[]): Bounds[] {
-  return elements.map(boundsOf);
 }

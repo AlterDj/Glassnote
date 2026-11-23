@@ -101,8 +101,15 @@ function computeLayout(el: TableElement, measure: Measure): TableLayout {
       const rs = Math.max(1, Math.min(cell.span?.[0] ?? 1, nRows - r));
       const width = colX[c + cs] - colX[c] - pad * 2;
       const wrapAt = Math.max(width, el.fontSize);
-      const rich = cell.text && cell.marks ? layoutRich(cell.text, cell.marks, el.fontSize, measure, cellStyle(el, r, c), wrapAt) : undefined;
-      const lines = rich ? rich.map((l) => l.text) : cell.text ? wrapText(cell.text, wrapAt, el.fontSize, measure, cellStyle(el, r, c)) : [''];
+      const rich =
+        cell.text && cell.marks
+          ? layoutRich(cell.text, cell.marks, el.fontSize, measure, cellStyle(el, r, c), wrapAt)
+          : undefined;
+      const lines = rich
+        ? rich.map((l) => l.text)
+        : cell.text
+          ? wrapText(cell.text, wrapAt, el.fontSize, measure, cellStyle(el, r, c))
+          : [''];
       row.push({ lines, rich, cols: cs, rows: rs, covered: false });
       const height = lines.length * lineH + pad * 2;
       if (rs === 1) need[r] = Math.max(need[r], height);

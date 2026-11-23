@@ -45,7 +45,15 @@ function circlePath(cx: number, cy: number, rx: number, ry: number, tilt = 0): [
 
 describe('hold-to-snap recogniser', () => {
   it('straightens a wobbly line and keeps its ends', () => {
-    const g = recognizeShape(trace([[10, 10], [210, 60]], false))!;
+    const g = recognizeShape(
+      trace(
+        [
+          [10, 10],
+          [210, 60],
+        ],
+        false,
+      ),
+    )!;
     expect(g.kind).toBe('line');
     expect(g.w).toBeGreaterThan(195);
     expect(g.cx).toBeCloseTo(110, -1);
@@ -53,13 +61,31 @@ describe('hold-to-snap recogniser', () => {
   });
 
   it('levels a line that is nearly horizontal', () => {
-    const g = recognizeShape(trace([[0, 100], [200, 104]], false))!;
+    const g = recognizeShape(
+      trace(
+        [
+          [0, 100],
+          [200, 104],
+        ],
+        false,
+      ),
+    )!;
     expect(g.kind).toBe('line');
     expect(g.rotation).toBe(0);
   });
 
   it('recognises a rectangle and squares it up', () => {
-    const g = recognizeShape(trace([[20, 20], [220, 26], [216, 126], [18, 120]], true))!;
+    const g = recognizeShape(
+      trace(
+        [
+          [20, 20],
+          [220, 26],
+          [216, 126],
+          [18, 120],
+        ],
+        true,
+      ),
+    )!;
     expect(g.kind).toBe('rect');
     expect(g.rotation).toBe(0);
     expect(g.w).toBeGreaterThan(185);
@@ -74,9 +100,7 @@ describe('hold-to-snap recogniser', () => {
       100 + x * Math.cos(a) - y * Math.sin(a),
       100 + x * Math.sin(a) + y * Math.cos(a),
     ];
-    const g = recognizeShape(
-      trace([corner(-90, -40), corner(90, -40), corner(90, 40), corner(-90, 40)], true),
-    )!;
+    const g = recognizeShape(trace([corner(-90, -40), corner(90, -40), corner(90, 40), corner(-90, 40)], true))!;
     expect(g.kind).toBe('rect');
     expect(g.rotation / DEG).toBeCloseTo(30, 0);
   });
@@ -96,7 +120,16 @@ describe('hold-to-snap recogniser', () => {
   });
 
   it('recognises a triangle with its base at the bottom and its point at the top', () => {
-    const g = recognizeShape(trace([[20, 180], [220, 184], [120, 30]], true))!;
+    const g = recognizeShape(
+      trace(
+        [
+          [20, 180],
+          [220, 184],
+          [120, 30],
+        ],
+        true,
+      ),
+    )!;
     expect(g.kind).toBe('triangle');
     expect(g.rotation).toBe(0);
     expect(g.apex).toBe(0.5);
@@ -108,7 +141,16 @@ describe('hold-to-snap recogniser', () => {
   });
 
   it('keeps a lopsided triangle lopsided', () => {
-    const g = recognizeShape(trace([[20, 180], [220, 180], [60, 40]], true))!;
+    const g = recognizeShape(
+      trace(
+        [
+          [20, 180],
+          [220, 180],
+          [60, 40],
+        ],
+        true,
+      ),
+    )!;
     expect(g.kind).toBe('triangle');
     expect(g.apex).toBeLessThan(0.35);
   });
@@ -117,7 +159,18 @@ describe('hold-to-snap recogniser', () => {
     const wave: [number, number][] = [];
     for (let i = 0; i <= 40; i++) wave.push([i * 6, 100 + Math.sin(i / 3) * 30]);
     expect(recognizeShape(trace(wave, false, 0))).toBeNull();
-    expect(recognizeShape(trace([[0, 0], [100, 0], [100, 100]], false))).toBeNull();
+    expect(
+      recognizeShape(
+        trace(
+          [
+            [0, 0],
+            [100, 0],
+            [100, 100],
+          ],
+          false,
+        ),
+      ),
+    ).toBeNull();
   });
 });
 
@@ -162,8 +215,16 @@ describe('transforms', () => {
     expect(s.size).toBe(6);
 
     const text: TextElement = {
-      id: 't', type: 'text', cx: 100, cy: 100, w: 50, h: 20, rotation: 0,
-      text: 'hi', color: 'ink', fontSize: 16,
+      id: 't',
+      type: 'text',
+      cx: 100,
+      cy: 100,
+      w: 50,
+      h: 20,
+      rotation: 0,
+      text: 'hi',
+      color: 'ink',
+      fontSize: 16,
     };
     const big = transformElement(text, twice) as TextElement;
     expect(big.fontSize).toBe(32);
@@ -268,12 +329,7 @@ describe('text layout', () => {
   const measure: Measure = (text, size) => text.length * size * 0.5;
 
   it('wraps on spaces and keeps blank lines', () => {
-    expect(wrapText('one two three\n\nfour', 40, 10, measure)).toEqual([
-      'one two',
-      'three',
-      '',
-      'four',
-    ]);
+    expect(wrapText('one two three\n\nfour', 40, 10, measure)).toEqual(['one two', 'three', '', 'four']);
   });
 
   it('breaks a word that is too long for the line', () => {
@@ -304,7 +360,15 @@ describe('text layout', () => {
 
 describe('history of changes to an element', () => {
   const sticky = (text: string): StickyElement => ({
-    id: 'n', type: 'sticky', cx: 0, cy: 0, w: 168, h: 168, rotation: 0, text, color: '#ffe27a',
+    id: 'n',
+    type: 'sticky',
+    cx: 0,
+    cy: 0,
+    w: 168,
+    h: 168,
+    rotation: 0,
+    text,
+    color: '#ffe27a',
   });
 
   it('undoes and redoes an edit in place', () => {
