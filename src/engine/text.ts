@@ -24,9 +24,6 @@ export const styleOf = (el: { font?: TextFont; weight?: number }): TextStyle => 
   weight: el.weight ?? DEFAULT_TEXT_STYLE.weight,
 });
 
-export const FONT_FAMILY = TEXT_FONTS.sans.family;
-export const FONT_WEIGHT = DEFAULT_TEXT_STYLE.weight;
-
 export const STICKY_SIZE = 168;
 export const STICKY_PAD = 14;
 const STICKY_FONT_MAX = 22;

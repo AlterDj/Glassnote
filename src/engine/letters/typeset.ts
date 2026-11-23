@@ -37,10 +37,6 @@ export function setMyHandwriting(table: FontTable | null): void {
   slants.delete('mine');
 }
 
-export function hasMyHandwriting(): boolean {
-  return mine !== null;
-}
-
 /** Points along each line are this far apart, in world units, so ink draws smoothly. */
 const STEP = 1.5;
 

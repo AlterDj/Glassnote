@@ -4,7 +4,7 @@
  * say which stretches of it carry which styles.
  */
 
-import { LINE_HEIGHT, wrapText, type Measure, type TextStyle } from './textWrap';
+import { wrapText, type Measure, type TextStyle } from './textWrap';
 
 export type MarkKey = 'b' | 'i' | 'u' | 's';
 export const MARK_KEYS: MarkKey[] = ['b', 'i', 'u', 's'];
@@ -215,11 +215,6 @@ export function layoutRich(
     start = end + 1;
   }
   return lines;
-}
-
-/** The size of styled text laid out: its widest line, and its lines' height. */
-export function richBox(lines: RichLine[], fontSize: number): { w: number; h: number } {
-  return { w: Math.max(0, ...lines.map((l) => l.w)), h: Math.max(1, lines.length) * fontSize * LINE_HEIGHT };
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
