@@ -56,7 +56,7 @@ export interface FavouritePen {
 
 export const FAVOURITE_SLOTS = 3;
 
-interface ToolsState {
+export interface ToolsState {
   active: ActiveTool;
   /** The tool to return to after placing a note or text box. */
   previous: Exclude<ActiveTool, 'add'>;
