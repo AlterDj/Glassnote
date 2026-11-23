@@ -2,16 +2,9 @@
 
 import { isDarkColor } from './types';
 import { layoutRich, type RichLine, type TextMark } from './richText';
+import { LINE_HEIGHT, type Measure, type TextFont, type TextStyle } from './textWrap';
 
-export type TextFont = 'sans' | 'mono' | 'hand';
-
-/** How typed text looks: its font and how bold. */
-export interface TextStyle {
-  font: TextFont;
-  weight: number;
-  /** Slanted (italic pieces of rich text). */
-  italic?: boolean;
-}
+export { LINE_HEIGHT, wrapText, type Measure, type TextFont, type TextStyle } from './textWrap';
 
 /**
  * The three typed fonts, all bundled so they work offline. `scale` evens out how large
@@ -33,7 +26,6 @@ export const styleOf = (el: { font?: TextFont; weight?: number }): TextStyle => 
 
 export const FONT_FAMILY = TEXT_FONTS.sans.family;
 export const FONT_WEIGHT = DEFAULT_TEXT_STYLE.weight;
-export const LINE_HEIGHT = 1.3;
 
 export const STICKY_SIZE = 168;
 export const STICKY_PAD = 14;
@@ -46,9 +38,6 @@ export const drawnSize = (fontSize: number, style: TextStyle = DEFAULT_TEXT_STYL
 
 export const fontFor = (fontSize: number, style: TextStyle = DEFAULT_TEXT_STYLE) =>
   `${style.italic ? 'italic ' : ''}${style.weight} ${drawnSize(fontSize, style)}px ${TEXT_FONTS[style.font].family}`;
-
-/** Width of one line of text at a font size, in the same units as the font size. */
-export type Measure = (text: string, fontSize: number, style?: TextStyle) => number;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
@@ -78,35 +67,6 @@ export const measureGeneration = () => generation;
 export function forgetMeasurements(): void {
   measured.clear();
   generation++;
-}
-
-/** Break text into lines no wider than `maxWidth`, splitting words only when one cannot fit. */
-export function wrapText(text: string, maxWidth: number, fontSize: number, measure: Measure, style?: TextStyle) {
-  const lines: string[] = [];
-  for (const paragraph of text.split('\n')) {
-    let line = '';
-    for (const word of paragraph.split(' ')) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (measure(candidate, fontSize, style) <= maxWidth) {
-        line = candidate;
-        continue;
-      }
-      if (line) lines.push(line);
-      // The word alone may still be too wide: break it character by character.
-      let piece = '';
-      for (const ch of word) {
-        if (piece && measure(piece + ch, fontSize, style) > maxWidth) {
-          lines.push(piece);
-          piece = ch;
-        } else {
-          piece += ch;
-        }
-      }
-      line = piece;
-    }
-    lines.push(line);
-  }
-  return lines;
 }
 
 /** How large a note's writing is drawn: its own scale, or (older notes) its width over the standard. */
