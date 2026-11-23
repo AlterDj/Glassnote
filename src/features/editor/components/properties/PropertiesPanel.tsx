@@ -13,7 +13,8 @@ import type {
   StickySize,
   TextAlign,
 } from '@/engine/types';
-import { FontGlyph, SizeGlyph, SizeSlider, StrokeSample, Swatches } from '../inkControls';
+import { SizeSlider } from '@/components/ui/SizeSlider';
+import { FontGlyph, SizeGlyph, StrokeSample, Swatches } from '../inkControls';
 import { IconAction, IconChoice, IconToggle, type IconOption } from '@/components/ui/IconButtons';
 import { Segmented } from '@/components/ui/Segmented';
 import { SPRING } from '@/components/ui/motion';

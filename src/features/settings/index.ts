@@ -1,5 +1,6 @@
 /** The person's settings, kept on this device. */
 export { PenTest } from './components/PenTest';
+export { SettingsPanel } from './components/SettingsPanel';
 export {
   BARREL_ACTIONS,
   EFFECTS,
