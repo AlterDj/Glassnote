@@ -7,10 +7,9 @@ import {
   useSettings,
 } from '../settings';
 import { LettersIcon } from '@/components/ui/icons';
-import { Segmented } from '@/components/ui/Segmented';
+import { Row, Segmented, SwitchRow } from '@/components/ui';
 import type { LetterStyle } from '@/engine/letters/typeset';
 import { useHandwriting } from '@/features/handwriting';
-import { Row, SwitchRow } from '@/components/ui/Row';
 
 /** Neat handwriting, Write as letters and its options, and My words. */
 export function WritingSettings({ onHandwriting }: { onHandwriting(): void }) {
@@ -75,7 +74,7 @@ export function WritingSettings({ onHandwriting }: { onHandwriting(): void }) {
           <textarea
             className="field my-words"
             rows={2}
-            placeholder="Dhruv, Glassnote, …"
+            placeholder="Anna, Glassnote, …"
             aria-label="My words: names and words to keep exactly as spelled"
             spellCheck={false}
             value={s.myWords}

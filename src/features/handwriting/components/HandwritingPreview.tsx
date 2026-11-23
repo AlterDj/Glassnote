@@ -4,7 +4,7 @@ import { typesetWord } from '@/engine/letters/typeset';
 import type { Handwriting } from '@/lib/storage/handwriting';
 
 /** The line shown in the person's own letters. */
-const PREVIEW_TEXT = 'Hallo Dhruv, wie geht es?';
+const PREVIEW_TEXT = 'Hallo Anna, wie geht es?';
 
 /** A line in the person's own letters, so they can see the result as they go. */
 export function HandwritingPreview({ table }: { table: Handwriting | null }) {
