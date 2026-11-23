@@ -8,5 +8,6 @@ export { Modal } from './Modal';
 export { SPRING } from './motion';
 export { Row, SwitchRow } from './Row';
 export { Segmented } from './Segmented';
+export { SizeSlider } from './SizeSlider';
 export { Sheet, SheetForm, type SheetAnchor } from './Sheet';
 export { TooltipLayer } from './Tooltip';

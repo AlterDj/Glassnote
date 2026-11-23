@@ -6,7 +6,7 @@ import { PlusIcon } from '@/components/ui/icons';
 import { HandoffPanel, type OpenedLink, ReceivePanel } from '@/features/handoff';
 import { HandwritingSetup } from '@/features/handwriting';
 import { clearFarewell, JoinPanel, useLive } from '@/features/live';
-import { useSettings } from '@/features/settings';
+import { SettingsPanel, useSettings } from '@/features/settings';
 import { Tutorial } from '@/features/tutorial';
 import {
   copyNoteAs,
@@ -35,7 +35,6 @@ import { NameForm } from './NameForm';
 import { newPageOptions, NewNotePanel } from './NewNotePanel';
 import { NoteGrid } from './NoteGrid';
 import { NoteMenu } from './NoteMenu';
-import { SettingsPanel } from './SettingsPanel';
 import { SortSheet } from './SortSheet';
 
 interface LibraryProps {
