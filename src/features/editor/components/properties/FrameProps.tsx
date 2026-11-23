@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Engine } from '@/engine/engine';
-import { IconAction } from '@/components/ui/IconButtons';
+import { IconAction } from '@/components/ui';
 import { DuplicateIcon, LockIcon, ShareIcon, TrashIcon } from '@/components/ui/icons';
 import { UngroupIcon } from './styleIcons';
 import { Section } from './rows';

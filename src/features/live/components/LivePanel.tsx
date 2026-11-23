@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/components/ui';
 import { Guest, Host, liveBoard, useLive, type Keep, type Rights } from '../session';
 import { InviteCard } from './InviteCard';
 import { InviteForm } from './InviteForm';

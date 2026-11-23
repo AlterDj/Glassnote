@@ -1,5 +1,4 @@
-import { Modal } from '@/components/ui/Modal';
-import { Row } from '@/components/ui/Row';
+import { Modal, Row } from '@/components/ui';
 import {
   FolderIcon,
   HandoffIcon,

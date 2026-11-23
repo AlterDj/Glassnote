@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { type Folder } from '@/lib/storage/db';
 import { RenameIcon, TrashIcon } from '@/components/ui/icons';
-import { Modal } from '@/components/ui/Modal';
-import { Row } from '@/components/ui/Row';
+import { Modal, Row } from '@/components/ui';
 import { NameForm } from './NameForm';
 
 export function FolderMenu({

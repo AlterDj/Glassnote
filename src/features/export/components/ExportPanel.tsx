@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/Button';
-import { Segmented } from '@/components/ui/Segmented';
+import { Button, Segmented } from '@/components/ui';
 import { SaveIcon, ShareIcon } from '@/components/ui/icons';
 import { FORMATS, type ExportFormat } from '../exportNote';
 import { useExport, type ExportChoice, type ExportSource } from '../hooks/useExport';

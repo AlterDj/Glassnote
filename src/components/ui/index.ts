@@ -5,7 +5,6 @@
 export { Button, type ButtonVariant } from './Button';
 export { IconAction, IconChoice, IconToggle, type IconOption } from './IconButtons';
 export { Modal } from './Modal';
-export { SPRING } from './motion';
 export { Row, SwitchRow } from './Row';
 export { Segmented } from './Segmented';
 export { SizeSlider } from './SizeSlider';

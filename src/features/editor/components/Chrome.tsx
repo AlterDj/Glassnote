@@ -5,7 +5,7 @@ import { isDarkColor, type Paper } from '@/engine/types';
 import { backdropColor } from '@/engine/pageSetup';
 import { TABLE_FILE_TYPES } from '@/features/import';
 import { SPRING } from '@/components/ui/motion';
-import { TooltipLayer } from '@/components/ui/Tooltip';
+import { TooltipLayer } from '@/components/ui';
 import { PaletteIcon, ShareIcon } from '@/components/ui/icons';
 import { addImage, firstImage } from '../images';
 import { useCompact, useRoomy } from '@/hooks/layout';

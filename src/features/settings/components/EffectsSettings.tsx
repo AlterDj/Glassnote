@@ -1,6 +1,5 @@
 import { EFFECTS, type EffectsSetting, useSettings } from '../settings';
-import { Segmented } from '@/components/ui/Segmented';
-import { SwitchRow } from '@/components/ui/Row';
+import { Segmented, SwitchRow } from '@/components/ui';
 
 /** Glass and animations, and the touch readout. */
 export function EffectsSettings() {

@@ -1,7 +1,7 @@
 import { STICKY_TEXT_SIZES, TEXT_FONTS, type TextFont } from '@/engine/text';
 import type { Arrowhead, PenKind, SceneElement, StickySize } from '@/engine/types';
 import { FontGlyph } from '../inkControls';
-import { type IconOption } from '@/components/ui/IconButtons';
+import { type IconOption } from '@/components/ui';
 import { AddKindIcon } from '@/components/ui/icons';
 import type { AlignHow } from '@/engine/arrange';
 import { SHAPE_KINDS, TEXT_FONT_OPTIONS, TEXT_SIZES, TEXT_WEIGHTS, type AddKind } from '../../tools';

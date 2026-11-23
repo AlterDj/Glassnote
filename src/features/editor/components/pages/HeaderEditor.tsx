@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Engine } from '@/engine/engine';
 import { headerDate } from '@/engine/pageSetup';
-import { SheetForm } from '@/components/ui/Sheet';
+import { SheetForm } from '@/components/ui';
 
 /** Changing what a page's header says: its topic and its date. */
 export function HeaderEditor({ engine, page, onClose }: { engine: Engine; page: number; onClose(): void }) {

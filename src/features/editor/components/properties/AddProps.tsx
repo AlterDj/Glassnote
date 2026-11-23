@@ -1,6 +1,5 @@
 import type { ShapeStyle, StickySize, TextAlign } from '@/engine/types';
-import { SizeSlider } from '@/components/ui/SizeSlider';
-import { IconChoice } from '@/components/ui/IconButtons';
+import { IconChoice, SizeSlider } from '@/components/ui';
 import { TableSizePicker } from '../EditorSheets';
 import { isShapeKind, useTools } from '../../tools';
 import { SHAPE_OPTIONS } from './options';

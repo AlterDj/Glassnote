@@ -1,8 +1,7 @@
 import { useSettings } from '../settings';
 import { PAGE_SIZE_OPTIONS } from '@/constants/pageOptions';
 import { type PageSize } from '@/engine/pageSetup';
-import { Segmented } from '@/components/ui/Segmented';
-import { SwitchRow } from '@/components/ui/Row';
+import { Segmented, SwitchRow } from '@/components/ui';
 
 /** New notes: canvas or pages, their page size, and the left-handed layout. */
 export function NewNoteSettings() {
