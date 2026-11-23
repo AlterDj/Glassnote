@@ -303,7 +303,7 @@ function Tables() {
           Plan
         </text>
         <text x="108" y="63" className="tut-type tut-type--small">
-          Marek
+          Sam
         </text>
         <text x="164" y="63" className="tut-type tut-type--small">
           ☑
