@@ -9,7 +9,7 @@ import {
 import { type Orientation, type PageFlow, type PageSize, type PageTemplate } from '@/engine/pageSetup';
 import { useState } from 'react';
 import { CanvasIcon, PagesIcon } from '@/components/ui/icons';
-import { Segmented } from '@/components/ui/Segmented';
+import { Segmented } from '@/components/ui';
 
 /** The page choices for a new note (or a copy as pages), as last chosen. */
 export function newPageOptions() {

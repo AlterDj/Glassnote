@@ -1,5 +1,4 @@
-import { Row } from '@/components/ui/Row';
-import { Sheet } from '@/components/ui/Sheet';
+import { Row, Sheet } from '@/components/ui';
 import { ImageIcon, NoteFileIcon, PasteIcon, PdfIcon, TableIcon } from '@/components/ui/icons';
 
 export interface ImportSheetProps {

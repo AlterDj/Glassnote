@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { Engine, SelectionInfo } from '@/engine/engine';
 import { activePages } from '@/engine/pageSetup';
 import type { Paper } from '@/engine/types';
-import { Sheet } from '@/components/ui/Sheet';
+import { Sheet } from '@/components/ui';
 import { ExportPanel } from '@/features/export';
 import { PaperSheet } from './EditorSheets';
 import { ImportSheet, type ImportSheetProps } from './ImportSheet';

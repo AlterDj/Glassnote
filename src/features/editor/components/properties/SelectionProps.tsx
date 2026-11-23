@@ -1,6 +1,6 @@
 import type { Engine, SelectionInfo } from '@/engine/engine';
 import type { SceneElement } from '@/engine/types';
-import { IconAction } from '@/components/ui/IconButtons';
+import { IconAction } from '@/components/ui';
 import {
   BackIcon,
   BackwardIcon,

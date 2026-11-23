@@ -2,7 +2,7 @@ import { PENS } from '@/engine/pens';
 import { type TextFont } from '@/engine/text';
 import type { Arrowhead, Dash, FillStyle, PenKind, StickySize, TextAlign } from '@/engine/types';
 import { FontGlyph } from '../inkControls';
-import { IconChoice, IconToggle } from '@/components/ui/IconButtons';
+import { IconChoice, IconToggle } from '@/components/ui';
 import { PenIcon } from '@/components/ui/icons';
 import { FILL_COLORS, INK_COLORS, STICKY_COLORS } from '@/constants/palettes';
 import {

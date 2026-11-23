@@ -8,8 +8,7 @@ import {
   removeSamples,
   sampleToGlyph,
 } from '@/lib/storage/handwriting';
-import { Button } from '@/components/ui/Button';
-import { Segmented } from '@/components/ui/Segmented';
+import { Button, Segmented } from '@/components/ui';
 import { SPRING } from '@/components/ui/motion';
 import { useHandwriting } from '../state';
 import { useLetterPad } from '../hooks/useLetterPad';

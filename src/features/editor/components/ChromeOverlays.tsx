@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Sheet } from '@/components/ui/Sheet';
+import { Sheet } from '@/components/ui';
 import { HandoffPanel } from '@/features/handoff';
 import { LivePanel } from '@/features/live';
 import { useSettings } from '@/features/settings';

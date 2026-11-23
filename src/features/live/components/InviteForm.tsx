@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/Button';
-import { Segmented } from '@/components/ui/Segmented';
+import { Button, Segmented } from '@/components/ui';
 import { useSettings } from '@/features/settings';
 import type { Host, Keep, Rights } from '../session';
 

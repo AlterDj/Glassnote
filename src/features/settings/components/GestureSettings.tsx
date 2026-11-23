@@ -1,6 +1,6 @@
 import { useSettings } from '../settings';
 import { TutorialIcon } from '@/components/ui/icons';
-import { Row, SwitchRow } from '@/components/ui/Row';
+import { Row, SwitchRow } from '@/components/ui';
 
 /** The finger gestures, and a way to the tutorial. */
 export function GestureSettings({ onTutorial }: { onTutorial(): void }) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Segmented } from '@/components/ui/Segmented';
+import { Segmented } from '@/components/ui';
 import type { Status } from '../link';
 import { CodeField } from './CodeField';
 import { Foot, moving, StatusLine } from './HandoffStatus';

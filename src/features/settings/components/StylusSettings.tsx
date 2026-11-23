@@ -2,10 +2,8 @@ import { BARREL_ACTIONS, PALM_LEVELS, type PalmLevel, useSettings } from '../set
 import { PenTest } from './PenTest';
 import { LIFT_MAX } from '@/engine/input/pen';
 import { CloseIcon } from '@/components/ui/icons';
-import { SizeSlider } from '@/components/ui/SizeSlider';
-import { Segmented } from '@/components/ui/Segmented';
+import { Row, Segmented, SizeSlider, SwitchRow } from '@/components/ui';
 import type { BarrelAction } from '@/engine/engine';
-import { Row, SwitchRow } from '@/components/ui/Row';
 import { InputCheck } from './InputCheck';
 
 /** The active pen: pen mode, how hard it must press, its side button, and palm rejection. */

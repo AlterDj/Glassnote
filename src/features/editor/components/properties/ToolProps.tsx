@@ -2,8 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import type { Engine } from '@/engine/engine';
 import { PENS } from '@/engine/pens';
 import { StrokeSample } from '../inkControls';
-import { IconChoice, IconToggle } from '@/components/ui/IconButtons';
-import { Segmented } from '@/components/ui/Segmented';
+import { IconChoice, IconToggle, Segmented } from '@/components/ui';
 import {
   LettersIcon,
   NeatIcon,

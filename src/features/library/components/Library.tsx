@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal } from '@/components/ui/Modal';
+import { Modal } from '@/components/ui';
 import { SPRING } from '@/components/ui/motion';
 import { PlusIcon } from '@/components/ui/icons';
 import { HandoffPanel, type OpenedLink, ReceivePanel } from '@/features/handoff';

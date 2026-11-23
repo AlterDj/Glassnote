@@ -1,4 +1,4 @@
-import { Modal } from '@/components/ui/Modal';
+import { Modal } from '@/components/ui';
 import { CheckIcon } from '@/components/ui/icons';
 import { SORTS } from '../arrange';
 import { useLibraryPrefs } from '../prefs';

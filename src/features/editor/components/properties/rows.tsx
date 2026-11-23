@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { SizeSlider } from '@/components/ui/SizeSlider';
+import { IconChoice, SizeSlider } from '@/components/ui';
 import { SizeGlyph, Swatches } from '../inkControls';
-import { IconChoice } from '@/components/ui/IconButtons';
 import { type NamedColor } from '@/constants/palettes';
 import { ColorPicker } from '../ColorPicker';
 import { GLYPH_WIDTHS, SIZE_NAMES } from './options';
