@@ -1,13 +1,13 @@
 /** Everything the engine keeps track of, and the calls one part makes into another. */
 import { History, Scene, type Patch } from '../history';
-import type { Arbiter} from '../input/arbiter';
+import type { Arbiter } from '../input/arbiter';
 import { type PointerKind } from '../input/arbiter';
 import { LIFT_DEFAULT } from '../input/pen';
 import { WordFinder, type NeatLevel } from '../ink/neaten';
 import type { StrokeBuilder } from '../ink/strokeBuilder';
 import { AUTO_INK, DEFAULT_PAPER } from '../pens';
 import type { PaintEnv } from '../render/paint';
-import type { Renderer} from '../render/renderer';
+import type { Renderer } from '../render/renderer';
 import { type ChangeOutlines, type Cursor, type OtherPerson } from '../render/renderer';
 import { type Ruler } from '../tools/ruler';
 import {
