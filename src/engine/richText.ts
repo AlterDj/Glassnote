@@ -4,7 +4,7 @@
  * say which stretches of it carry which styles.
  */
 
-import { LINE_HEIGHT, wrapText, type Measure, type TextStyle } from './text';
+import { LINE_HEIGHT, wrapText, type Measure, type TextStyle } from './textWrap';
 
 export type MarkKey = 'b' | 'i' | 'u' | 's';
 export const MARK_KEYS: MarkKey[] = ['b', 'i', 'u', 's'];
