@@ -2,37 +2,32 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { Engine } from '@/engine/engine';
 import { isDarkColor, type Paper } from '@/engine/types';
-import { activePages, backdropColor } from '@/engine/pageSetup';
+import { backdropColor } from '@/engine/pageSetup';
 import { TABLE_FILE_TYPES } from '@/features/import';
-import { ExportPanel } from '@/features/export';
 import { SPRING } from '@/components/ui/motion';
 import { TooltipLayer } from '@/components/ui/Tooltip';
-import { HelpIcon, PaletteIcon, ShareIcon } from '@/components/ui/icons';
+import { PaletteIcon, ShareIcon } from '@/components/ui/icons';
 import { addImage, firstImage } from '../images';
 import { useCompact, useRoomy } from '@/hooks/layout';
-import { PaperSheet } from './EditorSheets';
-import { PageStrip } from './pages/PageStrip';
 import { PagePanel } from './pages/PagePanel';
 import { panelTitle, PropertiesPanel } from './properties/PropertiesPanel';
 import { useSettings } from '@/features/settings';
 import { useTools } from '../tools';
 import { TableBar, Toolbar } from './Toolbar';
-import { Tutorial } from '@/features/tutorial';
 import { ContextMenu } from './ContextMenu';
-import { Shortcuts } from './Shortcuts';
-import { HandoffPanel } from '@/features/handoff';
-import { LivePanel, startHosting, useLive } from '@/features/live';
+import { startHosting, useLive } from '@/features/live';
 import { FormatBar } from './properties/FormatBar';
 import { FrameNameEditor, FramePanel } from './pages/FramePanel';
 import { type ToolKey } from '@/engine/input/shortcuts';
-import { MOD as MOD_KEY } from '@/engine/input/shortcuts';
 import { useMedia } from '@/hooks/layout';
-import { Sheet } from '@/components/ui/Sheet';
 import { TitleName } from './TitleName';
 import { MainMenu, type ChromeSheet } from './MainMenu';
 import { DebugHud } from './DebugHud';
+import { EmptyHint } from './EmptyHint';
+import { PageDock } from './PageDock';
+import { ChromeSheets } from './ChromeSheets';
+import { ChromeOverlays } from './ChromeOverlays';
 import { EditorToasts } from './EditorToasts';
-import { ImportSheet } from './ImportSheet';
 import { FilePicker } from './FilePicker';
 import { HistoryButtons, MenuButton, ZoomPill } from './ChromeButtons';
 import { PasteBox } from './PasteBox';
@@ -253,25 +248,7 @@ export function Chrome({
           <span />
         </motion.button>
       )}
-      <AnimatePresence>
-        {state.isEmpty && !sheet && !showProps && (
-          <motion.div
-            className="hint"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { delay: 0.25, duration: 0.5 } }}
-            exit={{ opacity: 0, transition: { duration: 0.2 } }}
-          >
-            <p className="hint__title">Start writing</p>
-            <p className="hint__body">
-              {finePointer
-                ? `Scroll to move · ${MOD_KEY} + scroll to zoom · ? for shortcuts`
-                : roomy
-                  ? 'Tools are along the top · their options sit on the left'
-                  : 'Two fingers move · tap a tool again for its options'}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <EmptyHint show={state.isEmpty && !sheet && !showProps} finePointer={finePointer} roomy={roomy} />
 
       {/* Top left: the menu, and the note's title where there is room for it. */}
       {!compact && (
@@ -338,51 +315,22 @@ export function Chrome({
       </div>
 
       {/* Bottom right: the page count, the options on phones, and help. */}
-      <div className="dock dock--bottom-right bottom-bar">
-        {compact && (
-          <button type="button" className="glass zoom-chip" aria-label={fitLabel} onClick={() => engine.fitContent()}>
-            {zoomText}
-          </button>
-        )}
-        {state.page && (
-          <button
-            type="button"
-            className="glass page-count"
-            aria-label={`Page ${state.page.index + 1} of ${state.page.count}. Show all pages`}
-            data-tip="All pages"
-            aria-expanded={sheet === 'pages'}
-            onClick={() => openSheet('pages')}
-          >
-            {state.page.index + 1} / {state.page.count}
-          </button>
-        )}
-        {compact && propsTitle && (
-          <button
-            type="button"
-            className="glass icon-button round-button"
-            aria-label={propsOpen ? 'Hide the options' : `Options: ${propsTitle}`}
-            aria-pressed={propsOpen}
-            onClick={() => {
-              setSheet(null);
-              setPropsOpen((open) => !open);
-            }}
-          >
-            <PaletteIcon />
-          </button>
-        )}
-        {!compact && (
-          <button
-            type="button"
-            className="glass icon-button round-button"
-            aria-label="Help: shortcuts and tutorial"
-            data-tip="Help"
-            data-key="?"
-            onClick={() => setShortcuts(true)}
-          >
-            <HelpIcon />
-          </button>
-        )}
-      </div>
+      <PageDock
+        engine={engine}
+        compact={compact}
+        zoomText={zoomText}
+        fitLabel={fitLabel}
+        page={state.page}
+        pagesOpen={sheet === 'pages'}
+        propsTitle={propsTitle}
+        propsOpen={propsOpen}
+        onPages={() => openSheet('pages')}
+        onOptions={() => {
+          setSheet(null);
+          setPropsOpen((open) => !open);
+        }}
+        onHelp={() => setShortcuts(true)}
+      />
 
       <AnimatePresence>
         {menuOpen && (
@@ -457,50 +405,27 @@ export function Chrome({
         </button>
       )}
 
-      <AnimatePresence>
-        {sheet === 'pages' ? (
-          <PageStrip
-            key="pages"
-            engine={engine}
-            onClose={() => setSheet(null)}
-            onHeader={(i) => {
-              setSheet(null);
-              setHeaderPage(i);
-            }}
-          />
-        ) : sheet === 'export' ? (
-          <Sheet key="export" anchor="top" label="Share or export">
-            <ExportPanel
-              title={title}
-              load={() => {
-                engine.settle();
-                const snap = engine.snapshot();
-                return { elements: snap.elements, paper: snap.paper, ready: engine.loadedImage };
-              }}
-              selected={selection ? () => engine.selectedElements() : undefined}
-              pagesSetup={() => {
-                const setup = activePages(engine.currentPaper());
-                return setup ? { count: engine.pageRects().length, size: setup.size } : null;
-              }}
-              noteFile={noteFile}
-            />
-          </Sheet>
-        ) : sheet === 'import' ? (
-          <ImportSheet
-            key="import"
-            onPicture={() => pick(fileRef)}
-            onPdf={() => pick(pdfRef)}
-            onTable={() => pick(tableRef)}
-            onPaste={() => {
-              setSheet(null);
-              void pasteFromClipboard();
-            }}
-            onNoteFile={() => pick(noteRef)}
-          />
-        ) : sheet === 'paper' ? (
-          <PaperSheet key="paper" paper={paper} onChange={onPaper} onPages={() => setSheet('pages')} />
-        ) : null}
-      </AnimatePresence>
+      <ChromeSheets
+        engine={engine}
+        sheet={sheet}
+        setSheet={setSheet}
+        setHeaderPage={setHeaderPage}
+        title={title}
+        selection={selection}
+        noteFile={noteFile}
+        paper={paper}
+        onPaper={onPaper}
+        importActions={{
+          onPicture: () => pick(fileRef),
+          onPdf: () => pick(pdfRef),
+          onTable: () => pick(tableRef),
+          onPaste: () => {
+            setSheet(null);
+            void pasteFromClipboard();
+          },
+          onNoteFile: () => pick(noteRef),
+        }}
+      />
 
       <FilePicker
         inputRef={fileRef}
@@ -597,48 +522,16 @@ export function Chrome({
         unsaved={unsaved}
       />
 
-      <AnimatePresence>
-        {liveOpen && onBoard && (
-          <Sheet key="live" anchor="left" label="Live board">
-            <p className="sheet__label">Live board</p>
-            <LivePanel onClose={() => setLiveOpen(false)} />
-          </Sheet>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {handoffId && (
-          <Sheet key="handoff" anchor="left" label="Hand off this note">
-            <p className="sheet__label">Hand off this note</p>
-            <HandoffPanel noteIds={[handoffId]} onClose={() => setHandoffId(null)} />
-          </Sheet>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {shortcuts && (
-          <Shortcuts
-            key="shortcuts"
-            onClose={() => setShortcuts(false)}
-            onTutorial={() => {
-              setShortcuts(false);
-              setTutorial(true);
-            }}
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {tutorial && (
-          <Tutorial
-            key="tutorial"
-            onClose={() => {
-              useSettings.getState().set({ tutorialSeen: true });
-              setTutorial(false);
-            }}
-          />
-        )}
-      </AnimatePresence>
+      <ChromeOverlays
+        liveOpen={liveOpen && onBoard}
+        setLiveOpen={setLiveOpen}
+        handoffId={handoffId}
+        setHandoffId={setHandoffId}
+        shortcuts={shortcuts}
+        setShortcuts={setShortcuts}
+        tutorial={tutorial}
+        setTutorial={setTutorial}
+      />
 
       <TooltipLayer />
       {(debugInAddress || showReadout) && <DebugHud engine={engine} lower={!compact} />}
