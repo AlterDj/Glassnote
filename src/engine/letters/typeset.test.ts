@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { canTypeset, measureWord, setMyHandwriting, typesetWord, type FontTable, type LetterStyle } from './typeset';
 
-const ALPHABET =
-  'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789äöüÄÖÜß.,;:!?\'"-()';
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789äöüÄÖÜß.,;:!?\'"-()';
 const STYLES: LetterStyle[] = ['print', 'script'];
-
 
 const bounds = (els: { points: number[] }[]) => {
   let minX = Infinity;
@@ -39,7 +37,15 @@ describe('writing words in a handwriting font', () => {
   });
 
   it('runs left to right, as wide as measured, with valid ink points', () => {
-    const opts = { x: 0, baseline: 50, xHeight: 16, style: 'print' as const, pen: 'pencil' as const, color: '#2358d8', size: 2 };
+    const opts = {
+      x: 0,
+      baseline: 50,
+      xHeight: 16,
+      style: 'print' as const,
+      pen: 'pencil' as const,
+      color: '#2358d8',
+      size: 2,
+    };
     const els = typesetWord('Größe', opts);
     expect(els.length).toBeGreaterThan(4);
     for (const el of els) {

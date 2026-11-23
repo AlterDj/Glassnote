@@ -2,11 +2,50 @@ import { describe, expect, it } from 'vitest';
 import { applyStyle, selectionStyle, stickyPreset, styleFrom } from './style';
 import type { ShapeElement, StickyElement, StrokeElement, TextElement } from './types';
 
-const rect: ShapeElement = { id: 'r', type: 'shape', kind: 'rect', cx: 0, cy: 0, w: 100, h: 60, rotation: 0, color: 'ink', size: 2 };
+const rect: ShapeElement = {
+  id: 'r',
+  type: 'shape',
+  kind: 'rect',
+  cx: 0,
+  cy: 0,
+  w: 100,
+  h: 60,
+  rotation: 0,
+  color: 'ink',
+  size: 2,
+};
 const arrow: ShapeElement = { ...rect, id: 'a', kind: 'arrow', h: 0 };
-const ink: StrokeElement = { id: 's', type: 'stroke', pen: 'fountain', color: 'ink', size: 3, points: [0, 0, 0.5, 10, 10, 0.5] };
-const note: StickyElement = { id: 'n', type: 'sticky', cx: 0, cy: 0, w: 168, h: 168, rotation: 0, text: 'hi', color: '#ffe27a' };
-const text: TextElement = { id: 't', type: 'text', cx: 0, cy: 0, w: 50, h: 20, rotation: 0, text: 'hi', color: 'ink', fontSize: 22 };
+const ink: StrokeElement = {
+  id: 's',
+  type: 'stroke',
+  pen: 'fountain',
+  color: 'ink',
+  size: 3,
+  points: [0, 0, 0.5, 10, 10, 0.5],
+};
+const note: StickyElement = {
+  id: 'n',
+  type: 'sticky',
+  cx: 0,
+  cy: 0,
+  w: 168,
+  h: 168,
+  rotation: 0,
+  text: 'hi',
+  color: '#ffe27a',
+};
+const text: TextElement = {
+  id: 't',
+  type: 'text',
+  cx: 0,
+  cy: 0,
+  w: 50,
+  h: 20,
+  rotation: 0,
+  text: 'hi',
+  color: 'ink',
+  fontSize: 22,
+};
 
 describe('applying a style', () => {
   it('gives shapes their fill, dashes and corners, and lines their ends', () => {

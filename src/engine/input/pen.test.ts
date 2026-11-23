@@ -14,7 +14,9 @@ describe('telling a pen from a finger', () => {
   });
 
   it('never takes a finger or a plain mouse for a pen', () => {
-    expect(looksLikePen({ pointerType: 'touch', pressure: 0.5, tiltX: 0, tiltY: 0, altitudeAngle: Math.PI / 2 })).toBe(false);
+    expect(looksLikePen({ pointerType: 'touch', pressure: 0.5, tiltX: 0, tiltY: 0, altitudeAngle: Math.PI / 2 })).toBe(
+      false,
+    );
     expect(looksLikePen({ pointerType: 'mouse', pressure: 0.5 })).toBe(false);
     expect(looksLikePen({ pointerType: 'mouse', pressure: 0 })).toBe(false);
   });

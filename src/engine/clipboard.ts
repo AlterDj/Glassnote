@@ -20,10 +20,15 @@ export function cloneElements(
   const move = { ox: 0, oy: 0, scale: 1, rotation: 0, dx, dy };
   // Copies stay grouped among themselves, in groups of their own.
   const copies = renameGroups(els, newId).map((el) => {
-    const copy = { ...(dx || dy ? transformElement(el, move) : el), id: ids.get(el.id)!, locked: undefined } as SceneElement;
+    const copy = {
+      ...(dx || dy ? transformElement(el, move) : el),
+      id: ids.get(el.id)!,
+      locked: undefined,
+    } as SceneElement;
     if (copy.type === 'stroke' && copy.anchor) {
       const table = ids.get(copy.anchor.table);
-      if (table && els.some((e) => e.id === copy.anchor!.table && e.type === 'table')) copy.anchor = { ...copy.anchor, table };
+      if (table && els.some((e) => e.id === copy.anchor!.table && e.type === 'table'))
+        copy.anchor = { ...copy.anchor, table };
       else delete copy.anchor;
     }
     return copy;

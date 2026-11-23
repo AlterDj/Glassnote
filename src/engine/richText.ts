@@ -4,7 +4,7 @@
  * say which stretches of it carry which styles.
  */
 
-import { LINE_HEIGHT, wrapText, type Measure, type TextStyle } from './text';
+import { wrapText, type Measure, type TextStyle } from './textWrap';
 
 export type MarkKey = 'b' | 'i' | 'u' | 's';
 export const MARK_KEYS: MarkKey[] = ['b', 'i', 'u', 's'];
@@ -71,7 +71,12 @@ export function anyHave(text: string, marks: readonly TextMark[] | undefined, ke
 }
 
 /** The whole text with a style put on (or taken off) every character. */
-export function setAll(text: string, marks: readonly TextMark[] | undefined, key: MarkKey, on: boolean): TextMark[] | undefined {
+export function setAll(
+  text: string,
+  marks: readonly TextMark[] | undefined,
+  key: MarkKey,
+  on: boolean,
+): TextMark[] | undefined {
   const flags = flagsOf(text.length, marks);
   for (let i = 0; i < flags.length; i++) flags[i] = on ? flags[i] | BIT[key] : flags[i] & ~BIT[key];
   return normalizeMarks(text.length, marksFromFlags(flags));
@@ -210,11 +215,6 @@ export function layoutRich(
     start = end + 1;
   }
   return lines;
-}
-
-/** The size of styled text laid out: its widest line, and its lines' height. */
-export function richBox(lines: RichLine[], fontSize: number): { w: number; h: number } {
-  return { w: Math.max(0, ...lines.map((l) => l.w)), h: Math.max(1, lines.length) * fontSize * LINE_HEIGHT };
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

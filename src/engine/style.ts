@@ -131,7 +131,9 @@ export function applyStyle(el: SceneElement, p: StylePatch): SceneElement {
       if (p.round !== undefined) set('round', p.round ? true : null);
       break;
   }
-  const changed = Object.keys(next).length !== Object.keys(el).length || Object.entries(next).some(([k, v]) => (el as unknown as Record<string, unknown>)[k] !== v);
+  const changed =
+    Object.keys(next).length !== Object.keys(el).length ||
+    Object.entries(next).some(([k, v]) => (el as unknown as Record<string, unknown>)[k] !== v);
   return changed ? (next as unknown as SceneElement) : el;
 }
 
@@ -178,17 +180,25 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
   const boxes = els.filter((el): el is TextElement => el.type === 'text');
   const texts = els.filter((el) => el.type === 'text' || el.type === 'sticky' || el.type === 'table');
   const lined = els.filter((el) => el.type === 'stroke' || el.type === 'shape');
-  const heads = lines.map((el) => [el.startHead ?? 'none', el.endHead ?? (el.kind === 'arrow' ? 'arrow' : 'none')] as const);
+  const heads = lines.map(
+    (el) => [el.startHead ?? 'none', el.endHead ?? (el.kind === 'arrow' ? 'arrow' : 'none')] as const,
+  );
   const fill = sameValue(closed.map((el) => el.fill ?? null));
   return {
     types: [...new Set(els.map((el) => el.type))],
     shapes: [...new Set(shapes.map((el) => el.kind))],
-    color: sameValue(els.flatMap((el) => (el.type === 'image' || el.type === 'sticky' || el.type === 'frame' ? [] : [el.color]))),
+    color: sameValue(
+      els.flatMap((el) => (el.type === 'image' || el.type === 'sticky' || el.type === 'frame' ? [] : [el.color])),
+    ),
     noteColor: sameValue(stickies.map((el) => el.color)),
     fill,
     fillStyle: sameValue(closed.filter((el) => el.fill).map((el) => el.fillStyle ?? 'solid')),
     dash: sameValue(shapes.map((el) => el.dash ?? 'solid')),
-    round: sameValue([...closed.filter((el) => el.kind !== 'ellipse'), ...els.filter((el) => el.type === 'image')].map((el) => !!el.round)),
+    round: sameValue(
+      [...closed.filter((el) => el.kind !== 'ellipse'), ...els.filter((el) => el.type === 'image')].map(
+        (el) => !!el.round,
+      ),
+    ),
     startHead: sameValue(heads.map((h) => h[0])),
     endHead: sameValue(heads.map((h) => h[1])),
     opacity: sameValue(els.map((el) => el.opacity ?? 1)),
@@ -217,11 +227,28 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
 export function styleFrom(el: SceneElement): StylePatch {
   const s = selectionStyle([el]);
   const p: StylePatch = { opacity: s.opacity };
-  if (el.type === 'sticky') Object.assign(p, { noteColor: s.noteColor, font: s.font, weight: s.weight, align: s.align, valign: s.valign, fontSize: el.fontSize ?? null });
+  if (el.type === 'sticky')
+    Object.assign(p, {
+      noteColor: s.noteColor,
+      font: s.font,
+      weight: s.weight,
+      align: s.align,
+      valign: s.valign,
+      fontSize: el.fontSize ?? null,
+    });
   else if (el.type === 'image') p.round = !!el.round;
   else {
     p.color = s.color;
-    if (el.type === 'shape') Object.assign(p, { size: el.size, dash: s.dash, fill: s.fill, fillStyle: el.fillStyle, round: s.round, startHead: s.startHead, endHead: s.endHead });
+    if (el.type === 'shape')
+      Object.assign(p, {
+        size: el.size,
+        dash: s.dash,
+        fill: s.fill,
+        fillStyle: el.fillStyle,
+        round: s.round,
+        startHead: s.startHead,
+        endHead: s.endHead,
+      });
     if (el.type === 'stroke') Object.assign(p, { size: el.size });
     if (el.type === 'text') Object.assign(p, { font: s.font, weight: s.weight, align: s.align });
     if (el.type === 'table') Object.assign(p, { font: s.font });

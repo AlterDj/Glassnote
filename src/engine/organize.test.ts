@@ -6,8 +6,25 @@ import { expandToGroups, inGroup, outOfGroup, unitsOf } from './groups';
 import { snapBox, snapPoint, snapTargets } from './snap';
 import type { Bounds, ShapeElement, StrokeElement } from './types';
 
-const box = (minX: number, minY: number, w: number, h: number): Bounds => ({ minX, minY, maxX: minX + w, maxY: minY + h });
-const rect = (id: string, groupIds?: string[]): ShapeElement => ({ id, type: 'shape', kind: 'rect', cx: 0, cy: 0, w: 10, h: 10, rotation: 0, color: 'ink', size: 2, groupIds });
+const box = (minX: number, minY: number, w: number, h: number): Bounds => ({
+  minX,
+  minY,
+  maxX: minX + w,
+  maxY: minY + h,
+});
+const rect = (id: string, groupIds?: string[]): ShapeElement => ({
+  id,
+  type: 'shape',
+  kind: 'rect',
+  cx: 0,
+  cy: 0,
+  w: 10,
+  h: 10,
+  rotation: 0,
+  color: 'ink',
+  size: 2,
+  groupIds,
+});
 
 describe('groups', () => {
   const els = [rect('a', ['g']), rect('b', ['g']), rect('c'), rect('d', ['inner', 'outer']), rect('e', ['outer'])];
@@ -95,7 +112,14 @@ describe('snapping', () => {
 
 describe('flipping', () => {
   it('mirrors ink about a line', () => {
-    const s: StrokeElement = { id: 's', type: 'stroke', pen: 'fineliner', color: 'ink', size: 2, points: [0, 0, 0.5, 10, 5, 0.5] };
+    const s: StrokeElement = {
+      id: 's',
+      type: 'stroke',
+      pen: 'fineliner',
+      color: 'ink',
+      size: 2,
+      points: [0, 0, 0.5, 10, 5, 0.5],
+    };
     expect((flipElement(s, 'x', 5, 0) as StrokeElement).points).toEqual([10, 0, 0.5, 0, 5, 0.5]);
   });
 

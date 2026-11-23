@@ -17,7 +17,15 @@ const table: TableElement = {
   fontSize: 15,
   color: 'ink',
 };
-const ink: StrokeElement = { id: 'i', type: 'stroke', pen: 'fineliner', color: 'ink', size: 2, points: [10, 10, 0.5, 30, 20, 0.5], anchor: { table: 't', row: 0, col: 0 } };
+const ink: StrokeElement = {
+  id: 'i',
+  type: 'stroke',
+  pen: 'fineliner',
+  color: 'ink',
+  size: 2,
+  points: [10, 10, 0.5, 30, 20, 0.5],
+  anchor: { table: 't', row: 0, col: 0 },
+};
 
 describe('copying things', () => {
   it('gives every copy a new id, moved, and never locked', () => {
@@ -37,7 +45,17 @@ describe('copying things', () => {
   });
 
   it('carries the text of text boxes, notes and tables', () => {
-    const note: SceneElement = { id: 'n', type: 'sticky', cx: 0, cy: 0, w: 168, h: 168, rotation: 0, text: 'Buy milk', color: '#ffe27a' };
+    const note: SceneElement = {
+      id: 'n',
+      type: 'sticky',
+      cx: 0,
+      cy: 0,
+      w: 168,
+      h: 168,
+      rotation: 0,
+      text: 'Buy milk',
+      color: '#ffe27a',
+    };
     expect(clipboardText([note, table])).toBe('Buy milk\n\na\tb');
     expect(clipboardText([ink])).toBe('');
     expect(copyMarker(3)).toBe('Glassnote: 3 things');

@@ -255,7 +255,10 @@ describe('with real letter shapes', () => {
         left = Math.max(...strokes.flatMap((p) => p.filter((_, i) => i % 3 === 0))) + gap * x;
       }
       const found = feed(new WordFinder(), words);
-      expect(found.map((w) => w.length), `gap ${gap}`).toEqual(words.map((w) => w.length));
+      expect(
+        found.map((w) => w.length),
+        `gap ${gap}`,
+      ).toEqual(words.map((w) => w.length));
     }
   });
 
@@ -283,14 +286,18 @@ describe('with real letter shapes', () => {
       offsets.forEach((dy, i) => {
         const m = wordMetrics(ink('word', left, 200 + dy, sizes[i]));
         const t = polishLine([...line, m], { level, ruled: false });
-        expect(Math.abs(t.ty), `${level} move ${i}`).toBeLessThanOrEqual(cap * (line.length ? median(line.map((w) => w.xHeight)) : m.xHeight) + 1e-3);
+        expect(Math.abs(t.ty), `${level} move ${i}`).toBeLessThanOrEqual(
+          cap * (line.length ? median(line.map((w) => w.xHeight)) : m.xHeight) + 1e-3,
+        );
         line.push(transformMetrics(m, t));
         left = line[line.length - 1].maxX + 12;
       });
       const bases = line.map((w) => w.baseline);
       const heights = line.map((w) => w.xHeight);
       const rawSpread = Math.max(...offsets) - Math.min(...offsets);
-      expect(Math.max(...bases) - Math.min(...bases), `${level} level`).toBeLessThan(rawSpread * (level === 'strong' ? 0.5 : 0.75));
+      expect(Math.max(...bases) - Math.min(...bases), `${level} level`).toBeLessThan(
+        rawSpread * (level === 'strong' ? 0.5 : 0.75),
+      );
       expect(Math.max(...heights) / Math.min(...heights), `${level} size`).toBeLessThan(19 / 13);
     }
   });
@@ -301,7 +308,7 @@ function median(v: number[]): number {
   return s[Math.floor(s.length / 2)];
 }
 
-describe('settling onto a page\'s own rules', () => {
+describe("settling onto a page's own rules", () => {
   it('puts the first word of a line on the nearest rule given', () => {
     const rule = (y: number) => 90 + Math.round((y - 90) / 27) * 27;
     const t = polishLine([wordMetrics([word(0, 120, 18)])], { level: 'gentle', ruled: false, rule });

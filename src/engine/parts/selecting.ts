@@ -1,0 +1,377 @@
+/** What is picked and what can be done to it, shapes as they are dragged out, and the eraser. */
+import { lassoHits, transformBox, transformElement, type Similarity } from '../elements';
+import { boundsOf, intersects } from '../geometry';
+import { type Patch } from '../history';
+import { cellAt, layoutTable } from '../table/layout';
+import { snapAngle, stepAngle } from '../select';
+import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from '../resize';
+import { cloneElements } from '../clipboard';
+import { canvasMeasure, layoutText, stickyScale } from '../text';
+import { erasePartial, strokeHit } from '../tools/eraser';
+import { newId, type ShapeElement, type TextElement } from '../types';
+import { expandToGroups, outerGroupOf } from '../groups';
+import { snapBox, snapPoint } from '../snap';
+import { worldToScreen } from '../viewport';
+import { SNAP_PX, DOUBLE_TAP_MS } from './shared';
+import { ViewPart } from './view';
+
+export abstract class SelectingPart extends ViewPart {
+  // ── Selection actions ───────────────────────────────────────────────────────
+
+  clearSelection(): void {
+    this.select([]);
+  }
+
+  deleteSelection(): void {
+    const patches: Patch[] = [];
+    for (const el of this.withContents(this.selected())) {
+      const p = this.scene.remove(el);
+      if (p) patches.push(p);
+    }
+    this.select([]);
+    this.commit(patches);
+  }
+
+  duplicateSelection(): void {
+    const offset = 24 / this.camera.zoom;
+    const { copies, ids } = cloneElements(this.withContents(this.selected()), offset, offset);
+    const patches = this.fitOnPage(copies).map((copy) => this.scene.add(copy));
+    this.commit(patches);
+    this.select(this.selection.map((id) => ids.get(id)).filter((id): id is string => !!id));
+  }
+
+  /** Everything that is not locked (handwriting in tables comes with its table). */
+  selectAll(): void {
+    this.commitEditing();
+    this.select(
+      this.scene.elements.filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor)).map((el) => el.id),
+    );
+    if (this.selection.length > 0) this.request('use-lasso');
+  }
+
+  /** Move the selection by a few screen pixels, as the arrow keys do. */
+  nudgeSelection(dx: number, dy: number): void {
+    const els = this.withContents(this.selected());
+    if (els.length === 0 || this.state.selection?.locked) return;
+    const move = { ox: 0, oy: 0, scale: 1, rotation: 0, dx: dx / this.camera.zoom, dy: dy / this.camera.zoom };
+    const moved = this.fitOnPage(els.map((el) => transformElement(el, move)));
+    const patches: Patch[] = [];
+    els.forEach((el, i) => {
+      const p = this.scene.replace(el, moved[i]);
+      if (p) patches.push(p);
+    });
+    this.commit(patches);
+    this.refreshFrame();
+  }
+
+  /** Start typing in the one selected text box, note or table. */
+  editSelected(): void {
+    if (this.selection.length !== 1) return;
+    const el = this.scene.byId(this.selection[0]);
+    if (!el || el.locked) return;
+    if (el.type === 'text' || el.type === 'sticky') this.startEditing(el, false);
+    else if (el.type === 'table') {
+      const cell: [number, number] =
+        this.activeCell?.id === el.id ? [this.activeCell.row, this.activeCell.col] : [0, 0];
+      this.startEditing(el, false, cell);
+    }
+  }
+
+  // ── Shapes ──────────────────────────────────────────────────────────────────
+
+  protected makeShape(
+    kind: ShapeElement['kind'],
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    color: string,
+    size: number,
+    /** Shift: a square or circle, or a line in 15° steps. */
+    constrain = false,
+  ): ShapeElement {
+    const base = { id: newId(), type: 'shape' as const, kind, color, size };
+    if (kind === 'line' || kind === 'arrow') {
+      const length = Math.hypot(x1 - x0, y1 - y0);
+      const raw = Math.atan2(y1 - y0, x1 - x0);
+      const angle = length > 0 ? (constrain ? stepAngle(raw) : snapAngle(raw)) : 0;
+      // Snapping the angle swings the far end; the start stays where the finger landed.
+      return {
+        ...base,
+        cx: x0 + (Math.cos(angle) * length) / 2,
+        cy: y0 + (Math.sin(angle) * length) / 2,
+        w: length,
+        h: 0,
+        rotation: angle,
+      };
+    }
+    if (constrain) {
+      const side = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      x1 = x0 + Math.sign(x1 - x0 || 1) * side;
+      y1 = y0 + Math.sign(y1 - y0 || 1) * side;
+    }
+    return {
+      ...base,
+      cx: (x0 + x1) / 2,
+      cy: (y0 + y1) / 2,
+      w: Math.abs(x1 - x0),
+      h: Math.abs(y1 - y0),
+      rotation: 0,
+    };
+  }
+
+  // ── Selection ───────────────────────────────────────────────────────────────
+
+  protected tapSelect(x: number, y: number, t: number): void {
+    // Shift-clicking was dealt with as the mouse went down.
+    if (this.downKind === 'mouse' && this.keys.shift) return;
+    if (this.ghostAt(x, y)) return this.addPage();
+    const header = this.headerAt(x, y);
+    if (header !== null && !this.topmostAt(x, y)) {
+      this.headerEdit = header;
+      this.request('header-edit');
+      return;
+    }
+    const hit = this.topmostAt(x, y);
+    if (!hit) {
+      this.lastEvent = 'deselect';
+      this.select([]);
+      // A double click on empty paper with Select starts a text box there, as in Excalidraw.
+      const s = worldToScreen(this.camera, x, y);
+      const c = this.lastEmptyClick;
+      const again =
+        this.downKind === 'mouse' &&
+        this.tool.type === 'lasso' &&
+        t - c.t < DOUBLE_TAP_MS &&
+        Math.hypot(s.x - c.x, s.y - c.y) < 12;
+      this.lastEmptyClick = { x: s.x, y: s.y, t: again ? 0 : t };
+      if (again && this.onAPage(x, y)) this.quickText(s.x, s.y);
+      return;
+    }
+    const again = this.lastTap.id === hit.id && t - this.lastTap.t < DOUBLE_TAP_MS;
+    this.lastTap = { id: hit.id, t };
+    this.lastEvent = 'select';
+    if (hit.type === 'table') {
+      const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
+      if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+    }
+    if (again && hit.type === 'frame' && !hit.locked) {
+      this.select([hit.id]);
+      this.frameToName = hit.id;
+      this.request('frame-name');
+      return;
+    }
+    const outer = outerGroupOf(hit);
+    if (again && outer && outer !== this.enteredGroup) {
+      // A second tap on a group steps into it: its members are picked one at a time.
+      this.select(this.pickIds(hit));
+      this.enteredGroup = outer;
+      this.select([hit.id]);
+      this.lastEvent = 'into the group';
+      return;
+    }
+    this.select(this.pickIds(hit));
+    if (again && !hit.locked && (hit.type === 'text' || hit.type === 'sticky')) {
+      this.startEditing(hit, false);
+    } else if (again && !hit.locked && hit.type === 'table' && this.activeCell) {
+      this.startEditing(hit, false, [this.activeCell.row, this.activeCell.col]);
+    }
+  }
+
+  protected lassoSelect(loop: number[]): void {
+    const ids = this.scene.elements.filter((el) => !el.locked && lassoHits(el, loop)).map((el) => el.id);
+    this.lastEvent = `lasso (${ids.length})`;
+    this.select(expandToGroups(ids, this.scene.elements, this.enteredGroup));
+  }
+
+  protected transformTo(x: number, y: number): void {
+    const t = this.transforming;
+    if (!t) return;
+    const o = t.frame0;
+    let sim: Similarity;
+    if (t.mode === 'move') {
+      let dx = x - t.startX;
+      let dy = y - t.startY;
+      this.guides = [];
+      if (t.snap && t.bounds0 && !this.keys.ctrl) {
+        const b = t.bounds0;
+        const snapped = snapBox(
+          { minX: b.minX + dx, minY: b.minY + dy, maxX: b.maxX + dx, maxY: b.maxY + dy },
+          t.snap,
+          SNAP_PX / this.camera.zoom,
+        );
+        dx += snapped.dx;
+        dy += snapped.dy;
+        this.guides = snapped.guides;
+      }
+      sim = { ox: 0, oy: 0, scale: 1, rotation: 0, dx, dy };
+    } else if (t.mode === 'rotate') {
+      const turned = Math.atan2(y - o.cy, x - o.cx) - Math.atan2(t.startY - o.cy, t.startX - o.cx);
+      const angle = this.keys.shift ? stepAngle(o.rotation + turned) : snapAngle(o.rotation + turned);
+      sim = { ox: o.cx, oy: o.cy, scale: 1, rotation: angle - o.rotation, dx: 0, dy: 0 };
+    } else {
+      const one = t.originals.length === 1 ? t.originals[0] : null;
+      if (one && one.type !== 'stroke' && stretchable(one)) {
+        // A box, note or picture stretches; the press was a little off the handle (the
+        // frame is padded), so that offset is kept. Pictures keep their shape unless Shift.
+        const grab = handlePoint(o, t.mode);
+        const keep = one.type === 'image' ? !this.keys.shift : this.keys.shift;
+        let hx = x - (t.startX - grab.x);
+        let hy = y - (t.startY - grab.y);
+        this.guides = [];
+        if (t.snap && o.rotation === 0 && !this.keys.ctrl) {
+          const [ax, ay] = HANDLE_DIR[t.mode];
+          const p = snapPoint(hx, hy, t.snap, SNAP_PX / this.camera.zoom, { x: ax !== 0, y: ay !== 0 });
+          hx = p.x;
+          hy = p.y;
+          this.guides = p.guides;
+        }
+        const nb = resizeBox(o, t.mode, hx, hy, { keepAspect: keep, fromCentre: this.keys.alt });
+        const next =
+          one.type === 'sticky'
+            ? { ...one, scale: stickyScale(one), cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h }
+            : { ...one, cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h };
+        this.scene.replace(t.current[0], next);
+        t.current[0] = next;
+        t.changed = true;
+        this.frame = nb;
+        this.sceneDirty = true;
+        this.liveDirty = true;
+        this.requestFrame();
+        return;
+      }
+      if (one && one.type === 'text' && (t.mode === 'e' || t.mode === 'w')) {
+        // A text box's side sets the width its text wraps in; it grows down as it wraps.
+        const grab = handlePoint(o, t.mode);
+        const nb = resizeBox(o, t.mode, x - (t.startX - grab.x), y - (t.startY - grab.y), {
+          keepAspect: false,
+          fromCentre: this.keys.alt,
+        });
+        const width = Math.max(one.fontSize * 1.5, nb.w);
+        const lay = layoutText({ ...one, width }, canvasMeasure);
+        const down = (lay.h - o.h) / 2;
+        const next: TextElement = {
+          ...one,
+          width,
+          w: lay.w,
+          h: lay.h,
+          cx: nb.cx - Math.sin(o.rotation) * down,
+          cy: nb.cy + Math.cos(o.rotation) * down,
+        };
+        this.scene.replace(t.current[0], next);
+        t.current[0] = next;
+        t.changed = true;
+        this.frame = { cx: next.cx, cy: next.cy, w: next.w, h: next.h, rotation: next.rotation };
+        this.sceneDirty = true;
+        this.liveDirty = true;
+        this.requestFrame();
+        return;
+      }
+      // Everything else scales evenly from a corner, about the opposite one (Alt: the middle).
+      if (!isCorner(t.mode)) return;
+      const k = cornerScale(o, t.mode, { x: t.startX, y: t.startY }, { x, y }, this.keys.alt);
+      sim = { ox: k.ox, oy: k.oy, scale: k.scale, rotation: 0, dx: 0, dy: 0 };
+    }
+
+    t.originals.forEach((original, i) => {
+      const next = transformElement(original, sim);
+      this.scene.replace(t.current[i], next);
+      t.current[i] = next;
+    });
+    t.changed = true;
+    this.frame = transformBox(o, sim);
+    this.sceneDirty = true;
+    this.liveDirty = true;
+    this.requestFrame();
+  }
+
+  // ── Eraser ──────────────────────────────────────────────────────────────────
+
+  protected moveCursor(x: number, y: number): void {
+    if (this.tool.type !== 'eraser') return;
+    this.cursor = { x, y, r: this.tool.radius / this.camera.zoom };
+    this.liveDirty = true;
+    this.requestFrame();
+  }
+
+  /** Erase along the eraser's path from (ax, ay) to (bx, by), in world units. Ink only. */
+  protected eraseAlong(ax: number, ay: number, bx: number, by: number): void {
+    const tool = this.tool;
+    const session = this.erasing;
+    if (tool.type !== 'eraser' || !session) return;
+
+    const r = tool.radius / this.camera.zoom;
+    let hit = false;
+
+    if (tool.mode === 'stroke') {
+      const els = this.scene.elements;
+      const box = {
+        minX: Math.min(ax, bx) - r,
+        minY: Math.min(ay, by) - r,
+        maxX: Math.max(ax, bx) + r,
+        maxY: Math.max(ay, by) + r,
+      };
+      for (let i = els.length - 1; i >= 0; i--) {
+        const el = els[i];
+        if (el.type !== 'stroke' || el.locked) continue;
+        if (!intersects(boundsOf(el), box) || !strokeHit(el, ax, ay, bx, by, r)) continue;
+        const patch = this.scene.remove(el);
+        if (patch) {
+          session.patches.push(patch);
+          hit = true;
+        }
+      }
+    } else {
+      // Step along the path in less than a radius at a time so a fast swipe leaves no gaps.
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (r * 0.5)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        if (this.eraseAt(ax + (bx - ax) * t, ay + (by - ay) * t, r, session.patches)) hit = true;
+      }
+    }
+
+    if (hit) {
+      this.sceneDirty = true;
+      this.requestFrame();
+      this.syncState();
+    }
+  }
+
+  /** Cut the eraser circle out of every stroke it touches, replacing each with its remains. */
+  protected eraseAt(cx: number, cy: number, r: number, patches: Patch[]): boolean {
+    const els = this.scene.elements;
+    const box = { minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r };
+    let hit = false;
+    for (let i = els.length - 1; i >= 0; i--) {
+      const el = els[i];
+      if (el.type !== 'stroke' || el.locked) continue;
+      if (!intersects(boundsOf(el), box)) continue;
+      const remains = erasePartial(el, cx, cy, r);
+      if (!remains) continue;
+      const removed = this.scene.remove(el);
+      if (!removed) continue;
+      patches.push(removed);
+      remains.forEach((piece, k) => patches.push(this.scene.insert(piece, i + k)));
+      hit = true;
+    }
+    return hit;
+  }
+
+  protected finishErase(keep: boolean): void {
+    const session = this.erasing;
+    this.erasing = null;
+    this.cursor = null;
+    this.liveDirty = true;
+    this.requestFrame();
+    if (!session || session.patches.length === 0) return;
+
+    if (keep) {
+      this.lastEvent = 'erase';
+      this.commit(session.patches);
+    } else {
+      for (let i = session.patches.length - 1; i >= 0; i--) this.scene.revert(session.patches[i]);
+      this.sceneDirty = true;
+      this.syncState();
+    }
+  }
+}

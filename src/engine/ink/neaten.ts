@@ -486,7 +486,11 @@ export function polishLine(line: WordMetrics[], opts: PolishOptions): WordTransf
   const shiftCap = level.maxMove * lineX;
   // The first word on a rule sets the line, so it goes all the way to its rule.
   const pull = ruled && before.length === 0 ? 1 : k;
-  t.ty = clamp(pull * (targetBaseline - baselineAfter), -shiftCap * (pull === 1 ? 1.5 : 1), shiftCap * (pull === 1 ? 1.5 : 1));
+  t.ty = clamp(
+    pull * (targetBaseline - baselineAfter),
+    -shiftCap * (pull === 1 ? 1.5 : 1),
+    shiftCap * (pull === 1 ? 1.5 : 1),
+  );
 
   // Spacing: the gap to the previous word moves towards the line's usual gap.
   if (before.length) {
@@ -588,10 +592,7 @@ export class WordFinder {
       const recent = stroke.t - word.t < 1500;
       const overlaps = sm.minX < word.m.maxX + x * 0.1;
       const joins =
-        inBand &&
-        (overlaps ||
-          (mark && sm.minX < word.m.maxX + x * 0.5) ||
-          (recent && gap < this.wordGap(x)));
+        inBand && (overlaps || (mark && sm.minX < word.m.maxX + x * 0.5) || (recent && gap < this.wordGap(x)));
       if (joins) {
         if (gap > 0 && !mark) this.letterGaps.push(gap);
         word.ids.push(stroke.id);

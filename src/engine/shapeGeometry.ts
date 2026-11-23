@@ -106,7 +106,10 @@ function headAt(kind: Arrowhead, tip: number, dir: 1 | -1, length: number, size:
     case 'dot': {
       const r = Math.max(size * 1.6, length * 0.28);
       const c = tip - dir * r;
-      return { d: `M${n(c + r)} 0A${n(r)} ${n(r)} 0 1 0 ${n(c - r)} 0A${n(r)} ${n(r)} 0 1 0 ${n(c + r)} 0Z`, fill: true };
+      return {
+        d: `M${n(c + r)} 0A${n(r)} ${n(r)} 0 1 0 ${n(c - r)} 0A${n(r)} ${n(r)} 0 1 0 ${n(c + r)} 0Z`,
+        fill: true,
+      };
     }
     case 'bar':
       return { d: `M${n(tip)} ${n(-spread)}L${n(tip)} ${n(spread)}`, fill: false };

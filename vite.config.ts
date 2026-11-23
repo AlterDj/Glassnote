@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Writes `sw.js`, the worker that makes the installed app open with no connection.
@@ -63,6 +64,8 @@ export default defineConfig({
   // Relative addresses, so the build works from any folder of a site (GitHub Pages included).
   base: './',
   plugins: [react(), offlineWorker()],
+  // `@/x` is `src/x`, from anywhere.
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     // Listen on the local network so the phone can open the dev build over Wi-Fi.
     host: true,

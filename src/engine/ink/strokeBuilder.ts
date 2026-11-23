@@ -66,8 +66,7 @@ export class StrokeBuilder {
       const dt = t - this.lastT;
       if (dt > 0) {
         const speed = distPx / dt;
-        const target =
-          tn.maxPressure - (tn.maxPressure - tn.minPressure) * Math.min(1, speed / tn.vRef);
+        const target = tn.maxPressure - (tn.maxPressure - tn.minPressure) * Math.min(1, speed / tn.vRef);
         const alpha = 1 - Math.exp(-dt / tn.tauMs);
         this.pressure += (target - this.pressure) * alpha;
       }

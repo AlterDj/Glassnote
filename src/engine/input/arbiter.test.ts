@@ -239,8 +239,7 @@ describe('with an active pen', () => {
     );
     return { arbiter, log };
   };
-  const touch = (id: number, x: number, y: number, t: number) =>
-    ({ id, x, y, t, kind: 'touch', contact: 20 }) as const;
+  const touch = (id: number, x: number, y: number, t: number) => ({ id, x, y, t, kind: 'touch', contact: 20 }) as const;
   const pen = (id: number, x: number, y: number, t: number) =>
     ({ id, x, y, t, kind: 'pen', contact: 0, pressure: 0.5 }) as const;
 
