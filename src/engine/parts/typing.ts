@@ -8,6 +8,7 @@ import {
   fitSticky,
   layoutText,
   stickyInk,
+  stickyLayout,
   stickyScale,
   drawnSize,
   styleOf,
@@ -30,6 +31,7 @@ import {
   normalizeBlocks,
   type Block,
   type BlockKind,
+  type BlockLayout,
   type CalloutIcon,
   type CalloutTone,
 } from '../blocks';
@@ -76,6 +78,7 @@ export abstract class TypingPart extends FramingPart {
       return;
     }
     if (tool.type !== 'text' && tool.type !== 'sticky') return;
+    if (this.tickTodoAt(x, y)) return;
 
     const hit = this.topmostAt(x, y);
     if (hit && hit.type === tool.type && !hit.locked) {
@@ -131,6 +134,68 @@ export abstract class TypingPart extends FramingPart {
     }
     this.scene.add(el);
     this.startEditing(el, true);
+  }
+
+  /** The to-do box at a world point, in the topmost text box or note there; null when there is none. */
+  protected todoBoxAt(x: number, y: number): { el: TextElement | StickyElement; paragraph: number } | null {
+    const el = this.topmostAt(x, y);
+    if (!el || el.locked || this.viewOnly || (el.type !== 'text' && el.type !== 'sticky') || !el.blocks) return null;
+    if (!el.blocks.some((b) => b?.kind === 'todo')) return null;
+    // The point in the element's own frame, its middle at 0.
+    const cos = Math.cos(-el.rotation);
+    const sin = Math.sin(-el.rotation);
+    const dx = x - el.cx;
+    const dy = y - el.cy;
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    let layout: BlockLayout;
+    let left: number;
+    let top: number;
+    let size: number;
+    if (el.type === 'text') {
+      layout = layoutText(el, canvasMeasure).layout;
+      left = -el.w / 2;
+      top = -el.h / 2;
+      size = el.fontSize;
+    } else {
+      const fit = stickyLayout(el, canvasMeasure);
+      layout = fit.layout;
+      left = -el.w / 2 + fit.pad;
+      const textH = fit.layout.h;
+      top = el.valign === 'middle' ? Math.max(-textH / 2, -el.h / 2 + fit.pad) : -el.h / 2 + fit.pad;
+      size = fit.fontSize;
+    }
+    // A little slop round the box, for a fingertip.
+    const slop = Math.max(size * 0.35, 6 / this.camera.zoom);
+    for (const m of layout.markers) {
+      if (m.kind !== 'todo') continue;
+      const bx = left + m.x;
+      const by = top + m.y - m.size / 2;
+      if (lx >= bx - slop && lx <= bx + m.size + slop && ly >= by - slop && ly <= by + m.size + slop) {
+        return { el, paragraph: m.paragraph };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Tick (or untick) the to-do whose box is at a world point: one undo step, saved and
+   * sent like any other change. False when there is no to-do box there.
+   */
+  protected tickTodoAt(x: number, y: number): boolean {
+    const hit = this.todoBoxAt(x, y);
+    if (!hit) return false;
+    const { el, paragraph } = hit;
+    const was = el.blocks?.[paragraph];
+    if (!was) return false;
+    const blocks = el.blocks!.map((b, i) =>
+      i === paragraph && b ? ({ ...b, done: b.done ? undefined : true } as Block) : b,
+    );
+    const next = { ...el, blocks: normalizeBlocks(el.text, blocks) };
+    this.lastEvent = was.done ? 'untick' : 'tick';
+    const patch = this.scene.replace(el, next);
+    if (patch) this.commit([patch]);
+    return true;
   }
 
   protected startEditing(
