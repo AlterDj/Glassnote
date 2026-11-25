@@ -20,8 +20,9 @@ import {
   SOFT_FILL,
   withAlpha,
 } from '../shapeGeometry';
-import type { TextAlign } from '../types';
+import { isDarkColor, type TextAlign } from '../types';
 import { hasFlag, pieceStyle, type RichLine } from '../richText';
+import { stackLines, TONE_FILL, type BlockLayout } from '../blocks';
 import { drawnSize } from '../text';
 import type {
   BoxElement,
@@ -275,28 +276,97 @@ export function paintRich(
   align: TextAlign = 'left',
   width = 0,
 ): void {
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
+  paintBlocks(ctx, stackLines(lines, fontSize, width), fontSize, left, top, base, align, false);
+}
+
+/**
+ * Text laid out with its paragraph formats: callout boxes first, then quote bars, list
+ * markers and to-do boxes, then the lines. Everything is in the current fill colour (the
+ * text's), except a callout's tint. `dark` says what the text sits on, for that tint.
+ */
+export function paintBlocks(
+  ctx: CanvasRenderingContext2D,
+  layout: BlockLayout,
+  fontSize: number,
+  left: number,
+  top: number,
+  base: TextStyle,
+  align: TextAlign = 'left',
+  dark: boolean,
+): void {
+  const ink = ctx.fillStyle;
   const lineHeight = fontSize * LINE_HEIGHT;
   const drawn = drawnSize(fontSize, base);
   const bar = Math.max(0.5, drawn * 0.065);
-  lines.forEach((line, i) => {
-    const start = align === 'center' ? left + (width - line.w) / 2 : align === 'right' ? left + width - line.w : left;
-    const y = top + lineHeight * (i + 0.5);
+  ctx.textBaseline = 'middle';
+
+  for (const c of layout.callouts) {
+    ctx.fillStyle = TONE_FILL[c.tone][dark ? 'dark' : 'light'];
+    ctx.beginPath();
+    ctx.roundRect(left + c.x, top + c.y, c.w, c.h, c.r);
+    ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.font = fontFor(fontSize * 0.95, base);
+    ctx.fillText(c.icon, left + c.iconX, top + c.iconY);
+  }
+  ctx.fillStyle = ink;
+  for (const b of layout.bars) {
+    ctx.beginPath();
+    ctx.roundRect(left + b.x, top + b.y, b.w, b.h, b.w / 2);
+    ctx.fill();
+  }
+  for (const m of layout.markers) {
+    if (m.kind === 'todo') {
+      const s = m.size;
+      const x = left + m.x;
+      const y = top + m.y - s / 2;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(1, fontSize * 0.075);
+      ctx.beginPath();
+      ctx.roundRect(x, y, s, s, s * 0.22);
+      ctx.stroke();
+      if (m.done) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x + s * 0.24, y + s * 0.52);
+        ctx.lineTo(x + s * 0.43, y + s * 0.7);
+        ctx.lineTo(x + s * 0.77, y + s * 0.3);
+        ctx.stroke();
+      }
+      continue;
+    }
+    ctx.font = fontFor(fontSize, base);
+    ctx.textAlign = m.kind === 'bullet' ? 'center' : 'left';
+    ctx.fillText(m.kind === 'bullet' ? m.glyph : m.text, left + m.x, top + m.y);
+  }
+
+  ctx.textAlign = 'left';
+  for (const line of layout.lines) {
+    const room = line.room;
+    const offset = align === 'center' ? (room - line.w) / 2 : align === 'right' ? room - line.w : 0;
+    const start = left + line.x + offset;
+    const y = top + line.y + lineHeight / 2;
+    if (line.faded) ctx.globalAlpha *= 0.5;
     for (const p of line.pieces) {
       ctx.font = fontFor(fontSize, pieceStyle(base, p.flags));
       ctx.fillText(p.text, start + p.x, y);
       if (hasFlag(p.flags, 'u')) ctx.fillRect(start + p.x, y + drawn * 0.42, p.w, bar);
       if (hasFlag(p.flags, 's')) ctx.fillRect(start + p.x, y + drawn * 0.02, p.w, bar);
     }
-  });
+    if (line.faded) ctx.globalAlpha /= 0.5;
+  }
 }
 
 function paintText(ctx: CanvasRenderingContext2D, el: TextElement, env: PaintEnv): void {
   if (env.editingId === el.id) return;
   ctx.fillStyle = resolveColor(el.color, env.paperDark);
-  const { rich } = layoutText(el, canvasMeasure);
-  paintRich(ctx, rich, el.fontSize, -el.w / 2, -el.h / 2, styleOf(el), el.align, el.w);
+  const { layout } = layoutText(el, canvasMeasure);
+  // Plain lines align within the box as stored, exactly as they always have.
+  if (!layout.markers.length && !layout.bars.length && !layout.callouts.length)
+    for (const l of layout.lines) l.room = el.w;
+  paintBlocks(ctx, layout, el.fontSize, -el.w / 2, -el.h / 2, styleOf(el), el.align, env.paperDark);
 }
 
 function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: PaintEnv): void {
@@ -316,7 +386,7 @@ function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: Pain
   if (env.editingId === el.id || !el.text) return;
   const style = styleOf(el);
   const fit = stickyLayout(el, canvasMeasure);
-  const textH = fit.lines.length * fit.fontSize * LINE_HEIGHT;
+  const textH = fit.layout.h;
   const top = el.valign === 'middle' ? Math.max(-textH / 2, -el.h / 2 + fit.pad) : -el.h / 2 + fit.pad;
   ctx.save();
   // A set size may write more than the note holds: what does not fit is cut at its edge.
@@ -324,7 +394,7 @@ function paintSticky(ctx: CanvasRenderingContext2D, el: StickyElement, env: Pain
   ctx.rect(-el.w / 2, -el.h / 2, el.w, el.h);
   ctx.clip();
   ctx.fillStyle = stickyInk(el.color);
-  paintRich(ctx, fit.rich, fit.fontSize, -el.w / 2 + fit.pad, top, style, el.align, el.w - fit.pad * 2);
+  paintBlocks(ctx, fit.layout, fit.fontSize, -el.w / 2 + fit.pad, top, style, el.align, isDarkColor(el.color));
   ctx.restore();
 }
 
