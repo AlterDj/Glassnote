@@ -1,3 +1,4 @@
+import { routePoints } from './route';
 import type { Bounds, Box, SceneElement } from './types';
 
 const cache = new WeakMap<SceneElement, Bounds>();
@@ -57,6 +58,11 @@ export function boundsOf(el: SceneElement): Bounds {
     // Pressure can widen the line to at most ~1.1× its nominal size on each side.
     const pad = el.size;
     b = { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+  } else if (el.type === 'shape' && el.route === 'elbow') {
+    const p = routePoints(el);
+    const pts: [number, number][] = [];
+    for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]);
+    b = boundsOfPoints(pts, el.size * 3 + 6);
   } else {
     // Room for the outline, an arrow head, or a sticky note's shadow.
     const pad = el.type === 'shape' ? el.size * 3 + 6 : el.type === 'sticky' ? 14 : 0;

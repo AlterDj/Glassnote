@@ -4,6 +4,7 @@
  * both always agree.
  */
 
+import { routeLocal } from './route';
 import type { Arrowhead, Dash, ShapeElement } from './types';
 
 const n = (v: number) => String(+v.toFixed(2));
@@ -84,9 +85,33 @@ export function headsOf(el: Pick<ShapeElement, 'kind' | 'startHead' | 'endHead'>
   return [el.startHead ?? 'none', el.endHead ?? (el.kind === 'arrow' ? 'arrow' : 'none')];
 }
 
-/** The straight part of a line or arrow. */
-export function shaftData(el: Pick<ShapeElement, 'w'>): string {
-  return `M${n(-el.w / 2)} 0L${n(el.w / 2)} 0`;
+/** What drawing a line needs: its length, and for an elbow where it is and how it leaves its ends. */
+type LineShape = Pick<ShapeElement, 'w'> &
+  Partial<Pick<ShapeElement, 'cx' | 'cy' | 'h' | 'rotation' | 'route' | 'start' | 'end'>>;
+
+const elbowOf = (el: LineShape) => routeLocal({ cx: 0, cy: 0, h: 0, rotation: 0, ...el });
+
+/** How round an elbow's bends are, at most. */
+const ELBOW_RADIUS = 12;
+
+/** The line or arrow itself, in its own frame: straight, or right-angled with softly rounded bends. */
+export function shaftData(el: LineShape): string {
+  if (el.route !== 'elbow') return `M${n(-el.w / 2)} 0L${n(el.w / 2)} 0`;
+  const p = elbowOf(el);
+  let d = `M${n(p[0])} ${n(p[1])}`;
+  for (let i = 2; i + 2 < p.length; i += 2) {
+    // Round the bend at this point: in along the last run, a curve, out along the next.
+    const [px, py, cx, cy, nx, ny] = [p[i - 2], p[i - 1], p[i], p[i + 1], p[i + 2], p[i + 3]];
+    const a = Math.hypot(cx - px, cy - py);
+    const b = Math.hypot(nx - cx, ny - cy);
+    const r = Math.min(ELBOW_RADIUS, a / 2, b / 2);
+    const ix = cx - ((cx - px) / (a || 1)) * r;
+    const iy = cy - ((cy - py) / (a || 1)) * r;
+    const ox = cx + ((nx - cx) / (b || 1)) * r;
+    const oy = cy + ((ny - cy) / (b || 1)) * r;
+    d += `L${n(ix)} ${n(iy)}Q${n(cx)} ${n(cy)} ${n(ox)} ${n(oy)}`;
+  }
+  return d + `L${n(p[p.length - 2])} ${n(p[p.length - 1])}`;
 }
 
 /** One end of a line: its path, and whether it is filled in as well as outlined. */
@@ -119,12 +144,70 @@ function headAt(kind: Arrowhead, tip: number, dir: 1 | -1, length: number, size:
 }
 
 /** The heads at both ends of a line or arrow. */
-export function headsData(el: Pick<ShapeElement, 'kind' | 'w' | 'size' | 'startHead' | 'endHead'>): HeadShape[] {
-  const length = Math.min(el.w * 0.45, Math.max(10, el.size * 4.5));
+export function headsData(el: LineShape & Pick<ShapeElement, 'kind' | 'size' | 'startHead' | 'endHead'>): HeadShape[] {
   const [start, end] = headsOf(el);
+  if (el.route === 'elbow') {
+    // Each head points along its end's own run.
+    const p = elbowOf(el);
+    const m = p.length;
+    const first = Math.hypot(p[0] - p[2], p[1] - p[3]);
+    const last = Math.hypot(p[m - 2] - p[m - 4], p[m - 1] - p[m - 3]);
+    const size = Math.max(10, el.size * 4.5);
+    return [
+      headAlong(start, p[0], p[1], p[0] - p[2], p[1] - p[3], Math.min(first * 0.9, size), el.size),
+      headAlong(end, p[m - 2], p[m - 1], p[m - 2] - p[m - 4], p[m - 1] - p[m - 3], Math.min(last * 0.9, size), el.size),
+    ].filter((h): h is HeadShape => h !== null);
+  }
+  const length = Math.min(el.w * 0.45, Math.max(10, el.size * 4.5));
   return [headAt(start, -el.w / 2, -1, length, el.size), headAt(end, el.w / 2, 1, length, el.size)].filter(
     (h): h is HeadShape => h !== null,
   );
+}
+
+/** A head at a tip, pointing along (dx, dy): the same shapes as `headAt`, turned that way. */
+function headAlong(
+  kind: Arrowhead,
+  tx: number,
+  ty: number,
+  dx: number,
+  dy: number,
+  length: number,
+  size: number,
+): HeadShape | null {
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  // Across the line, and the point the head's back sits at.
+  const px = -uy;
+  const py = ux;
+  const bx = tx - ux * length;
+  const by = ty - uy * length;
+  const spread = length * 0.55;
+  const at = (x: number, y: number) => `${n(x)} ${n(y)}`;
+  switch (kind) {
+    case 'arrow':
+      return {
+        d: `M${at(bx - px * spread, by - py * spread)}L${at(tx, ty)}L${at(bx + px * spread, by + py * spread)}`,
+        fill: false,
+      };
+    case 'triangle':
+      return {
+        d: `M${at(tx, ty)}L${at(bx - px * spread, by - py * spread)}L${at(bx + px * spread, by + py * spread)}Z`,
+        fill: true,
+      };
+    case 'dot': {
+      const r = Math.max(size * 1.6, length * 0.28);
+      const cx = tx - ux * r;
+      const cy = ty - uy * r;
+      const a = at(cx + ux * r, cy + uy * r);
+      const b = at(cx - ux * r, cy - uy * r);
+      return { d: `M${a}A${n(r)} ${n(r)} 0 1 0 ${b}A${n(r)} ${n(r)} 0 1 0 ${a}Z`, fill: true };
+    }
+    case 'bar':
+      return { d: `M${at(tx - px * spread, ty - py * spread)}L${at(tx + px * spread, ty + py * spread)}`, fill: false };
+    default:
+      return null;
+  }
 }
 
 /** The dash pattern for an outline of this width, in the same units. */

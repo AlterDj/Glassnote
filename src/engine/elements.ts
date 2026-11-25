@@ -1,3 +1,4 @@
+import { routePoints } from './route';
 import { boundsOf, boxCorners, distPointSeg2, pointInPolygon, toLocal } from './geometry';
 import type { Box, SceneElement } from './types';
 import { STICKY_SIZE } from './text';
@@ -96,9 +97,12 @@ export function hitElement(el: SceneElement, x: number, y: number, tol: number):
   }
 
   if (el.type === 'shape' && (el.kind === 'line' || el.kind === 'arrow')) {
-    const [ax, ay, bx, by] = lineEnds(el);
+    const p = routePoints(el);
     const reach = el.size / 2 + tol;
-    return distPointSeg2(x, y, ax, ay, bx, by) <= reach * reach;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      if (distPointSeg2(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]) <= reach * reach) return true;
+    }
+    return false;
   }
 
   const local = toLocal(el, x, y);
