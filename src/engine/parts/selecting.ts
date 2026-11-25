@@ -15,12 +15,20 @@ import { hitElement, lassoHits, transformBox, transformElement, type Similarity 
 import { boundsOf, intersects } from '../geometry';
 import { type Patch } from '../history';
 import { cellAt, layoutTable } from '../table/layout';
-import { HANDLE_REACH, handleAt, snapAngle, stepAngle, type Handle } from '../select';
+import { frameFor, HANDLE_REACH, handleAt, snapAngle, stepAngle, tightBounds, type Handle } from '../select';
 import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from '../resize';
 import { cloneElements } from '../clipboard';
 import { canvasMeasure, layoutText, stickyScale } from '../text';
 import { erasePartial, strokeHit } from '../tools/eraser';
-import { newId, type Attach, type ShapeElement, type TextElement, type ToolConfig } from '../types';
+import {
+  newId,
+  type Attach,
+  type Bounds,
+  type SceneElement,
+  type ShapeElement,
+  type TextElement,
+  type ToolConfig,
+} from '../types';
 import { expandToGroups, outerGroupOf } from '../groups';
 import { snapBox, snapPoint } from '../snap';
 import { screenToWorld, worldToScreen } from '../viewport';
@@ -284,6 +292,8 @@ export abstract class SelectingPart extends ViewPart {
         this.requestFrame();
         return;
       }
+      // Several things and a side handle: spread out or drawn together along that side's axis.
+      if (!one && !isCorner(t.mode)) return this.spreadTo(t, x, y);
       // Everything else scales evenly from a corner, about the opposite one (Alt: the middle).
       if (!isCorner(t.mode)) return;
       const k = cornerScale(o, t.mode, { x: t.startX, y: t.startY }, { x, y }, this.keys.alt);
@@ -589,6 +599,80 @@ export abstract class SelectingPart extends ViewPart {
     t.current[0] = next;
     t.changed = true;
     this.frame = { cx: next.cx, cy: next.cy, w: next.w, h: next.h, rotation: next.rotation };
+    this.sceneDirty = true;
+    this.liveDirty = true;
+    this.requestFrame();
+  }
+
+  /**
+   * A side of several things' frame dragged: they spread out or draw together along that
+   * axis, each keeping its size, the outermost ones landing on the new edges. With Alt
+   * (left and right sides), text boxes instead take a new width in proportion, their text
+   * wrapping to it, and everything else just moves along.
+   */
+  protected spreadTo(t: Transforming, x: number, y: number): void {
+    const o = t.frame0;
+    const mode = t.mode as 'n' | 's' | 'e' | 'w';
+    const across = mode === 'e' || mode === 'w';
+    const widths = across && this.keys.alt;
+    const grab = handlePoint(o, mode);
+    const at = across ? x - (t.startX - grab.x) : y - (t.startY - grab.y);
+    const lo0 = across ? o.cx - o.w / 2 : o.cy - o.h / 2;
+    const size0 = across ? o.w : o.h;
+    const hi0 = lo0 + size0;
+    // Ink anchored in a table goes with its table, not on its own.
+    const own = (el: SceneElement) => !(el.type === 'stroke' && el.anchor);
+    const boxes = t.originals.map((el) => tightBounds([el]));
+    const span = (b: Bounds | null) => (b ? (across ? b.maxX - b.minX : b.maxY - b.minY) : 0);
+    const least = widths ? 1 : Math.max(1, ...t.originals.map((el, i) => (own(el) ? span(boxes[i]) : 0)));
+    const towardsEnd = mode === 'e' || mode === 's';
+    const lo = towardsEnd ? lo0 : Math.min(at, hi0 - least);
+    const size = towardsEnd ? Math.max(least, at - lo0) : hi0 - lo;
+    const k = size / Math.max(1e-6, size0);
+    const moves = new Map<string, number>();
+    t.originals.forEach((orig, i) => {
+      if (!own(orig)) return;
+      const b = boxes[i];
+      if (!b) return;
+      const start = across ? b.minX : b.minY;
+      const len = span(b);
+      let next: SceneElement;
+      let d: number;
+      if (widths && orig.type === 'text') {
+        const width = Math.max(orig.fontSize * 1.5, (orig.width ?? orig.w) * k);
+        const lay = layoutText({ ...orig, width }, canvasMeasure);
+        const left = lo + (start - lo0) * k;
+        const topY = orig.cy - orig.h / 2;
+        next = { ...orig, width, w: lay.w, h: lay.h, cx: left + lay.w / 2, cy: topY + lay.h / 2 };
+        d = left - start;
+      } else {
+        const room = size0 - len;
+        const f = room > 1e-6 ? (start - lo0) / room : 0;
+        const to = widths ? lo + (start - lo0) * k : lo + f * (size - len);
+        d = to - start;
+        next = transformElement(orig, { ox: 0, oy: 0, scale: 1, rotation: 0, dx: across ? d : 0, dy: across ? 0 : d });
+      }
+      moves.set(orig.id, d);
+      this.scene.replace(t.current[i], next);
+      t.current[i] = next;
+    });
+    t.originals.forEach((orig, i) => {
+      if (own(orig) || orig.type !== 'stroke' || !orig.anchor) return;
+      const d = moves.get(orig.anchor.table) ?? 0;
+      const next = transformElement(orig, {
+        ox: 0,
+        oy: 0,
+        scale: 1,
+        rotation: 0,
+        dx: across ? d : 0,
+        dy: across ? 0 : d,
+      });
+      this.scene.replace(t.current[i], next);
+      t.current[i] = next;
+    });
+    t.changed = true;
+    this.frame = frameFor(t.current) ?? o;
+    this.followLive(t.current.map((el) => el.id));
     this.sceneDirty = true;
     this.liveDirty = true;
     this.requestFrame();
