@@ -8,6 +8,7 @@ import { isWriting } from '../ink/neaten';
 import { StrokeBuilder } from '../ink/strokeBuilder';
 import { tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt } from '../select';
 import { cloneElements } from '../clipboard';
+import { markdownText } from '../blocks';
 import { canvasMeasure, layoutText, measureTextBox, wrapText } from '../text';
 import { rulerSide, rulerZone } from '../tools/ruler';
 import { newId, type SceneElement, type TextElement } from '../types';
@@ -121,7 +122,9 @@ export abstract class TouchPart extends WritingPart {
         if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
         // Shift-clicking with a mouse adds to the selection or takes from it.
         if (handle === 'move' && mouse && this.keys.shift) handle = null;
-        if (!handle) {
+        // A press on a to-do's box is a tick, not a pick-up: it is left to the tap.
+        const onTodo = !handle && !!this.todoBoxAt(w.x, w.y);
+        if (!handle && !onTodo) {
           // Pressing straight on a note, picture, text box or shape picks it up, so it can
           // be dragged in the same movement. With a pen or finger, ink is left to the lasso
           // loop, which has to be able to start on top of writing; a mouse picks ink up too.
@@ -612,11 +615,26 @@ export abstract class TouchPart extends WritingPart {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
     if (!tidy) return null;
-    // Long lines are wrapped to fit the screen; the text box keeps those line breaks.
     const margin = 16;
-    const clean = wrapText(tidy, Math.max(160, this.width - margin * 2), d.fontSize, canvasMeasure, style).join('\n');
-    const box = measureTextBox(clean, d.fontSize, canvasMeasure, style);
+    const room = Math.max(160, this.width - margin * 2);
     const zoom = this.camera.zoom;
+    // Markdown lists, to-dos and quotes come in as such. Their paragraphs stay whole: the
+    // box wraps them at the screen's width rather than breaking their lines.
+    const md = markdownText(tidy);
+    let clean = md.text;
+    let width: number | undefined;
+    let box: { w: number; h: number };
+    if (md.blocks) {
+      const natural = layoutText({ text: clean, blocks: md.blocks, fontSize: d.fontSize, ...style }, canvasMeasure);
+      width = natural.w > room ? room : undefined;
+      box = width
+        ? layoutText({ text: clean, blocks: md.blocks, fontSize: d.fontSize, width, ...style }, canvasMeasure)
+        : natural;
+    } else {
+      // Long lines are wrapped to fit the screen; the text box keeps those line breaks.
+      clean = wrapText(tidy, room, d.fontSize, canvasMeasure, style).join('\n');
+      box = measureTextBox(clean, d.fontSize, canvasMeasure, style);
+    }
     const wanted = at ?? { x: Math.min(this.width * 0.06, 24), y: this.height * 0.18 };
     // Kept on screen: a paste near the right edge moves left so its lines can be read.
     const point = {
@@ -637,6 +655,8 @@ export abstract class TouchPart extends WritingPart {
       fontSize: Math.round((d.fontSize / zoom) * 100) / 100 || d.fontSize,
       font: d.font,
       weight: d.weight,
+      ...(md.blocks ? { blocks: md.blocks } : {}),
+      ...(width ? { width: width / zoom } : {}),
     };
     const fitted = this.fitOnPage([{ ...el, ...this.textBoxSize(el) }])[0] as TextElement;
     this.lastEvent = 'pasted text';

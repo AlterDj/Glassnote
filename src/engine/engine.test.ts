@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultSetup } from './pageSetup';
+import { canvasMeasure, layoutText } from './text';
 import type { Paper, SceneElement, TableElement, TextElement } from './types';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
@@ -260,6 +261,93 @@ describe('selection', () => {
     expect(t.elements().map((e) => e.id)).toEqual([b, a]);
     t.engine.sendToBack();
     expect(t.elements().map((e) => e.id)).toEqual([a, b]);
+  });
+});
+
+describe('paragraph blocks', () => {
+  it('pasted Markdown becomes a text box with lists, to-dos and quotes', () => {
+    t = makeEngine();
+    const el = t.engine.insertText('Plan\n- milk\n  - oat\n1. first\n- [x] done\n> said');
+    expect(el?.text).toBe('Plan\nmilk\noat\nfirst\ndone\nsaid');
+    expect(el?.blocks).toEqual([
+      null,
+      { kind: 'bullet' },
+      { kind: 'bullet', level: 1 },
+      { kind: 'number' },
+      { kind: 'todo', done: true },
+      { kind: 'quote' },
+    ]);
+  });
+
+  it('plain pasted text has no blocks, as before', () => {
+    t = makeEngine();
+    expect(t.engine.insertText('just\nwords')?.blocks).toBeUndefined();
+  });
+
+  it('copying a text box with blocks gives Markdown', () => {
+    t = makeEngine();
+    t.engine.insertText('- a\n- [ ] b');
+    t.engine.selectAll();
+    expect(t.engine.copySelection()).toBe('- a\n- [ ] b');
+  });
+
+  it('a tap on a to-do box ticks it, and taps again untick it', async () => {
+    t = makeEngine();
+    t.engine.insertText('- [ ] call Sam\n- [ ] pack');
+    t.engine.clearSelection();
+    t.engine.setTool({ type: 'lasso' });
+    const box = () => {
+      const el = t.elements()[0] as TextElement;
+      const m = layoutText(el, canvasMeasure).layout.markers[1];
+      const cam = t.engine.snapshot().camera;
+      if (m.kind !== 'todo') throw new Error('no to-do');
+      const wx = el.cx - el.w / 2 + m.x + m.size / 2;
+      const wy = el.cy - el.h / 2 + m.y;
+      return [(wx - cam.x) * cam.zoom, (wy - cam.y) * cam.zoom] as const;
+    };
+    t.pen.tap(...box());
+    await t.settle();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo', done: true }]);
+    // The tap ticked the box; it did not open the text or select it.
+    expect(t.engine.getState().typing).toBeNull();
+    await t.settle(500);
+    t.pen.tap(...box());
+    await t.settle();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo' }]);
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo', done: true }]);
+  });
+
+  it('the options panel makes a whole text box a list, and back, in one undo step each', () => {
+    t = makeEngine();
+    t.engine.insertText('one\ntwo');
+    t.engine.selectAll();
+    t.engine.setStyle({ block: 'number' });
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'number' }, { kind: 'number' }]);
+    expect(t.engine.getState().selection?.style.block).toBe('number');
+    t.engine.setStyle({ block: 'plain' });
+    expect((t.elements()[0] as TextElement).blocks).toBeUndefined();
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'number' }, { kind: 'number' }]);
+  });
+
+  it('blocks survive typing in the box, and a change to them is one undo step', async () => {
+    t = makeEngine();
+    const el = t.engine.insertText('- one\n- two')!;
+    t.engine.editSelected();
+    await t.settle();
+    const field = t.host.querySelector('[contenteditable]') as HTMLDivElement;
+    expect(field.children).toHaveLength(2);
+    expect((field.children[1] as HTMLElement).dataset.k).toBe('bullet');
+    // Turn the second item into a to-do, as the format bar would.
+    (field.children[1] as HTMLElement).dataset.k = 'todo';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    t.engine.stopEditing();
+    await t.settle();
+    const after = t.elements()[0] as TextElement;
+    expect(after.blocks).toEqual([{ kind: 'bullet' }, { kind: 'todo' }]);
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).blocks).toEqual(el.blocks);
   });
 });
 

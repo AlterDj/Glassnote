@@ -1,5 +1,6 @@
 /** Copying things on the page: fresh copies, the text they carry, and the copy kept to paste. */
 
+import { blocksText } from './blocks';
 import { transformElement } from './elements';
 import { toTSV } from './table/edit';
 import { newId, type SceneElement } from './types';
@@ -43,7 +44,7 @@ export function cloneElements(
 export function clipboardText(els: readonly SceneElement[]): string {
   const parts: string[] = [];
   for (const el of els) {
-    if ((el.type === 'text' || el.type === 'sticky') && el.text.trim()) parts.push(el.text);
+    if ((el.type === 'text' || el.type === 'sticky') && el.text.trim()) parts.push(blocksText(el.text, el.blocks));
     else if (el.type === 'table') parts.push(toTSV(el));
   }
   return parts.join('\n\n');

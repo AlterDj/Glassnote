@@ -623,3 +623,61 @@ export const KeyboardIcon = () => (
     <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 13.5h.01M17 13.5h.01M9.5 14h5" strokeWidth="2" />
   </Icon>
 );
+
+/* Paragraph formats, for the format bar. */
+
+export const BulletListIcon = () => (
+  <Icon>
+    <circle cx="5" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="5" cy="17.5" r="1.2" fill="currentColor" stroke="none" />
+    <path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20" />
+  </Icon>
+);
+
+export const NumberListIcon = () => (
+  <Icon>
+    <path d="M4 4.8 5.4 4v5" />
+    <path d="M3.8 14.2a1.5 1.5 0 0 1 2.6 1c0 1.2-2.6 2.2-2.6 3.8h2.8" />
+    <path d="M10 6.5H20M10 12H20M10 17.5H20" />
+  </Icon>
+);
+
+export const TodoListIcon = () => (
+  <Icon>
+    <rect x="3.5" y="4" width="6" height="6" rx="1.4" />
+    <path d="m5 7 1.2 1.2L8.3 5.8" />
+    <rect x="3.5" y="14" width="6" height="6" rx="1.4" />
+    <path d="M13 7h7.5M13 17h7.5" />
+  </Icon>
+);
+
+export const QuoteIcon = () => (
+  <Icon>
+    <path d="M5 4.5v15" strokeWidth="2.4" />
+    <path d="M10 7.5h10M10 12h10M10 16.5h6.5" />
+  </Icon>
+);
+
+export const CalloutIcon = () => (
+  <Icon>
+    <rect x="2.8" y="4.5" width="18.4" height="15" rx="3.5" />
+    <path d="M7.6 9.2a1.9 1.9 0 0 1 3.8 0c0 1.2-1.1 1.6-1.1 2.6h-1.6c0-1-1.1-1.4-1.1-2.6Z" />
+    <path d="M8.9 14h1.2" />
+    <path d="M14 10h4M14 13.5h3" />
+  </Icon>
+);
+
+export const IndentIcon = () => (
+  <Icon>
+    <path d="M10 6h10M10 12h10M10 18h10" />
+    <path d="m4 9 3 3-3 3" />
+  </Icon>
+);
+
+export const OutdentIcon = () => (
+  <Icon>
+    <path d="M10 6h10M10 12h10M10 18h10" />
+    <path d="M7 9 4 12l3 3" />
+  </Icon>
+);

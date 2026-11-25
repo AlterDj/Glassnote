@@ -1,4 +1,7 @@
+import { useContext, useSyncExternalStore } from 'react';
 import type { Engine, SelectionInfo } from '@/engine/engine';
+import { CALLOUT_ICONS } from '@/engine/blocks';
+import { SurfaceDark } from '@/components/ui/surface';
 import type { SceneElement } from '@/engine/types';
 import { IconAction } from '@/components/ui';
 import {
@@ -18,6 +21,7 @@ import { Section } from './rows';
 import type { Parts } from './StyleSections';
 import { StyleSections } from './StyleSections';
 import { FrameProps } from './FrameProps';
+import { useFormatState } from './FormatBar';
 
 export function SelectionProps({
   engine,
@@ -29,6 +33,11 @@ export function SelectionProps({
   onExport?: () => void;
 }) {
   const { style } = selection;
+  const dark = useContext(SurfaceDark);
+  // While typing, the paragraph options follow the caret, as the format bar does.
+  const typing = useSyncExternalStore(engine.subscribe, () => engine.getState().typing);
+  const writing = typing === 'text' || typing === 'sticky';
+  const [format] = useFormatState(engine, writing);
   if (selection.frame && !selection.locked)
     return <FrameProps engine={engine} frame={selection.frame} onExport={onExport} />;
   if (selection.locked) {
@@ -49,7 +58,17 @@ export function SelectionProps({
   return (
     <>
       <StyleSections
-        look={style}
+        look={
+          writing
+            ? {
+                ...style,
+                dark,
+                block: format.block?.kind ?? null,
+                calloutIcon: format.block?.kind === 'callout' ? (format.block.icon ?? CALLOUT_ICONS[0]) : undefined,
+                calloutTone: format.block?.kind === 'callout' ? (format.block.tone ?? 'yellow') : undefined,
+              }
+            : { ...style, dark }
+        }
         parts={{
           color:
             has('stroke') || has('shape') || has('text') || has('table')
@@ -71,6 +90,7 @@ export function SelectionProps({
               : undefined,
           weight: (has('text') || has('sticky')) && !has('table'),
           marks: textual,
+          blocks: (has('text') || has('sticky')) && !has('table'),
           align: (has('text') || has('sticky')) && !has('table'),
           valign: style.types.length === 1 && has('sticky'),
           noteSize: style.types.length === 1 && has('sticky'),
