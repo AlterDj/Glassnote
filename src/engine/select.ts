@@ -109,7 +109,7 @@ export function handleAt(
     for (const h of SIDES) {
       if (opts.sides === 'ew' && (h === 'n' || h === 's')) continue;
       const along = h === 'n' || h === 's' ? f.box.w : f.box.h;
-      if (along > reach * 3 && near(f.handles[h])) return h;
+      if (along > reach * 2 && near(f.handles[h])) return h;
     }
   }
   const local = toLocal(f.box, sx, sy);

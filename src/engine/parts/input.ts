@@ -219,6 +219,8 @@ export abstract class InputPart extends TouchPart {
    * left and right for a text box (they set the width its text wraps in), else none.
    */
   protected sideHandles(): boolean | 'ew' {
+    // Several things: their sides spread them out or draw them together.
+    if (this.selection.length > 1) return !this.state.selection?.locked;
     if (this.selection.length !== 1) return false;
     const el = this.scene.byId(this.selection[0]);
     if (!el || el.locked) return false;

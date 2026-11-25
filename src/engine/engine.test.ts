@@ -644,6 +644,60 @@ describe('connectors', () => {
   });
 });
 
+describe('several things selected: side handles', () => {
+  const words = (id: string, cx: number): TextElement => ({
+    id,
+    type: 'text',
+    cx,
+    cy: 200,
+    w: 120,
+    h: 30,
+    rotation: 0,
+    text: 'some words here',
+    color: '#222222',
+    fontSize: 20,
+    width: 120,
+  });
+  /** The selection's right side, on screen, where its handle sits. */
+  const rightHandle = () => {
+    const els = t.elements() as TextElement[];
+    const right = Math.max(...els.map((e) => e.cx + e.w / 2));
+    const top = Math.min(...els.map((e) => e.cy - e.h / 2));
+    const bottom = Math.max(...els.map((e) => e.cy + e.h / 2));
+    const cam = t.engine.snapshot().camera;
+    return [(right - cam.x) * cam.zoom + 8, ((top + bottom) / 2 - cam.y) * cam.zoom] as const;
+  };
+
+  it('dragging a side draws them together, each keeping its size', async () => {
+    t = makeEngine();
+    t.engine.load([words('a', 100), words('b', 300), words('c', 500)], { x: 0, y: 0, zoom: 1 });
+    t.engine.selectAll();
+    t.engine.setTool({ type: 'lasso' });
+    const [hx, hy] = rightHandle();
+    t.pen.stroke(line(hx, hy, hx - 200, hy));
+    await t.settle();
+    const els = t.elements() as TextElement[];
+    expect(els.map((e) => e.w)).toEqual([120, 120, 120]);
+    expect(els.map((e) => Math.round(e.cx))).toEqual([100, 200, 300]);
+    t.engine.undo();
+    expect((t.elements() as TextElement[]).map((e) => Math.round(e.cx))).toEqual([100, 300, 500]);
+  });
+
+  it('with Alt, text boxes take narrower widths instead', async () => {
+    t = makeEngine();
+    t.engine.load([words('a', 100), words('b', 300), words('c', 500)], { x: 0, y: 0, zoom: 1 });
+    t.engine.selectAll();
+    t.engine.setTool({ type: 'lasso' });
+    const [hx, hy] = rightHandle();
+    t.pen.stroke(line(hx, hy, hx - 280, hy), { altKey: true });
+    await t.settle();
+    const els = t.elements() as TextElement[];
+    expect(els.every((e) => (e.width ?? 0) < 120)).toBe(true);
+    // Narrower boxes wrap their words onto more lines.
+    expect(els.every((e) => e.h > 30)).toBe(true);
+  });
+});
+
 describe('the view', () => {
   it('zoomBy and zoomTo ease the zoom to where it was asked', async () => {
     t = makeEngine();
