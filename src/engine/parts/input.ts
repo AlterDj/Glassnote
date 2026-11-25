@@ -1,7 +1,7 @@
 /** DOM events, the mouse and its cursor, and active pens. */
 import { boundsOf } from '../geometry';
 import { LIFT_DEFAULT, looksLikePen, noteInput, penContact, penPressure } from '../input/pen';
-import { tightBounds, HANDLE_REACH_FINE, handleAt, resizeCursor } from '../select';
+import { tightBounds, HANDLE_REACH_FINE, resizeCursor } from '../select';
 import { stretchable } from '../resize';
 import { shortcutFor } from '../input/shortcuts';
 import { rulerZone, turnRuler } from '../tools/ruler';
@@ -219,6 +219,8 @@ export abstract class InputPart extends TouchPart {
    * left and right for a text box (they set the width its text wraps in), else none.
    */
   protected sideHandles(): boolean | 'ew' {
+    // Several things: their sides spread them out or draw them together.
+    if (this.selection.length > 1) return !this.state.selection?.locked;
     if (this.selection.length !== 1) return false;
     const el = this.scene.byId(this.selection[0]);
     if (!el || el.locked) return false;
@@ -254,15 +256,16 @@ export abstract class InputPart extends TouchPart {
     if (writes && !this.onAPage(w.x, w.y)) return 'default';
     switch (tool.type) {
       case 'lasso': {
-        if (this.frame && !this.state.selection?.locked) {
-          const h = handleAt(this.frame, this.camera, sx, sy, {
+        if ((this.frame || this.singleLine()) && !this.state.selection?.locked) {
+          const h = this.handleOn(sx, sy, {
             sides: this.sideHandles(),
             reach: HANDLE_REACH_FINE,
             rotate: !this.hasFrameSelected(),
           });
           if (h === 'rotate') return ROTATE_CURSOR;
           if (h === 'move') return 'move';
-          if (h) return resizeCursor(h, this.frame.rotation);
+          if (h === 'start' || h === 'end') return 'crosshair';
+          if (h && this.frame) return resizeCursor(h, this.frame.rotation);
         }
         const hit = this.topmostAt(w.x, w.y);
         return hit && !hit.locked ? 'move' : 'default';
@@ -305,6 +308,7 @@ export abstract class InputPart extends TouchPart {
       this.cursor = null;
       dirty = true;
     }
+    this.connectHover(w.x, w.y);
     let over: string | null = null;
     if (tool.type === 'lasso' && !this.editing) {
       const hit = this.topmostAt(w.x, w.y);
@@ -515,7 +519,7 @@ export abstract class InputPart extends TouchPart {
     const { x, y } = this.local(e as MouseEvent);
     const w = screenToWorld(this.camera, x, y);
     // Right-clicking something not already selected selects it, as Excalidraw does.
-    const onSelection = this.frame && handleAt(this.frame, this.camera, x, y, { reach: HANDLE_REACH_FINE });
+    const onSelection = this.handleOn(x, y, { reach: HANDLE_REACH_FINE });
     if (!onSelection) {
       const hit = this.topmostAt(w.x, w.y);
       this.select(hit ? this.pickIds(hit) : []);

@@ -32,6 +32,16 @@ export function cloneElements(
         copy.anchor = { ...copy.anchor, table };
       else delete copy.anchor;
     }
+    if (copy.type === 'shape') {
+      // A connector copied with what it joins joins the copies; otherwise its end lets go.
+      for (const key of ['start', 'end'] as const) {
+        const at = copy[key];
+        if (!at) continue;
+        const to = ids.get(at.id);
+        if (to) copy[key] = { ...at, id: to };
+        else delete copy[key];
+      }
+    }
     return copy;
   });
   return { copies, ids };

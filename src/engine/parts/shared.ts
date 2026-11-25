@@ -124,6 +124,7 @@ export function shapeLook(kind: ShapeElement['kind'], style: ShapeStyle | undefi
   if (style.dash && style.dash !== 'solid') out.dash = style.dash;
   if (style.opacity !== undefined && style.opacity < 1) out.opacity = style.opacity;
   if (line) {
+    if (style.route === 'elbow') out.route = 'elbow';
     if (style.startHead) out.startHead = style.startHead;
     if (style.endHead && kind === 'line') out.endHead = style.endHead;
   } else {
@@ -135,3 +136,6 @@ export function shapeLook(kind: ShapeElement['kind'], style: ShapeStyle | undefi
   }
   return out;
 }
+
+/** How near (screen px) a connector's end must come to something to attach to it. */
+export const CONNECT_REACH = 28;

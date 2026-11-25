@@ -74,6 +74,25 @@ export interface ShapeElement extends ElementBase, Box {
   /** Lines and arrows: their ends. Absent: an arrow has a head at its end, a line none. */
   startHead?: Arrowhead;
   endHead?: Arrowhead;
+  /** Lines and arrows: right-angled from end to end, instead of straight. */
+  route?: 'elbow';
+  /** Lines and arrows: what each end is attached to, so it follows when that thing moves. */
+  start?: Attach;
+  end?: Attach;
+}
+
+/** A side of a box, or which way a line leaves its end: up, right, down or left. */
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+
+/**
+ * A connector's end attached to something: which side of it, and which way the line
+ * leaves that side on the page (the side turned with the thing, to the nearest of the
+ * four). The end itself stays stored as part of the line, so it draws without the thing.
+ */
+export interface Attach {
+  id: string;
+  side: Side;
+  exit: Side;
 }
 
 /** Typed text. The box always fits the text exactly. */
@@ -211,6 +230,9 @@ export interface ShapeStyle {
   opacity?: number;
   startHead?: Arrowhead;
   endHead?: Arrowhead;
+  route?: 'elbow';
+  /** Lines and arrows: their ends attach to the things they start and end on. */
+  connect?: boolean;
 }
 
 export type StickySize = 'S' | 'M' | 'L' | 'wide';

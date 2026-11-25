@@ -31,7 +31,16 @@ export interface LiveLayer {
   /** The lasso loop so far, flat [x, y, …] in world units. */
   lasso: number[] | null;
   /** Frame around the current selection; handles are hidden for locked selections. */
-  frame: { box: Box; handles: boolean; sides?: boolean | 'ew'; rotate?: boolean } | null;
+  frame: {
+    box: Box;
+    handles: boolean;
+    sides?: boolean | 'ew';
+    rotate?: boolean;
+    /** A single line: its two ends, as handles, instead of a frame round it (world units). */
+    ends?: [number, number][];
+  } | null;
+  /** Where a connector's end could attach: side points, the one it would take lit (world units). */
+  connect?: { x: number; y: number; on: boolean }[] | null;
   /** The rectangle a mouse is dragging out to select, in world units. */
   marquee?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** An outline round what a resting mouse would pick, in world units. */
@@ -437,7 +446,36 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
-    if (layer.frame) {
+    if (layer.connect) {
+      for (const h of layer.connect) {
+        const x = (h.x - cam.x) * cam.zoom;
+        const y = (h.y - cam.y) * cam.zoom;
+        ctx.beginPath();
+        ctx.arc(x, y, h.on ? 6 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = h.on ? line : paperDark ? '#1d1f23' : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = line;
+        ctx.stroke();
+      }
+    }
+
+    if (layer.frame?.ends) {
+      // A line is its own outline: only its two ends, as round handles.
+      for (const [wx, wy] of layer.frame.ends) {
+        const x = (wx - cam.x) * cam.zoom;
+        const y = (wy - cam.y) * cam.zoom;
+        ctx.beginPath();
+        ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = paperDark ? '#1d1f23' : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = line;
+        if (!layer.frame.handles) ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else if (layer.frame) {
       const f = frameOnScreen(layer.frame.box, cam);
       const outline = () => {
         ctx.beginPath();

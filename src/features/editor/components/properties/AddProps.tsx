@@ -89,6 +89,8 @@ export function AddProps() {
           endHead: s.endHead ?? (kind === 'arrow' ? 'arrow' : 'none'),
           size: t.shapeSize,
           opacity: s.opacity ?? 1,
+          route: s.route ?? 'straight',
+          connect: !!s.connect,
         }}
         parts={{
           color: 'Stroke',
@@ -96,14 +98,17 @@ export function AddProps() {
           dash: true,
           edges: !line && kind !== 'ellipse',
           heads: line,
+          route: line,
+          connect: line,
           opacity: true,
         }}
         apply={(p) => {
           if (p.color) t.setPenColor(p.color);
           if (p.size) t.setShapeSize(p.size);
-          const { color: _c, size: _s, fill, ...rest } = p;
+          const { color: _c, size: _s, fill, route, ...rest } = p;
           const patch: Partial<ShapeStyle> = { ...rest };
           if (fill !== undefined) patch.fill = fill ?? undefined;
+          if (route !== undefined) patch.route = route === 'elbow' ? 'elbow' : undefined;
           if (Object.keys(patch).length) t.setShapeStyle(patch);
         }}
       />

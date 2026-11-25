@@ -1,4 +1,5 @@
 /** Frames, arranging, grouping, locking, order and style: changes to what is selected. */
+import { connectorsOf } from '../connectors';
 import { flipElement, transformElement } from '../elements';
 import { boundsOf, intersects, unionBounds } from '../geometry';
 import { type Patch } from '../history';
@@ -136,9 +137,16 @@ export abstract class FramingPart extends SelectingPart {
     this.snapping = on;
   }
 
+  /** Whether dragging a line's end onto something attaches it there (the line tool's Connect). */
+  setConnecting(on: boolean): void {
+    this.connectOn = on;
+  }
+
   /** What things other than these can snap to: the edges and middles of what is in view, and the pages. */
   protected snapTargetsBesides(moving: readonly SceneElement[]): SnapTargets {
     const skip = new Set(moving.map((el) => el.id));
+    // Connectors attached to what moves go with it: nothing to line up with.
+    for (const c of connectorsOf(this.scene.elements, skip)) skip.add(c.id);
     const view = {
       minX: this.camera.x,
       minY: this.camera.y,
@@ -503,7 +511,7 @@ export abstract class FramingPart extends SelectingPart {
       return;
     }
     if (!keepTweens) this.finishTweens();
-    this.history.commit(patches);
+    this.history.commit(this.withConnectors(patches));
     this.afterDocChange();
   }
 

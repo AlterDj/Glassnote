@@ -227,6 +227,12 @@ export abstract class EngineBase {
   protected cursor: Cursor | null = null;
 
   protected shapeDraft: ShapeElement | null = null;
+  /** Connectors moved along with what they are attached to during a drag or while typing: how they were before. */
+  protected connectorBefore = new Map<string, SceneElement>();
+  /** Whether dragging a line's end attaches it to the thing it is dropped on (the line tool's Connect). */
+  protected connectOn = false;
+  /** Where a connector's end could attach, shown while one is drawn or dragged: side points, and the one it would take. */
+  protected connectHints: { x: number; y: number; on: boolean }[] | null = null;
 
   /** A frame being dragged out. */
   protected frameDraft: FrameElement | null = null;

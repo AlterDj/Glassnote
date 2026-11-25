@@ -49,6 +49,10 @@ export interface StylePatch {
   block?: BlockKind | 'plain';
   /** A new icon or tint for the callouts. */
   callout?: { icon?: CalloutIcon; tone?: CalloutTone };
+  /** Lines and arrows: straight, or right-angled. */
+  route?: 'straight' | 'elbow';
+  /** The line tool only: whether its ends attach to what they are drawn on. Selected things ignore it. */
+  connect?: boolean;
 }
 
 /** Sticky note sizes, before the note's own scale. */
@@ -95,6 +99,7 @@ export function applyStyle(el: SceneElement, p: StylePatch): SceneElement {
       if (isLineKind(el.kind)) {
         set('startHead', p.startHead);
         set('endHead', p.endHead);
+        set('route', p.route === 'straight' ? null : p.route);
       } else {
         set('fill', p.fill);
         set('fillStyle', p.fillStyle);
@@ -178,6 +183,7 @@ export interface SelectionStyle {
   block?: BlockKind | null;
   calloutIcon?: CalloutIcon;
   calloutTone?: CalloutTone;
+  route?: 'straight' | 'elbow';
 }
 
 function sameValue<T>(values: T[]): T | undefined {
@@ -215,6 +221,7 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
     ),
     startHead: sameValue(heads.map((h) => h[0])),
     endHead: sameValue(heads.map((h) => h[1])),
+    route: sameValue(lines.map((el) => el.route ?? 'straight')),
     opacity: sameValue(els.map((el) => el.opacity ?? 1)),
     size: sameValue(lined.map((el) => el.size)),
     pen: sameValue(els.flatMap((el) => (el.type === 'stroke' ? [el.pen] : []))),

@@ -16,7 +16,10 @@ import {
   EdgeSharpIcon,
   FillSoftIcon,
   FillSolidIcon,
+  ConnectIcon,
   HeadIcon,
+  RouteElbowIcon,
+  RouteStraightIcon,
   VAlignMiddleIcon,
   VAlignTopIcon,
 } from './styleIcons';
@@ -75,6 +78,9 @@ export interface Look {
   calloutTone?: CalloutTone;
   /** Which way the paper is, for showing callout tints as they will look. */
   dark?: boolean;
+  route?: 'straight' | 'elbow';
+  /** The line tool: whether its ends attach to what they are drawn on. */
+  connect?: boolean;
 }
 
 /** Which sections to show. */
@@ -98,6 +104,10 @@ export interface Parts {
   marks?: boolean;
   /** Lists, to-dos, quotes and callouts: every paragraph, or the ones at the caret while typing. */
   blocks?: boolean;
+  /** Lines and arrows: straight or right-angled. */
+  route?: boolean;
+  /** The line tool: Connect, attaching its ends to shapes, notes, text and pictures. */
+  connect?: boolean;
 }
 
 interface SectionProps {
@@ -222,6 +232,31 @@ function StrokeSections({ look, parts, apply }: SectionProps) {
             options={HEADS.map((h) => ({ value: h, label: `End: ${HEAD_NAMES[h]}`, icon: <HeadIcon kind={h} end /> }))}
             onChange={(endHead) => apply({ endHead })}
           />
+        </Section>
+      )}
+      {parts.route && (
+        <Section label="Route">
+          <IconChoice
+            label="Route"
+            value={look.route ?? ''}
+            options={[
+              { value: 'straight', label: 'Straight', icon: <RouteStraightIcon /> },
+              { value: 'elbow', label: 'Elbow', icon: <RouteElbowIcon /> },
+            ]}
+            onChange={(route) => apply({ route })}
+          />
+        </Section>
+      )}
+      {parts.connect && (
+        <Section label="Connect">
+          <div className="icon-choice">
+            <IconToggle
+              label="Connect to shapes: ends attach to what they are drawn on, and follow it"
+              icon={<ConnectIcon />}
+              on={!!look.connect}
+              onChange={(connect) => apply({ connect })}
+            />
+          </div>
         </Section>
       )}
     </>
