@@ -401,6 +401,7 @@ export abstract class TouchPart extends WritingPart {
         // it as a tap, so tapping twice still opens a note for typing.
         if (t.added) t.current.forEach((el) => this.scene.remove(el));
         else t.current.forEach((el, i) => this.scene.replace(el, t.originals[i]));
+        this.restoreLive();
         this.frame = t.frame0;
         this.sceneDirty = true;
         this.liveDirty = true;

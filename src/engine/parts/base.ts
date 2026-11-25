@@ -227,6 +227,8 @@ export abstract class EngineBase {
   protected cursor: Cursor | null = null;
 
   protected shapeDraft: ShapeElement | null = null;
+  /** Connectors moved along with what they are attached to during a drag or while typing: how they were before. */
+  protected connectorBefore = new Map<string, SceneElement>();
 
   /** A frame being dragged out. */
   protected frameDraft: FrameElement | null = null;

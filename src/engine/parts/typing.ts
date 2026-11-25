@@ -639,6 +639,7 @@ export abstract class TypingPart extends FramingPart {
     if (!marks) delete next.marks;
     if (!blocks) delete next.blocks;
     this.scene.replace(el, next);
+    this.followLive([next.id]);
     this.layoutEditor();
     this.keepEditorVisible();
     this.sceneDirty = true;
@@ -795,20 +796,20 @@ export abstract class TypingPart extends FramingPart {
         if (emptyText) {
           this.scene.remove(el);
         } else {
-          this.history.commit([{ op: 'add', el, index: this.scene.elements.indexOf(el) }]);
+          this.history.commit(this.withConnectors([{ op: 'add', el, index: this.scene.elements.indexOf(el) }]));
         }
       } else if (ed.original) {
         if (emptyText) {
           this.scene.replace(el, ed.original);
           const removed = this.scene.remove(ed.original);
-          if (removed) this.history.commit([removed]);
+          if (removed) this.history.commit(this.withConnectors([removed]));
         } else if (
           ed.original.type !== 'table' &&
           (el.text !== ed.original.text ||
             JSON.stringify(el.marks) !== JSON.stringify(ed.original.marks) ||
             JSON.stringify(el.blocks) !== JSON.stringify(ed.original.blocks))
         ) {
-          this.history.commit([{ op: 'update', before: ed.original, after: el }]);
+          this.history.commit(this.withConnectors([{ op: 'update', before: ed.original, after: el }]));
         }
       }
     }

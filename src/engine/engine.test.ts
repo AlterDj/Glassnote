@@ -7,7 +7,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultSetup } from './pageSetup';
 import { canvasMeasure, layoutText } from './text';
-import type { Paper, SceneElement, TableElement, TextElement } from './types';
+import type { Paper, SceneElement, ShapeElement, TableElement, TextElement } from './types';
+import { attachTo, sidePoint } from './connectors';
+import { boxBetween, endsOf } from './route';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
 let t: TestEngine;
@@ -478,6 +480,106 @@ describe('frames', () => {
     const id = t.elements()[0].id;
     t.engine.renameFrame(id, 'Ideas');
     expect((t.elements()[0] as { name: string }).name).toBe('Ideas');
+  });
+});
+
+describe('connectors', () => {
+  const box = (id: string, cx: number, cy: number): SceneElement => ({
+    id,
+    type: 'shape',
+    kind: 'rect',
+    cx,
+    cy,
+    w: 100,
+    h: 60,
+    rotation: 0,
+    color: '#222222',
+    size: 2,
+  });
+  /** Two boxes and an arrow from the right of the first to the left of the second. */
+  const joined = () => {
+    const a = box('a', 150, 150);
+    const b = box('b', 450, 150);
+    const from = sidePoint(a, 'right');
+    const to = sidePoint(b, 'left');
+    const arrow: ShapeElement = {
+      id: 'c',
+      type: 'shape',
+      kind: 'arrow',
+      ...boxBetween(from.x, from.y, to.x, to.y),
+      h: 0,
+      color: '#222222',
+      size: 2,
+      start: attachTo(a, 'right'),
+      end: attachTo(b, 'left'),
+    };
+    t.engine.load([a, b, arrow], { x: 0, y: 0, zoom: 1 });
+  };
+  const byId = (id: string) => t.elements().find((e) => e.id === id) as ShapeElement;
+  const ends = (id: string) => endsOf(byId(id)).map((v) => Math.round(v));
+  /** Select one thing by tapping it with Select. */
+  const pick = async (x: number, y: number) => {
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.tap(x, y);
+    await t.settle();
+  };
+
+  it('a connector follows what it is attached to, and one undo puts both back', async () => {
+    t = makeEngine();
+    joined();
+    await pick(450, 150);
+    t.engine.nudgeSelection(0, 100);
+    expect(ends('c')).toEqual([206, 150, 394, 250]);
+    expect(byId('c').end?.id).toBe('b');
+    t.engine.undo();
+    expect(ends('c')).toEqual([206, 150, 394, 150]);
+    expect(byId('b').cy).toBe(150);
+  });
+
+  it('dragging a box drags its connector along, as one step', async () => {
+    t = makeEngine();
+    joined();
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.stroke(line(450, 150, 450, 300));
+    await t.settle();
+    expect(byId('b').cy).toBeCloseTo(300, 0);
+    expect(ends('c').slice(2)).toEqual([394, 300]);
+    t.engine.undo();
+    expect(ends('c')).toEqual([206, 150, 394, 150]);
+  });
+
+  it('deleting a box lets go of that end, where it was', async () => {
+    t = makeEngine();
+    joined();
+    await pick(450, 150);
+    t.engine.deleteSelection();
+    expect(byId('c').end).toBeUndefined();
+    expect(byId('c').start?.id).toBe('a');
+    expect(ends('c')).toEqual([206, 150, 394, 150]);
+    t.engine.undo();
+    expect(byId('c').end?.id).toBe('b');
+  });
+
+  it('copies of the boxes and the connector are joined to each other', () => {
+    t = makeEngine();
+    joined();
+    t.engine.selectAll();
+    t.engine.duplicateSelection();
+    const copies = t.elements().slice(3);
+    const arrow = copies.find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    const ids = new Set(copies.map((e) => e.id));
+    expect(ids.has(arrow.start!.id)).toBe(true);
+    expect(ids.has(arrow.end!.id)).toBe(true);
+  });
+
+  it('a connector moved on its own lets go of both ends', async () => {
+    t = makeEngine();
+    joined();
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.stroke(line(300, 150, 300, 260));
+    await t.settle();
+    expect(byId('c').start).toBeUndefined();
+    expect(byId('c').end).toBeUndefined();
   });
 });
 

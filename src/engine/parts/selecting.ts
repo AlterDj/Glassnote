@@ -1,4 +1,6 @@
 /** What is picked and what can be done to it, shapes as they are dragged out, and the eraser. */
+import { connectorsOf, followTargets, releaseUnmoved } from '../connectors';
+import { endsOf } from '../route';
 import { lassoHits, transformBox, transformElement, type Similarity } from '../elements';
 import { boundsOf, intersects } from '../geometry';
 import { type Patch } from '../history';
@@ -237,6 +239,7 @@ export abstract class SelectingPart extends ViewPart {
         t.current[0] = next;
         t.changed = true;
         this.frame = nb;
+        this.followLive([next.id]);
         this.sceneDirty = true;
         this.liveDirty = true;
         this.requestFrame();
@@ -264,6 +267,7 @@ export abstract class SelectingPart extends ViewPart {
         t.current[0] = next;
         t.changed = true;
         this.frame = { cx: next.cx, cy: next.cy, w: next.w, h: next.h, rotation: next.rotation };
+        this.followLive([next.id]);
         this.sceneDirty = true;
         this.liveDirty = true;
         this.requestFrame();
@@ -281,6 +285,7 @@ export abstract class SelectingPart extends ViewPart {
       t.current[i] = next;
     });
     t.changed = true;
+    this.followLive(t.current.map((el) => el.id));
     this.frame = transformBox(o, sim);
     this.sceneDirty = true;
     this.liveDirty = true;
@@ -375,5 +380,82 @@ export abstract class SelectingPart extends ViewPart {
       this.sceneDirty = true;
       this.syncState();
     }
+  }
+
+  // ── Connectors ──────────────────────────────────────────────────────────────
+
+  /**
+   * Connectors attached to these things follow them now, as they are dragged or typed
+   * into. How each was before is kept, so the change they make ends up in one undo step.
+   */
+  protected followLive(ids: Iterable<string>): void {
+    const moved = new Set(ids);
+    for (const c of connectorsOf(this.scene.elements, moved)) {
+      const next = followTargets(c, (id) => this.scene.byId(id));
+      if (next === c) continue;
+      if (!this.connectorBefore.has(c.id)) this.connectorBefore.set(c.id, c);
+      this.scene.replace(c, next);
+    }
+  }
+
+  /** A drag that was only a tap: connectors moved along with it go back. */
+  protected restoreLive(): void {
+    for (const [id, before] of this.connectorBefore) {
+      const now = this.scene.byId(id);
+      if (now && now !== before) this.scene.replace(now, before);
+    }
+    this.connectorBefore.clear();
+  }
+
+  /**
+   * The patches of a change, and the connectors it moves: those attached to what changed
+   * follow it, those attached to what went let go, and a connector moved on its own lets
+   * go of whatever did not move with it. All in the same undo step.
+   */
+  protected withConnectors(patches: Patch[]): Patch[] {
+    const out = patches.slice();
+    const changed = new Set<string>();
+    const touched = new Set<string>();
+    for (const p of out) {
+      if (p.op === 'paper') continue;
+      const el = p.op === 'update' ? p.after : p.el;
+      touched.add(el.id);
+      if (p.op !== 'remove') changed.add(el.id);
+    }
+    // A connector moved on its own lets go of whatever stayed put.
+    out.forEach((p, i) => {
+      if (p.op !== 'update' || p.after.type !== 'shape' || (!p.after.start && !p.after.end)) return;
+      if (p.before.type !== 'shape') return;
+      const was = endsOf(p.before);
+      const now = endsOf(p.after);
+      if (was.every((v, k) => Math.abs(v - now[k]) < 1e-6)) return;
+      const released = releaseUnmoved(p.after, changed);
+      if (released === p.after) return;
+      this.scene.replace(p.after, released);
+      out[i] = { ...p, after: released };
+    });
+    // Connectors attached to what changed follow it.
+    const handled = new Set<string>();
+    for (const c of connectorsOf(this.scene.elements, touched)) {
+      const next = followTargets(c, (id) => this.scene.byId(id));
+      handled.add(c.id);
+      if (next !== c) this.scene.replace(c, next);
+      const own = out.findIndex((p) => p.op === 'update' && p.after.id === c.id);
+      if (own >= 0) {
+        const p = out[own] as Extract<Patch, { op: 'update' }>;
+        out[own] = { ...p, after: next };
+        continue;
+      }
+      const before = this.connectorBefore.get(c.id) ?? c;
+      if (before !== next) out.push({ op: 'update', before, after: next });
+    }
+    // Any moved along live but settled back by now still need their step.
+    for (const [id, before] of this.connectorBefore) {
+      if (handled.has(id) || touched.has(id)) continue;
+      const now = this.scene.byId(id);
+      if (now && now !== before) out.push({ op: 'update', before, after: now });
+    }
+    this.connectorBefore.clear();
+    return out;
   }
 }
