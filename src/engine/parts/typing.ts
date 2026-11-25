@@ -371,6 +371,7 @@ export abstract class TypingPart extends FramingPart {
     if (!p || !b || caretOffset(p) !== 0) return false;
     setBlock(p, b.level ? { ...b, level: b.level - 1 } : null);
     this.onEditorInput();
+    this.announceFormat();
     return true;
   }
 
@@ -402,6 +403,7 @@ export abstract class TypingPart extends FramingPart {
     if (!document.execCommand?.('delete')) range.deleteContents();
     setBlock(p, b);
     this.onEditorInput();
+    this.announceFormat();
     return true;
   }
 
@@ -418,6 +420,7 @@ export abstract class TypingPart extends FramingPart {
     e.stopPropagation();
     setBlock(p, { ...b, done: b.done ? undefined : true });
     this.onEditorInput();
+    this.announceFormat();
   };
 
   /**
@@ -517,6 +520,7 @@ export abstract class TypingPart extends FramingPart {
       else setBlock(d, { kind, level: was?.level, icon: callout?.icon, tone: callout?.tone });
     }
     this.onEditorInput();
+    this.announceFormat();
   }
 
   /** List items and to-dos at the caret (or in the selection) in or out a level. False when none are list items. */
@@ -533,6 +537,7 @@ export abstract class TypingPart extends FramingPart {
       setBlock(d, { ...b, level: Math.max(0, Math.min(3, (b.level ?? 0) + delta)) });
     }
     this.onEditorInput();
+    this.announceFormat();
     return true;
   }
 
@@ -558,6 +563,15 @@ export abstract class TypingPart extends FramingPart {
     while (j < divs.length - 1 && same(divs[j + 1])) j++;
     for (let k = i; k <= j; k++) setBlock(divs[k], { ...blockOf(divs[k])!, ...patch });
     this.onEditorInput();
+    this.announceFormat();
+  }
+
+  /**
+   * A paragraph's format changed without the caret moving: say so the way the caret
+   * moving does, so the format bar and the options panel show it.
+   */
+  protected announceFormat(): void {
+    document.dispatchEvent(new Event('selectionchange'));
   }
 
   /** The paragraph format at the caret, for the formatting bar; null in plain text or a table cell. */

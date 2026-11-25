@@ -159,3 +159,26 @@ describe('Markdown in and out', () => {
     ).toBe('> ⚠️ a\n> b');
   });
 });
+
+describe('whole-text block formats', () => {
+  it('make every paragraph one kind, keeping levels and ticks, or plain', async () => {
+    const { blocksFor, commonBlock, recolourCallouts } = await import('./blocks');
+    const text = 'a\nb\nc';
+    const was: (Block | null)[] = [{ kind: 'bullet', level: 1 }, null, { kind: 'todo', done: true }];
+    expect(blocksFor(text, was, 'todo')).toEqual([
+      { kind: 'todo', level: 1 },
+      { kind: 'todo' },
+      { kind: 'todo', done: true },
+    ]);
+    expect(blocksFor(text, was, 'quote')).toEqual([{ kind: 'quote' }, { kind: 'quote' }, { kind: 'quote' }]);
+    expect(blocksFor(text, was, 'plain')).toBeUndefined();
+    const callouts = blocksFor('x\ny', undefined, 'callout');
+    expect(recolourCallouts('x\ny', callouts, { tone: 'green', icon: '📌' })).toEqual([
+      { kind: 'callout', icon: '📌', tone: 'green' },
+      { kind: 'callout', icon: '📌', tone: 'green' },
+    ]);
+    expect(commonBlock([{ text, blocks: was }]).kind).toBeUndefined();
+    expect(commonBlock([{ text: 'p\nq', blocks: undefined }]).kind).toBeNull();
+    expect(commonBlock([{ text: 'x\ny', blocks: callouts }])).toEqual({ kind: 'callout', icon: '💡', tone: 'yellow' });
+  });
+});

@@ -6,6 +6,7 @@
 import { isLineKind } from './shapeGeometry';
 import { allHave, anyHave, MARK_KEYS, setAll, type MarkKey } from './richText';
 import { stickyScale, styleOf, type TextFont } from './text';
+import { blocksFor, commonBlock, recolourCallouts, type BlockKind, type CalloutIcon, type CalloutTone } from './blocks';
 import type {
   Arrowhead,
   Dash,
@@ -44,6 +45,10 @@ export interface StylePatch {
   noteSize?: StickySize;
   /** Bold, italic, underline or strikethrough on (or off) the whole text. */
   mark?: { key: MarkKey; on: boolean };
+  /** Every paragraph of a text box or note made a list item, to-do, quote or callout, or plain. */
+  block?: BlockKind | 'plain';
+  /** A new icon or tint for the callouts. */
+  callout?: { icon?: CalloutIcon; tone?: CalloutTone };
 }
 
 /** Sticky note sizes, before the note's own scale. */
@@ -99,6 +104,8 @@ export function applyStyle(el: SceneElement, p: StylePatch): SceneElement {
     }
     case 'text':
       if (p.mark) set('marks', setAll(el.text, el.marks, p.mark.key, p.mark.on) ?? null);
+      if (p.block) set('blocks', blocksFor(el.text, el.blocks, p.block) ?? null);
+      if (p.callout) set('blocks', recolourCallouts(el.text, el.blocks, p.callout) ?? null);
       set('color', p.color);
       set('font', p.font);
       set('weight', p.weight);
@@ -107,6 +114,8 @@ export function applyStyle(el: SceneElement, p: StylePatch): SceneElement {
       break;
     case 'sticky': {
       if (p.mark) set('marks', setAll(el.text, el.marks, p.mark.key, p.mark.on) ?? null);
+      if (p.block) set('blocks', blocksFor(el.text, el.blocks, p.block) ?? null);
+      if (p.callout) set('blocks', recolourCallouts(el.text, el.blocks, p.callout) ?? null);
       set('color', p.noteColor);
       set('font', p.font);
       set('weight', p.weight);
@@ -165,6 +174,10 @@ export interface SelectionStyle {
   noteSize?: StickySize;
   /** Each style: true if all the text has it, false if none does, absent if some. */
   marks: Partial<Record<MarkKey, boolean>>;
+  /** The paragraph kind all the text shares: null when it is all plain, absent when it differs. */
+  block?: BlockKind | null;
+  calloutIcon?: CalloutIcon;
+  calloutTone?: CalloutTone;
 }
 
 function sameValue<T>(values: T[]): T | undefined {
@@ -184,6 +197,7 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
     (el) => [el.startHead ?? 'none', el.endHead ?? (el.kind === 'arrow' ? 'arrow' : 'none')] as const,
   );
   const fill = sameValue(closed.map((el) => el.fill ?? null));
+  const paragraphs = commonBlock([...boxes, ...stickies]);
   return {
     types: [...new Set(els.map((el) => el.type))],
     shapes: [...new Set(shapes.map((el) => el.kind))],
@@ -211,6 +225,9 @@ export function selectionStyle(els: readonly SceneElement[]): SelectionStyle {
     align: sameValue([...boxes, ...stickies].map((el) => el.align ?? 'left')),
     valign: sameValue(stickies.map((el) => el.valign ?? 'top')),
     noteSize: sameValue(stickies.map((el) => stickyPreset(el))),
+    block: boxes.length + stickies.length ? paragraphs.kind : undefined,
+    calloutIcon: paragraphs.icon,
+    calloutTone: paragraphs.tone,
     marks: Object.fromEntries(
       MARK_KEYS.map((k) => {
         const written = [...boxes, ...stickies].filter((el) => el.text.length > 0);
