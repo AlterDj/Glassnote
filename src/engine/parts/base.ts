@@ -1,4 +1,5 @@
 /** Everything the engine keeps track of, and the calls one part makes into another. */
+import type { BlockKind, CalloutIcon, CalloutTone } from '../blocks';
 import { History, Scene, type Patch } from '../history';
 import type { Arbiter } from '../input/arbiter';
 import { type PointerKind } from '../input/arbiter';
@@ -397,6 +398,9 @@ export abstract class EngineBase {
   // ── Implemented by the parts above; declared here so the parts below can call them ──
 
   protected abstract tapSelect(x: number, y: number, t: number): void;
+  protected abstract tickTodoAt(x: number, y: number): boolean;
+  abstract formatBlock(kind: BlockKind | 'plain'): void;
+  abstract setCallout(patch: { icon?: CalloutIcon; tone?: CalloutTone }): void;
   protected abstract commit(patches: Patch[], keepTweens?: boolean): void;
   protected abstract hasFrameSelected(): boolean;
   protected abstract pickIds(hit: SceneElement): string[];

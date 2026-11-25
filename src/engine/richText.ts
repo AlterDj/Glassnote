@@ -5,6 +5,7 @@
  */
 
 import { wrapText, type Measure, type TextStyle } from './textWrap';
+import { MAX_LEVEL, normalizeBlocks, type Block } from './blockTypes';
 
 export type MarkKey = 'b' | 'i' | 'u' | 's';
 export const MARK_KEYS: MarkKey[] = ['b', 'i', 'u', 's'];
@@ -246,27 +247,58 @@ export function markupOf(text: string, marks: readonly TextMark[] | undefined): 
   return html;
 }
 
-const BLOCK = new Set(['DIV', 'P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TR', 'BLOCKQUOTE', 'PRE']);
+const BLOCK = new Set([
+  'DIV',
+  'P',
+  'LI',
+  'UL',
+  'OL',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'TR',
+  'BLOCKQUOTE',
+  'PRE',
+  'ASIDE',
+  'FIGURE',
+]);
 
 /**
  * Styled text read back out of markup: the editing field as typed into, or HTML pasted
  * from Notion, Docs or a web page. Tags and inline styles both count, and an inline
  * style wins (Docs wraps whole pastes in a <b> that says it is not bold).
+ *
+ * Paragraph formats come too: list items (nested lists give the level), to-dos (a
+ * checkbox in the item, or a leading ☐ or ☑), quotes and callouts.
  */
-export function readMarkup(root: Node): { text: string; marks: TextMark[] | undefined } {
+export function readMarkup(root: Node): {
+  text: string;
+  marks: TextMark[] | undefined;
+  blocks: (Block | null)[] | undefined;
+} {
   let text = '';
   const flagList: number[] = [];
+  const blocks: (Block | null)[] = [];
+  let para = 0;
   const push = (s: string, f: number) => {
+    for (const ch of s) if (ch === '\n') para++;
     text += s;
     for (let k = 0; k < s.length; k++) flagList.push(f);
   };
   const newline = () => {
     if (text.length && !text.endsWith('\n')) push('\n', 0);
   };
+  /** Lists the walk is inside, innermost last. */
+  const lists: ('ul' | 'ol')[] = [];
+  /** The list item being read, so a checkbox in it can make it a to-do. */
+  let item: Block | null = null;
 
   const walk = (node: Node, f: number) => {
     if (node.nodeType === 3) {
-      push((node.nodeValue ?? '').replace(/ /g, ' ').replace(/​/g, ''), f);
+      push((node.nodeValue ?? '').replace(/\u00a0/g, ' ').replace(/\u200b/g, ''), f);
       return;
     }
     if (node.nodeType !== 1) return;
@@ -279,6 +311,17 @@ export function readMarkup(root: Node): { text: string; marks: TextMark[] | unde
       return;
     }
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'HEAD') return;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    // A to-do's tick: an <input type="checkbox">, or Notion's and Docs' own checkboxes.
+    const checkbox =
+      (tag === 'INPUT' && (el as HTMLInputElement).type === 'checkbox') || /\bcheckbox-(on|off)\b/.test(cls);
+    if (checkbox && item) {
+      item.kind = 'todo';
+      if ((el as HTMLInputElement).checked || el.hasAttribute('checked') || /\bcheckbox-on\b/.test(cls)) {
+        item.done = true;
+      }
+      return;
+    }
     let g = f;
     if (tag === 'B' || tag === 'STRONG' || /^H[1-6]$/.test(tag)) g |= BIT.b;
     if (tag === 'I' || tag === 'EM') g |= BIT.i;
@@ -297,7 +340,41 @@ export function readMarkup(root: Node): { text: string; marks: TextMark[] | unde
     }
     const block = BLOCK.has(tag);
     if (block) newline();
+
+    // What the paragraphs that start inside this element are.
+    let own: Block | null = null;
+    if (tag === 'LI') {
+      const kind = lists[lists.length - 1] === 'ol' ? 'number' : 'bullet';
+      own = { kind, level: Math.min(MAX_LEVEL, Math.max(0, lists.length - 1)) };
+      const role = el.getAttribute('role');
+      if (role === 'checkbox' || el.hasAttribute('aria-checked')) {
+        own.kind = 'todo';
+        if (el.getAttribute('aria-checked') === 'true') own.done = true;
+      }
+    } else if (tag === 'BLOCKQUOTE') {
+      own = { kind: 'quote' };
+    } else if (tag === 'ASIDE' || /\bcallout\b/.test(cls)) {
+      own = { kind: 'callout' };
+    } else if (el.dataset?.k) {
+      // Glassnote's own typing field.
+      own = { kind: el.dataset.k as Block['kind'] };
+      if (el.dataset.l) own.level = Number(el.dataset.l);
+      if (el.dataset.done !== undefined) own.done = true;
+    }
+    const first = para;
+    const outerItem = item;
+    if (tag === 'UL' || tag === 'OL') lists.push(tag === 'UL' ? 'ul' : 'ol');
+    if (tag === 'LI') item = own;
+    if (own) blocks[first] = own;
     for (const child of Array.from(el.childNodes)) walk(child, g);
+    if (tag === 'UL' || tag === 'OL') lists.pop();
+    if (tag === 'LI') item = outerItem;
+    // A quote or callout covers every paragraph in it that has no format of its own.
+    if (own && (own.kind === 'quote' || own.kind === 'callout')) {
+      // A paragraph inside it may already have ended the line: that next one is not in it.
+      const last = text.endsWith('\n') ? para - 1 : para;
+      for (let k = first; k <= last; k++) blocks[k] ??= { ...own };
+    }
     if (block) newline();
   };
   for (const child of Array.from(root.childNodes)) walk(child, 0);
@@ -307,7 +384,33 @@ export function readMarkup(root: Node): { text: string; marks: TextMark[] | unde
     flagList.pop();
     break;
   }
-  return { text, marks: normalizeMarks(text.length, marksFromFlags(Uint8Array.from(flagList))) };
+
+  // A paragraph starting "☐ " or "☑ " is a to-do; the box itself is not text.
+  const lines = text.split('\n');
+  let at = 0;
+  const cut: number[] = [];
+  lines.forEach((line, i) => {
+    const m = /^([☐☑☒])\s?/.exec(line);
+    if (m) {
+      const b = blocks[i];
+      blocks[i] = { kind: 'todo', level: b?.level, ...(m[1] !== '☐' ? { done: true as const } : {}) };
+      for (let k = 0; k < m[0].length; k++) cut.push(at + k);
+    }
+    at += line.length + 1;
+  });
+  if (cut.length) {
+    const gone = new Set(cut);
+    text = [...text].filter((_, k) => !gone.has(k)).join('');
+    const kept = flagList.filter((_, k) => !gone.has(k));
+    flagList.length = 0;
+    flagList.push(...kept);
+  }
+  const filled = Array.from({ length: text.split('\n').length }, (_, k) => blocks[k] ?? null);
+  return {
+    text,
+    marks: normalizeMarks(text.length, marksFromFlags(Uint8Array.from(flagList))),
+    blocks: normalizeBlocks(text, filled),
+  };
 }
 
 function isBlockEnd(root: Node): boolean {

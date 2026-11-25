@@ -1,7 +1,8 @@
 /** Text layout shared by the canvas renderer and the on-canvas text editor. */
 
 import { isDarkColor } from './types';
-import { layoutRich, type RichLine, type TextMark } from './richText';
+import type { TextMark } from './richText';
+import { layoutBlocks, type Block, type BlockLayout } from './blocks';
 import { LINE_HEIGHT, type Measure, type TextFont, type TextStyle } from './textWrap';
 
 export { LINE_HEIGHT, wrapText, type Measure, type TextFont, type TextStyle } from './textWrap';
@@ -87,21 +88,21 @@ export function fitSticky(
   h: number,
   measure: Measure,
   style?: TextStyle,
-  opts: { scale?: number; fontSize?: number; marks?: readonly TextMark[] } = {},
+  opts: { scale?: number; fontSize?: number; marks?: readonly TextMark[]; blocks?: readonly (Block | null)[] } = {},
 ) {
   const k = opts.scale ?? w / STICKY_SIZE;
   const pad = Math.min(STICKY_PAD * k, w / 4, h / 4);
   const innerW = Math.max(1, w - pad * 2);
   const innerH = h - pad * 2;
-  const lay = (size: number): RichLine[] =>
-    layoutRich(text, opts.marks, size, measure, style ?? DEFAULT_TEXT_STYLE, innerW);
+  const lay = (size: number): BlockLayout =>
+    layoutBlocks(text, opts.marks, opts.blocks, size, measure, style ?? DEFAULT_TEXT_STYLE, innerW);
   let fontSize = opts.fontSize ? opts.fontSize * k : STICKY_FONT_MAX * k;
-  let rich = lay(fontSize);
-  while (!opts.fontSize && fontSize > STICKY_FONT_MIN * k && rich.length * fontSize * LINE_HEIGHT > innerH) {
+  let layout = lay(fontSize);
+  while (!opts.fontSize && fontSize > STICKY_FONT_MIN * k && layout.h > innerH) {
     fontSize -= k;
-    rich = lay(fontSize);
+    layout = lay(fontSize);
   }
-  return { fontSize, lines: rich.map((l) => l.text), rich, pad };
+  return { fontSize, lines: layout.lines.map((l) => l.text), rich: layout.lines, layout, pad };
 }
 
 /** A note's text as drawn: `fitSticky` with the note's own settings. */
@@ -115,6 +116,7 @@ export function stickyLayout(
     font?: TextFont;
     weight?: number;
     marks?: TextMark[];
+    blocks?: (Block | null)[];
   },
   measure: Measure,
 ) {
@@ -122,6 +124,7 @@ export function stickyLayout(
     scale: stickyScale(el),
     fontSize: el.fontSize,
     marks: el.marks,
+    blocks: el.blocks,
   });
 }
 
@@ -130,14 +133,28 @@ export function stickyLayout(
  * Empty boxes keep room for the caret.
  */
 export function layoutText(
-  el: { text: string; fontSize: number; width?: number; font?: TextFont; weight?: number; marks?: TextMark[] },
+  el: {
+    text: string;
+    fontSize: number;
+    width?: number;
+    font?: TextFont;
+    weight?: number;
+    marks?: TextMark[];
+    blocks?: (Block | null)[];
+  },
   measure: Measure,
 ) {
-  const rich = layoutRich(el.text, el.marks, el.fontSize, measure, styleOf(el), el.width);
-  const h = Math.max(1, rich.length) * el.fontSize * LINE_HEIGHT;
+  const layout = layoutBlocks(el.text, el.marks, el.blocks, el.fontSize, measure, styleOf(el), el.width);
+  const h = layout.h;
   // An empty box still needs room for the caret.
-  const w = el.width ?? Math.max(el.fontSize * 0.6, ...rich.map((l) => l.w));
-  return { w, h, lines: rich.map((l) => l.text), rich };
+  const w = el.width ?? Math.max(el.fontSize * 0.6, layout.w);
+  // Plain lines align within the box itself, as they always have.
+  if (!layout.markers.length && !layout.bars.length && !layout.callouts.length) {
+    for (const l of layout.lines) l.room = w;
+  } else {
+    for (const c of layout.callouts) c.w = w;
+  }
+  return { w, h, lines: layout.lines.map((l) => l.text), rich: layout.lines, layout };
 }
 
 /** Where a line starts across a box of width `w` from `left`, for an alignment. */

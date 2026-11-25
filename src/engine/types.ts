@@ -1,6 +1,7 @@
 import type { PageSetup } from './pageSetup';
 import type { TextFont } from './text';
 import type { TextMark } from './richText';
+import type { Block } from './blocks';
 
 export interface Bounds {
   minX: number;
@@ -90,6 +91,8 @@ export interface TextElement extends ElementBase, Box {
   width?: number;
   /** Bold, italic, underlined or struck-through stretches of the text. */
   marks?: TextMark[];
+  /** What each paragraph is (a list item, to-do, quote or callout), or null for plain. */
+  blocks?: (Block | null)[];
 }
 
 /** Sticky note. The text wraps and shrinks to stay inside the note. */
@@ -112,6 +115,7 @@ export interface StickyElement extends ElementBase, Box {
   /** Where the text sits up and down: at the top (absent) or in the middle. */
   valign?: 'top' | 'middle';
   marks?: TextMark[];
+  blocks?: (Block | null)[];
 }
 
 export interface ImageElement extends ElementBase, Box {

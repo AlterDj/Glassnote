@@ -1190,6 +1190,17 @@
   gap: 9px 0;
 }
 
+/* A callout's icons and tints. */
+.props__emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.props .props__tones {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 10px;
+}
+
 .props .swatch {
   width: 26px;
   height: 26px;
@@ -1614,10 +1625,58 @@
   left: 50%;
   top: calc(var(--safe-top) + var(--gap) + var(--bar) + 10px);
   translate: -50% 0;
-  display: flex;
-  gap: 4px;
+  max-width: calc(100vw - 32px);
   padding: 5px;
   border-radius: 16px;
+}
+
+/* The buttons: in one row, which scrolls sideways when the screen is too narrow for it. */
+.format-bar__row {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.format-bar__row::-webkit-scrollbar {
+  display: none;
+}
+
+.format-bar__row > * {
+  flex: none;
+}
+
+.format-bar__rule {
+  width: 1px;
+  margin: 6px 2px;
+  background: var(--rule);
+}
+
+.format-bar__callout span,
+.format-pop__icons span {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* A callout's icon and colour: under the bar, so the row's scrolling never cuts it off. */
+.format-pop {
+  --glass-tint: var(--glass-tint-dense);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 16px;
+}
+
+.format-pop__icons {
+  display: flex;
+  gap: 4px;
+}
+
+.format-pop__tones {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .chrome--pages .format-bar {

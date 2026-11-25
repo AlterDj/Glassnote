@@ -16,6 +16,7 @@ import {
 import { cornerRadius, dashPattern, headsData, isLineKind, outlineData, shaftData } from '@/engine/shapeGeometry';
 import { shapeFill } from '@/engine/render/paint';
 import { hasFlag, pieceStyle, type RichLine } from '@/engine/richText';
+import { stackLines, TONE_FILL, type BlockLayout } from '@/engine/blocks';
 import {
   isDarkColor,
   type Bounds,
@@ -92,27 +93,78 @@ function richLines(
   align: TextAlign = 'left',
   width = 0,
 ): string {
+  return blockSvg(stackLines(lines, fontSize, width), fontSize, left, top, fill, base, align, false);
+}
+
+/**
+ * Text with its paragraph formats as SVG, drawn as the canvas draws it: callout boxes and
+ * icons, quote bars, list markers and to-do boxes, then the styled lines.
+ */
+function blockSvg(
+  layout: BlockLayout,
+  fontSize: number,
+  left: number,
+  top: number,
+  fill: string,
+  base: TextStyle,
+  align: TextAlign = 'left',
+  dark: boolean,
+): string {
   const lh = fontSize * LINE_HEIGHT;
+  let deco = '';
+  for (const c of layout.callouts) {
+    deco += `<rect x="${n(left + c.x)}" y="${n(top + c.y)}" width="${n(c.w)}" height="${n(c.h)}" rx="${n(c.r)}" fill="${TONE_FILL[c.tone][dark ? 'dark' : 'light']}"/>`;
+  }
+  for (const b of layout.bars) {
+    deco += `<rect x="${n(left + b.x)}" y="${n(top + b.y)}" width="${n(b.w)}" height="${n(b.h)}" rx="${n(b.w / 2)}" fill="${fill}"/>`;
+  }
+  let marks = '';
+  for (const m of layout.markers) {
+    if (m.kind !== 'todo') continue;
+    const s = m.size;
+    const x = left + m.x;
+    const y = top + m.y - s / 2;
+    const sw = n(Math.max(1, fontSize * 0.075));
+    deco += `<rect x="${n(x)}" y="${n(y)}" width="${n(s)}" height="${n(s)}" rx="${n(s * 0.22)}" fill="none" stroke="${fill}" stroke-width="${sw}"/>`;
+    if (m.done) {
+      deco +=
+        `<path d="M${n(x + s * 0.24)} ${n(y + s * 0.52)}L${n(x + s * 0.43)} ${n(y + s * 0.7)}L${n(x + s * 0.77)} ${n(y + s * 0.3)}" ` +
+        `fill="none" stroke="${fill}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+  }
+  for (const m of layout.markers) {
+    if (m.kind === 'bullet')
+      marks += `<tspan x="${n(left + m.x)}" y="${n(top + m.y)}" text-anchor="middle">${m.glyph}</tspan>`;
+    else if (m.kind === 'number') marks += `<tspan x="${n(left + m.x)}" y="${n(top + m.y)}">${esc(m.text)}</tspan>`;
+  }
+  for (const c of layout.callouts) {
+    marks += `<tspan x="${n(left + c.iconX)}" y="${n(top + c.iconY)}" text-anchor="middle">${c.icon}</tspan>`;
+  }
+
   let spans = '';
-  lines.forEach((line, i) => {
-    const start = align === 'center' ? left + (width - line.w) / 2 : align === 'right' ? left + width - line.w : left;
-    const y = top + lh * (i + 0.5);
+  for (const line of layout.lines) {
+    const offset = align === 'center' ? (line.room - line.w) / 2 : align === 'right' ? line.room - line.w : 0;
+    const start = left + line.x + offset;
+    const y = top + line.y + lh / 2;
+    const faded = line.faded ? ' fill-opacity="0.5"' : '';
     for (const p of line.pieces) {
       const st = pieceStyle(base, p.flags);
-      const deco = [hasFlag(p.flags, 'u') && 'underline', hasFlag(p.flags, 's') && 'line-through']
+      const lines = [hasFlag(p.flags, 'u') && 'underline', hasFlag(p.flags, 's') && 'line-through']
         .filter(Boolean)
         .join(' ');
       spans +=
         `<tspan x="${n(start + p.x)}" y="${n(y)}"` +
         (st.weight !== base.weight ? ` font-weight="${st.weight}"` : '') +
         (st.italic ? ' font-style="italic"' : '') +
-        (deco ? ` text-decoration="${deco}"` : '') +
+        (lines ? ` text-decoration="${lines}"` : '') +
+        faded +
         `>${esc(p.text)}</tspan>`;
     }
-  });
+  }
   return (
+    deco +
     `<text font-family="${esc(TEXT_FONTS[base.font].family)}" font-weight="${base.weight}" ` +
-    `font-size="${n(drawnSize(fontSize, base))}" fill="${fill}" dominant-baseline="central" xml:space="preserve">${spans}</text>`
+    `font-size="${n(drawnSize(fontSize, base))}" fill="${fill}" dominant-baseline="central" xml:space="preserve">${marks}${spans}</text>`
   );
 }
 
@@ -126,8 +178,10 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
     case 'shape':
       return `${open}${shapeSvg(el, paperDark)}</g>`;
     case 'text': {
-      const { rich } = layoutText(el, src.measure);
-      return `${open}${richLines(rich, el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el), el.align, el.w)}</g>`;
+      const { layout } = layoutText(el, src.measure);
+      if (!layout.markers.length && !layout.bars.length && !layout.callouts.length)
+        for (const l of layout.lines) l.room = el.w;
+      return `${open}${blockSvg(layout, el.fontSize, x, y, resolveColor(el.color, paperDark), styleOf(el), el.align, paperDark)}</g>`;
     }
     case 'sticky': {
       const k = stickyScale(el);
@@ -135,21 +189,21 @@ function box(el: BoxElement, src: SvgSource, paperDark: boolean): string {
       if (el.text) {
         const style = styleOf(el);
         const fit = stickyLayout(el, src.measure);
-        const textH = fit.lines.length * fit.fontSize * LINE_HEIGHT;
+        const textH = fit.layout.h;
         const top = el.valign === 'middle' ? Math.max(-textH / 2, y + fit.pad) : y + fit.pad;
         const clip = `note-${el.id}`;
         inner +=
           `<clipPath id="${esc(clip)}"><rect x="${n(x)}" y="${n(y)}" width="${n(el.w)}" height="${n(el.h)}"/></clipPath>` +
           `<g clip-path="url(#${esc(clip)})">` +
-          richLines(
-            fit.rich,
+          blockSvg(
+            fit.layout,
             fit.fontSize,
             x + fit.pad,
             top,
             stickyInk(el.color),
             style,
             el.align,
-            el.w - fit.pad * 2,
+            isDarkColor(el.color),
           ) +
           '</g>';
       }
