@@ -7,29 +7,28 @@
 
 import { layoutRich, type RichLine, type TextMark } from './richText';
 import { LINE_HEIGHT, type Measure, type TextStyle } from './textWrap';
+import {
+  CALLOUT_ICONS,
+  isList,
+  MAX_LEVEL,
+  normalizeBlocks,
+  type Block,
+  type CalloutIcon,
+  type CalloutTone,
+} from './blockTypes';
 
-export type BlockKind = 'bullet' | 'number' | 'todo' | 'quote' | 'callout';
-export const BLOCK_KINDS: BlockKind[] = ['bullet', 'number', 'todo', 'quote', 'callout'];
-
-export const CALLOUT_ICONS = ['💡', '⚠️', 'ℹ️', '✅', '📌', '❗'] as const;
-export type CalloutIcon = (typeof CALLOUT_ICONS)[number];
-
-export type CalloutTone = 'yellow' | 'blue' | 'green' | 'red' | 'grey';
-export const CALLOUT_TONES: CalloutTone[] = ['yellow', 'blue', 'green', 'red', 'grey'];
-
-/** What a paragraph is. Absent fields are the defaults: level 0, not done, 💡 on yellow. */
-export interface Block {
-  kind: BlockKind;
-  /** Lists and to-dos: how far in, 0–3. */
-  level?: number;
-  /** To-dos: ticked. */
-  done?: true;
-  icon?: CalloutIcon;
-  tone?: CalloutTone;
-}
-
-export const MAX_LEVEL = 3;
-const isList = (k: BlockKind | undefined) => k === 'bullet' || k === 'number' || k === 'todo';
+export {
+  BLOCK_KINDS,
+  CALLOUT_ICONS,
+  CALLOUT_TONES,
+  MAX_LEVEL,
+  normalizeBlocks,
+  tidyBlock,
+  type Block,
+  type BlockKind,
+  type CalloutIcon,
+  type CalloutTone,
+} from './blockTypes';
 
 /**
  * A callout's tint over the paper. See-through, so it reads on any paper or note colour;
@@ -57,30 +56,6 @@ export const BLOCK_EM = {
   /** A to-do's box. */
   todo: 0.82,
 } as const;
-
-/** The blocks tidied for a text: one per paragraph at most, no trailing plain ones. Undefined when none. */
-export function normalizeBlocks(
-  text: string,
-  blocks: readonly (Block | null)[] | undefined,
-): (Block | null)[] | undefined {
-  if (!blocks?.length) return undefined;
-  const count = text.split('\n').length;
-  const out = blocks.slice(0, count).map((b) => (b ? tidyBlock(b) : null));
-  while (out.length && !out[out.length - 1]) out.pop();
-  return out.length ? out : undefined;
-}
-
-/** A block with only what it needs: no default values, nothing that does not apply to its kind. */
-export function tidyBlock(b: Block): Block {
-  const out: Block = { kind: b.kind };
-  if (isList(b.kind) && b.level) out.level = Math.max(0, Math.min(MAX_LEVEL, Math.round(b.level)));
-  if (b.kind === 'todo' && b.done) out.done = true;
-  if (b.kind === 'callout') {
-    if (b.icon && b.icon !== CALLOUT_ICONS[0]) out.icon = b.icon;
-    if (b.tone && b.tone !== 'yellow') out.tone = b.tone;
-  }
-  return out;
-}
 
 /** A laid-out line: where its content starts, the room it aligns within, and where it sits. */
 export interface BlockLine extends RichLine {
@@ -129,6 +104,13 @@ export interface BlockLayout {
 }
 
 const BULLETS = ['•', '◦', '▪'];
+/** Where each marker sits in its gutter, in em from the start of its level: a bullet's middle, a number's start, a to-do box's left. */
+export const BULLET_X = 0.5;
+export const NUMBER_X = 0.15;
+export const TODO_X = 0.2;
+/** A quote bar's left, and how far a callout's icon sits left of its slot's middle, in em. */
+export const QUOTE_BAR_X = 0.12;
+export const ICON_NUDGE = 0.15;
 
 /** The marks that fall in [start, end), moved to start at 0. */
 function sliceMarks(marks: readonly TextMark[] | undefined, start: number, end: number): TextMark[] | undefined {
@@ -140,6 +122,33 @@ function sliceMarks(marks: readonly TextMark[] | undefined, start: number, end: 
     if (b > a) out.push({ ...m, start: a - start, end: b - start });
   }
   return out.length ? out : undefined;
+}
+
+/**
+ * What each paragraph's list marker says: a bullet by level, a number counting per level
+ * (starting again after anything else at that level), or null. The typing field and the
+ * canvas both use this, so they always agree.
+ */
+export function markerLabels(blocks: readonly (Block | null)[], count: number): (string | null)[] {
+  const counters = [0, 0, 0, 0];
+  const out: (string | null)[] = [];
+  for (let i = 0; i < count; i++) {
+    const b = blocks[i] ?? null;
+    const kind = b?.kind;
+    const level = isList(kind) ? Math.min(MAX_LEVEL, b?.level ?? 0) : 0;
+    if (kind === 'number') {
+      counters[level]++;
+      for (let k = level + 1; k < counters.length; k++) counters[k] = 0;
+      out.push(`${counters[level]}.`);
+    } else if (isList(kind)) {
+      for (let k = level; k < counters.length; k++) counters[k] = 0;
+      out.push(kind === 'bullet' ? BULLETS[level % BULLETS.length] : null);
+    } else {
+      counters.fill(0);
+      out.push(null);
+    }
+  }
+  return out;
 }
 
 /** Plain lines, one under another: how text without blocks (and table cells) is laid out. */
@@ -181,8 +190,8 @@ export function layoutBlocks(
   const markers: BlockMarker[] = [];
   const bars: QuoteBar[] = [];
   const callouts: CalloutBox[] = [];
-  const counters = [0, 0, 0, 0];
   const paras = text.split('\n');
+  const labels = markerLabels(blocks, paras.length);
   let y = 0;
   let at = 0;
   let w = 0;
@@ -219,14 +228,14 @@ export function layoutBlocks(
           r: BLOCK_EM.calloutRadius * em,
           tone: tone!,
           icon: b?.icon ?? CALLOUT_ICONS[0],
-          iconX: pad + (BLOCK_EM.calloutIcon * em) / 2 - em * 0.15,
+          iconX: pad + (BLOCK_EM.calloutIcon * em) / 2 - ICON_NUDGE * em,
           iconY: y + pad + lh / 2,
         };
         callouts.push(box);
         open = { kind, tone, y, box };
         y += pad;
       } else {
-        bars.push({ x: em * 0.12, y, w: BLOCK_EM.quoteBar * em, h: 0 });
+        bars.push({ x: QUOTE_BAR_X * em, y, w: BLOCK_EM.quoteBar * em, h: 0 });
         open = { kind: 'quote', y };
       }
     }
@@ -239,16 +248,6 @@ export function layoutBlocks(
     else if (kind === 'callout') {
       x = pad + BLOCK_EM.calloutIcon * em;
       right = pad;
-    }
-
-    // Numbers count per level and start again after anything else at that level.
-    if (kind === 'number') {
-      counters[level]++;
-      for (let k = level + 1; k < counters.length; k++) counters[k] = 0;
-    } else if (isList(kind)) {
-      for (let k = level; k < counters.length; k++) counters[k] = 0;
-    } else {
-      counters.fill(0);
     }
 
     const done = kind === 'todo' && !!b?.done;
@@ -268,10 +267,10 @@ export function layoutBlocks(
 
     const mx = level * BLOCK_EM.list * em;
     const my = first + lh / 2;
-    if (kind === 'bullet') markers.push({ kind, x: mx + em * 0.5, y: my, glyph: BULLETS[level % BULLETS.length] });
-    else if (kind === 'number') markers.push({ kind, x: mx + em * 0.15, y: my, text: `${counters[level]}.` });
+    if (kind === 'bullet') markers.push({ kind, x: mx + BULLET_X * em, y: my, glyph: labels[i]! });
+    else if (kind === 'number') markers.push({ kind, x: mx + NUMBER_X * em, y: my, text: labels[i]! });
     else if (kind === 'todo')
-      markers.push({ kind, x: mx + em * 0.2, y: my, size: BLOCK_EM.todo * em, done, paragraph: i });
+      markers.push({ kind, x: mx + TODO_X * em, y: my, size: BLOCK_EM.todo * em, done, paragraph: i });
   });
   closeOpen();
 
@@ -282,4 +281,61 @@ export function layoutBlocks(
     for (const l of lines) l.room = Math.max(0, width - l.x - (blocks[l.para]?.kind === 'callout' ? pad : 0));
   }
   return { lines, markers, bars, callouts, w: Math.max(width, w), h: Math.max(y, lh) };
+}
+
+/**
+ * Plain text with Markdown list prefixes ("- ", "* ", "1. ", "- [ ] ", "- [x] ", "> ")
+ * as paragraph formats, the prefixes taken off. Two spaces of indent are a level.
+ */
+export function markdownText(text: string): { text: string; blocks: (Block | null)[] | undefined } {
+  const blocks: (Block | null)[] = [];
+  const lines = text.split('\n').map((line) => {
+    const m = /^( *)(?:([-*•]) \[( |x|X)\] |([-*•]) |(\d{1,3})[.)] |> ?)(.*)$/.exec(line);
+    if (!m) {
+      blocks.push(null);
+      return line;
+    }
+    const level = Math.min(3, Math.floor(m[1].length / 2));
+    if (m[2]) blocks.push({ kind: 'todo', level, ...(m[3].trim() ? { done: true as const } : {}) });
+    else if (m[4]) blocks.push({ kind: 'bullet', level });
+    else if (m[5]) blocks.push({ kind: 'number', level });
+    else blocks.push({ kind: 'quote' });
+    return m[6];
+  });
+  const out = lines.join('\n');
+  return { text: out, blocks: normalizeBlocks(out, blocks) };
+}
+
+/**
+ * Text with its paragraph formats as Markdown, for other apps: "- " bullets, "1. "
+ * numbers, "- [ ] " and "- [x] " to-dos, "> " quotes and callouts (with their icon),
+ * two spaces of indent per level. Plain text comes back as it is.
+ */
+export function blocksText(text: string, blocks: readonly (Block | null)[] | undefined): string {
+  if (!blocks?.some(Boolean)) return text;
+  const labels = markerLabels(blocks, text.split('\n').length);
+  let calloutOpen = false;
+  return text
+    .split('\n')
+    .map((line, i) => {
+      const b = blocks[i] ?? null;
+      const indent = '  '.repeat(isList(b?.kind) ? (b?.level ?? 0) : 0);
+      const startsCallout = b?.kind === 'callout' && !calloutOpen;
+      calloutOpen = b?.kind === 'callout';
+      switch (b?.kind) {
+        case 'bullet':
+          return `${indent}- ${line}`;
+        case 'number':
+          return `${indent}${labels[i]} ${line}`;
+        case 'todo':
+          return `${indent}- [${b.done ? 'x' : ' '}] ${line}`;
+        case 'quote':
+          return `> ${line}`;
+        case 'callout':
+          return startsCallout ? `> ${b.icon ?? CALLOUT_ICONS[0]} ${line}` : `> ${line}`;
+        default:
+          return line;
+      }
+    })
+    .join('\n');
 }
