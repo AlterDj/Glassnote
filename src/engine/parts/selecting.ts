@@ -508,7 +508,9 @@ export abstract class SelectingPart extends ViewPart {
       const w = screenToWorld(cam, sx, sy);
       return hitElement(line, w.x, w.y, reach / cam.zoom) ? 'move' : null;
     }
-    return this.frame ? handleAt(this.frame, this.camera, sx, sy, opts) : null;
+    return this.frame
+      ? handleAt(this.frame, this.camera, sx, sy, { ...opts, shortSides: this.selection.length > 1 })
+      : null;
   }
 
   /**
