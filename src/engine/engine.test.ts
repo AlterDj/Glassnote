@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultSetup } from './pageSetup';
+import { canvasMeasure, layoutText } from './text';
 import type { Paper, SceneElement, TableElement, TextElement } from './types';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
@@ -288,6 +289,33 @@ describe('paragraph blocks', () => {
     t.engine.insertText('- a\n- [ ] b');
     t.engine.selectAll();
     expect(t.engine.copySelection()).toBe('- a\n- [ ] b');
+  });
+
+  it('a tap on a to-do box ticks it, and taps again untick it', async () => {
+    t = makeEngine();
+    t.engine.insertText('- [ ] call Sam\n- [ ] pack');
+    t.engine.clearSelection();
+    t.engine.setTool({ type: 'lasso' });
+    const box = () => {
+      const el = t.elements()[0] as TextElement;
+      const m = layoutText(el, canvasMeasure).layout.markers[1];
+      const cam = t.engine.snapshot().camera;
+      if (m.kind !== 'todo') throw new Error('no to-do');
+      const wx = el.cx - el.w / 2 + m.x + m.size / 2;
+      const wy = el.cy - el.h / 2 + m.y;
+      return [(wx - cam.x) * cam.zoom, (wy - cam.y) * cam.zoom] as const;
+    };
+    t.pen.tap(...box());
+    await t.settle();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo', done: true }]);
+    // The tap ticked the box; it did not open the text or select it.
+    expect(t.engine.getState().typing).toBeNull();
+    await t.settle(500);
+    t.pen.tap(...box());
+    await t.settle();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo' }]);
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo', done: true }]);
   });
 
   it('blocks survive typing in the box, and a change to them is one undo step', async () => {

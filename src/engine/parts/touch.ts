@@ -122,7 +122,9 @@ export abstract class TouchPart extends WritingPart {
         if ((!handle || handle === 'move') && !locked && this.startColDrag(w.x, w.y)) return;
         // Shift-clicking with a mouse adds to the selection or takes from it.
         if (handle === 'move' && mouse && this.keys.shift) handle = null;
-        if (!handle) {
+        // A press on a to-do's box is a tick, not a pick-up: it is left to the tap.
+        const onTodo = !handle && !!this.todoBoxAt(w.x, w.y);
+        if (!handle && !onTodo) {
           // Pressing straight on a note, picture, text box or shape picks it up, so it can
           // be dragged in the same movement. With a pen or finger, ink is left to the lasso
           // loop, which has to be able to start on top of writing; a mouse picks ink up too.

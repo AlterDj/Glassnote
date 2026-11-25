@@ -397,6 +397,7 @@ export abstract class EngineBase {
   // ── Implemented by the parts above; declared here so the parts below can call them ──
 
   protected abstract tapSelect(x: number, y: number, t: number): void;
+  protected abstract tickTodoAt(x: number, y: number): boolean;
   protected abstract commit(patches: Patch[], keepTweens?: boolean): void;
   protected abstract hasFrameSelected(): boolean;
   protected abstract pickIds(hit: SceneElement): string[];

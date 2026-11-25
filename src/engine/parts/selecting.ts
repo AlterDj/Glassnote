@@ -126,6 +126,8 @@ export abstract class SelectingPart extends ViewPart {
     // Shift-clicking was dealt with as the mouse went down.
     if (this.downKind === 'mouse' && this.keys.shift) return;
     if (this.ghostAt(x, y)) return this.addPage();
+    // A to-do's box ticks with a tap, without opening its text.
+    if (this.tickTodoAt(x, y)) return;
     const header = this.headerAt(x, y);
     if (header !== null && !this.topmostAt(x, y)) {
       this.headerEdit = header;
