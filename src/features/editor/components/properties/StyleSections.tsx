@@ -2,7 +2,7 @@ import { PENS } from '@/engine/pens';
 import { type TextFont } from '@/engine/text';
 import type { Arrowhead, Dash, FillStyle, PenKind, StickySize, TextAlign } from '@/engine/types';
 import { FontGlyph } from '../inkControls';
-import { IconChoice, IconToggle, SwitchRow } from '@/components/ui';
+import { IconChoice, IconToggle } from '@/components/ui';
 import { PenIcon } from '@/components/ui/icons';
 import { FILL_COLORS, INK_COLORS, STICKY_COLORS } from '@/constants/palettes';
 import {
@@ -16,6 +16,7 @@ import {
   EdgeSharpIcon,
   FillSoftIcon,
   FillSolidIcon,
+  ConnectIcon,
   HeadIcon,
   RouteElbowIcon,
   RouteStraightIcon,
@@ -247,12 +248,16 @@ function StrokeSections({ look, parts, apply }: SectionProps) {
         </Section>
       )}
       {parts.connect && (
-        <SwitchRow
-          label="Connect to shapes"
-          note="Ends attach to what they are drawn on, and follow it"
-          value={!!look.connect}
-          onChange={(connect) => apply({ connect })}
-        />
+        <Section label="Connect">
+          <div className="icon-choice">
+            <IconToggle
+              label="Connect to shapes: ends attach to what they are drawn on, and follow it"
+              icon={<ConnectIcon />}
+              on={!!look.connect}
+              onChange={(connect) => apply({ connect })}
+            />
+          </div>
+        </Section>
       )}
     </>
   );
