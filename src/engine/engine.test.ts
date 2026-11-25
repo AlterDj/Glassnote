@@ -7,7 +7,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultSetup } from './pageSetup';
 import { canvasMeasure, layoutText } from './text';
-import type { Paper, SceneElement, TableElement, TextElement } from './types';
+import type { Paper, SceneElement, ShapeElement, TableElement, TextElement } from './types';
+import { attachTo, sidePoint } from './connectors';
+import { boxBetween, endsOf, routePoints } from './route';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
 let t: TestEngine;
@@ -478,6 +480,221 @@ describe('frames', () => {
     const id = t.elements()[0].id;
     t.engine.renameFrame(id, 'Ideas');
     expect((t.elements()[0] as { name: string }).name).toBe('Ideas');
+  });
+});
+
+describe('connectors', () => {
+  const box = (id: string, cx: number, cy: number): SceneElement => ({
+    id,
+    type: 'shape',
+    kind: 'rect',
+    cx,
+    cy,
+    w: 100,
+    h: 60,
+    rotation: 0,
+    color: '#222222',
+    size: 2,
+  });
+  /** Two boxes and an arrow from the right of the first to the left of the second. */
+  const joined = () => {
+    const a = box('a', 150, 150);
+    const b = box('b', 450, 150);
+    const from = sidePoint(a, 'right');
+    const to = sidePoint(b, 'left');
+    const arrow: ShapeElement = {
+      id: 'c',
+      type: 'shape',
+      kind: 'arrow',
+      ...boxBetween(from.x, from.y, to.x, to.y),
+      h: 0,
+      color: '#222222',
+      size: 2,
+      start: attachTo(a, 'right'),
+      end: attachTo(b, 'left'),
+    };
+    t.engine.load([a, b, arrow], { x: 0, y: 0, zoom: 1 });
+  };
+  const byId = (id: string) => t.elements().find((e) => e.id === id) as ShapeElement;
+  const ends = (id: string) => endsOf(byId(id)).map((v) => Math.round(v));
+  /** Select one thing by tapping it with Select. */
+  const pick = async (x: number, y: number) => {
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.tap(x, y);
+    await t.settle();
+  };
+
+  it('a connector follows what it is attached to, and one undo puts both back', async () => {
+    t = makeEngine();
+    joined();
+    await pick(450, 150);
+    t.engine.nudgeSelection(0, 100);
+    expect(ends('c')).toEqual([206, 150, 394, 250]);
+    expect(byId('c').end?.id).toBe('b');
+    t.engine.undo();
+    expect(ends('c')).toEqual([206, 150, 394, 150]);
+    expect(byId('b').cy).toBe(150);
+  });
+
+  it('dragging a box drags its connector along, as one step', async () => {
+    t = makeEngine();
+    joined();
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.stroke(line(450, 150, 450, 300));
+    await t.settle();
+    expect(byId('b').cy).toBeCloseTo(300, 0);
+    expect(ends('c').slice(2)).toEqual([394, 300]);
+    t.engine.undo();
+    expect(ends('c')).toEqual([206, 150, 394, 150]);
+  });
+
+  it('deleting a box lets go of that end, where it was', async () => {
+    t = makeEngine();
+    joined();
+    await pick(450, 150);
+    t.engine.deleteSelection();
+    expect(byId('c').end).toBeUndefined();
+    expect(byId('c').start?.id).toBe('a');
+    expect(ends('c')).toEqual([206, 150, 394, 150]);
+    t.engine.undo();
+    expect(byId('c').end?.id).toBe('b');
+  });
+
+  it('copies of the boxes and the connector are joined to each other', () => {
+    t = makeEngine();
+    joined();
+    t.engine.selectAll();
+    t.engine.duplicateSelection();
+    const copies = t.elements().slice(3);
+    const arrow = copies.find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    const ids = new Set(copies.map((e) => e.id));
+    expect(ids.has(arrow.start!.id)).toBe(true);
+    expect(ids.has(arrow.end!.id)).toBe(true);
+  });
+
+  it('with Connect on, an arrow drawn from one box to another attaches to both', async () => {
+    t = makeEngine();
+    t.engine.load([box('a', 150, 150), box('b', 450, 150)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'shape', kind: 'arrow', color: '#222222', size: 2, style: { connect: true } });
+    t.pen.stroke(line(160, 160, 440, 140));
+    await t.settle();
+    const arrow = t.elements().find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    expect(arrow.start).toMatchObject({ id: 'a', side: 'right' });
+    expect(arrow.end).toMatchObject({ id: 'b', side: 'left' });
+    expect(endsOf(arrow).map((v) => Math.round(v))).toEqual([206, 150, 394, 150]);
+  });
+
+  it('without Connect, the same arrow is not attached', async () => {
+    t = makeEngine();
+    t.engine.load([box('a', 150, 150), box('b', 450, 150)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'shape', kind: 'arrow', color: '#222222', size: 2 });
+    t.pen.stroke(line(160, 160, 440, 140));
+    await t.settle();
+    const arrow = t.elements().find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    expect(arrow.start).toBeUndefined();
+    expect(arrow.end).toBeUndefined();
+  });
+
+  it('an elbow arrow keeps its route', async () => {
+    t = makeEngine();
+    t.engine.load([box('a', 150, 150), box('b', 450, 350)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({
+      type: 'shape',
+      kind: 'arrow',
+      color: '#222222',
+      size: 2,
+      style: { connect: true, route: 'elbow' },
+    });
+    t.pen.stroke(line(160, 160, 440, 340));
+    await t.settle();
+    const arrow = t.elements().find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    expect(arrow.route).toBe('elbow');
+    expect(routePoints(arrow).length).toBeGreaterThan(4);
+  });
+
+  it("dragging a selected line's end onto a box attaches it there; off into space lets go", async () => {
+    t = makeEngine();
+    joined();
+    t.elements().push(box('d', 450, 420));
+    t.engine.load(t.elements(), { x: 0, y: 0, zoom: 1 });
+    t.engine.setConnecting(true);
+    await pick(300, 150);
+    expect(t.engine.getState().selection?.count).toBe(1);
+    // The arrow's end, at (394, 150), onto the box below.
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.stroke(line(394, 150, 440, 420));
+    await t.settle();
+    expect(byId('c').end).toMatchObject({ id: 'd' });
+    expect(byId('c').start?.id).toBe('a');
+    const [, , ex, ey] = endsOf(byId('c'));
+    t.pen.stroke(line(ex, ey, 650, 600));
+    await t.settle();
+    expect(byId('c').end).toBeUndefined();
+    expect(ends('c').slice(2)).toEqual([650, 600]);
+  });
+
+  it('a connector moved on its own lets go of both ends', async () => {
+    t = makeEngine();
+    joined();
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.stroke(line(300, 150, 300, 260));
+    await t.settle();
+    expect(byId('c').start).toBeUndefined();
+    expect(byId('c').end).toBeUndefined();
+  });
+});
+
+describe('several things selected: side handles', () => {
+  const words = (id: string, cx: number): TextElement => ({
+    id,
+    type: 'text',
+    cx,
+    cy: 200,
+    w: 120,
+    h: 30,
+    rotation: 0,
+    text: 'some words here',
+    color: '#222222',
+    fontSize: 20,
+    width: 120,
+  });
+  /** The selection's right side, on screen, where its handle sits. */
+  const rightHandle = () => {
+    const els = t.elements() as TextElement[];
+    const right = Math.max(...els.map((e) => e.cx + e.w / 2));
+    const top = Math.min(...els.map((e) => e.cy - e.h / 2));
+    const bottom = Math.max(...els.map((e) => e.cy + e.h / 2));
+    const cam = t.engine.snapshot().camera;
+    return [(right - cam.x) * cam.zoom + 8, ((top + bottom) / 2 - cam.y) * cam.zoom] as const;
+  };
+
+  it('dragging a side draws them together, each keeping its size', async () => {
+    t = makeEngine();
+    t.engine.load([words('a', 100), words('b', 300), words('c', 500)], { x: 0, y: 0, zoom: 1 });
+    t.engine.selectAll();
+    t.engine.setTool({ type: 'lasso' });
+    const [hx, hy] = rightHandle();
+    t.pen.stroke(line(hx, hy, hx - 200, hy));
+    await t.settle();
+    const els = t.elements() as TextElement[];
+    expect(els.map((e) => e.w)).toEqual([120, 120, 120]);
+    expect(els.map((e) => Math.round(e.cx))).toEqual([100, 200, 300]);
+    t.engine.undo();
+    expect((t.elements() as TextElement[]).map((e) => Math.round(e.cx))).toEqual([100, 300, 500]);
+  });
+
+  it('with Alt, text boxes take narrower widths instead', async () => {
+    t = makeEngine();
+    t.engine.load([words('a', 100), words('b', 300), words('c', 500)], { x: 0, y: 0, zoom: 1 });
+    t.engine.selectAll();
+    t.engine.setTool({ type: 'lasso' });
+    const [hx, hy] = rightHandle();
+    t.pen.stroke(line(hx, hy, hx - 280, hy), { altKey: true });
+    await t.settle();
+    const els = t.elements() as TextElement[];
+    expect(els.every((e) => (e.width ?? 0) < 120)).toBe(true);
+    // Narrower boxes wrap their words onto more lines.
+    expect(els.every((e) => e.h > 30)).toBe(true);
   });
 });
 

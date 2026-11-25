@@ -232,3 +232,48 @@ export const MagnetIcon = () => (
     <path d="M6 8h4M14 8h4" />
   </Icon>
 );
+
+/** A line straight from end to end. */
+export const RouteStraightIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+    <circle cx="5" cy="18" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="6" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M6.2 16.8 17.8 7.2" />
+  </svg>
+);
+
+/** A line that turns at right angles. */
+export const RouteElbowIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="5" cy="18" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="6" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M6.6 18H10a2 2 0 0 0 2-2V8a2 2 0 0 1 2-2h3.4" />
+  </svg>
+);
+
+/** Two boxes joined by a line: ends that attach to things. */
+export const ConnectIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="2.5" y="4" width="7" height="6" rx="1.6" />
+    <rect x="14.5" y="14" width="7" height="6" rx="1.6" />
+    <path d="M9.5 7h3a2 2 0 0 1 2 2v5" />
+    <circle cx="9.5" cy="7" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="14.5" cy="14" r="1.1" fill="currentColor" stroke="none" />
+  </svg>
+);
