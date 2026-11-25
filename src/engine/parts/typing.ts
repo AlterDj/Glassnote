@@ -16,7 +16,39 @@ import {
   measureTextBox,
 } from '../text';
 import { isDarkColor, newId, type StickyElement, type TableElement, type TextElement } from '../types';
-import { markupOf, readMarkup, type MarkKey, type TextMark } from '../richText';
+import {
+  flagsOf,
+  marksFromFlags,
+  markupOf,
+  normalizeMarks,
+  readMarkup,
+  type MarkKey,
+  type TextMark,
+} from '../richText';
+import {
+  markdownText,
+  normalizeBlocks,
+  type Block,
+  type BlockKind,
+  type CalloutIcon,
+  type CalloutTone,
+} from '../blocks';
+import {
+  blockOf,
+  caretOffset,
+  decorateField,
+  ensureFieldStyles,
+  FIELD_CLASS,
+  fieldMarkup,
+  isEmptyParagraph,
+  markdownBlock,
+  paragraphAt,
+  paragraphs,
+  placeCaret,
+  readField,
+  selectedParagraphs,
+  setBlock,
+} from '../blockField';
 import { STICKY_PRESETS } from '../style';
 import { worldToScreen } from '../viewport';
 import { FramingPart } from './framing';
@@ -111,7 +143,16 @@ export abstract class TypingPart extends FramingPart {
     const inTable = el.type === 'table' && cell;
     const source = inTable ? el.rows[cell[0]]?.[cell[1]] : el.type === 'table' ? null : el;
     ta.contentEditable = 'true';
-    ta.innerHTML = markupOf(source?.text ?? '', source?.marks);
+    // Text boxes and notes have a paragraph per <div>, so each can be a list item, quote
+    // or callout; a table cell's lines are just separated by <br>.
+    const blockField = el.type !== 'table';
+    if (blockField) {
+      ensureFieldStyles();
+      ta.className = FIELD_CLASS;
+      ta.innerHTML = fieldMarkup(el.text, el.marks, el.blocks);
+    } else {
+      ta.innerHTML = markupOf(source?.text ?? '', source?.marks);
+    }
     ta.setAttribute('role', 'textbox');
     ta.setAttribute('aria-multiline', 'true');
     ta.setAttribute('aria-label', inTable ? 'Table cell' : el.type === 'sticky' ? 'Sticky note text' : 'Text');
@@ -144,6 +185,7 @@ export abstract class TypingPart extends FramingPart {
     ta.addEventListener('beforeinput', this.onFieldBeforeInput);
     ta.addEventListener('paste', this.onFieldPaste);
     if (inTable) ta.addEventListener('keydown', this.onCellKey);
+    if (blockField) ta.addEventListener('pointerdown', this.onFieldPointer);
     this.host.appendChild(ta);
     window.visualViewport?.addEventListener('resize', this.keepEditorVisible);
     window.addEventListener('resize', this.keepEditorVisible);
@@ -162,11 +204,17 @@ export abstract class TypingPart extends FramingPart {
     this.liveDirty = true;
     this.requestFrame();
     ta.focus({ preventScroll: true });
-    // Styled words stay as tags (<b>, <i>…), which is what the field reads back.
+    // Styled words stay as tags (<b>, <i>…), which is what the field reads back; a new
+    // paragraph is a <div>, like the ones the field is made of.
     try {
       document.execCommand('styleWithCSS', false, 'false');
+      document.execCommand('defaultParagraphSeparator', false, 'div');
     } catch {
-      // Not supported: tags are the default anyway.
+      // Not supported: tags and divs are the usual defaults anyway.
+    }
+    if (blockField) {
+      placeCaret(ta, paragraphs(ta).length - 1, Infinity);
+      return;
     }
     const range = document.createRange();
     range.selectNodeContents(ta);
@@ -176,10 +224,28 @@ export abstract class TypingPart extends FramingPart {
     sel?.addRange(range);
   }
 
-  /** Enter makes a new line in the field (in a table, Shift+Enter does; Enter moves on). */
+  /**
+   * In a text box or note, Enter starts a new paragraph of the same kind, Backspace at the
+   * start of a list item or quote takes its format off, and Tab indents list items. In a
+   * table, Shift+Enter makes a new line (Enter moves on).
+   */
   protected onFieldKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
-    if (e.key === 'Enter' && (!this.editing?.cell || e.shiftKey)) {
+    if (this.editing && !this.editing.cell) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.blockEnter();
+        return;
+      }
+      if (e.key === 'Backspace' && this.blockBackspace()) {
+        e.preventDefault();
+        return;
+      }
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && this.indentBlock(e.shiftKey ? -1 : 1)) {
+        e.preventDefault();
+        return;
+      }
+    } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
       document.execCommand('insertLineBreak');
       return;
@@ -191,32 +257,160 @@ export abstract class TypingPart extends FramingPart {
     }
   };
 
-  /** Phone keyboards send a new paragraph without a key press: it becomes a new line. */
+  /**
+   * Phone keyboards send a new paragraph without a key press: in a table it moves to the
+   * next cell, elsewhere it is Enter. A space after "-", "1.", "[]" or ">" at the start of
+   * a line turns the line into that kind of paragraph.
+   */
   protected onFieldBeforeInput = (e: InputEvent): void => {
-    if (e.inputType !== 'insertParagraph') return;
-    e.preventDefault();
-    if (this.editing?.cell) this.nextCell(1, 0);
-    else document.execCommand('insertLineBreak');
+    const cell = !!this.editing?.cell;
+    if (e.inputType === 'insertParagraph' || (!cell && e.inputType === 'insertLineBreak')) {
+      e.preventDefault();
+      if (cell) this.nextCell(1, 0);
+      else this.blockEnter();
+      return;
+    }
+    if (!cell && e.inputType === 'insertText' && e.data === ' ' && this.markdownShortcut()) e.preventDefault();
   };
 
-  /** Pasted text keeps its bold, italic, underline and strikethrough, and nothing else. */
+  /** A new paragraph at the caret, of the same kind; an empty list item steps out a level, or out of the list. */
+  protected blockEnter(): void {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || !sel?.rangeCount) return;
+    const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    const b = p ? blockOf(p) : null;
+    if (p && b && isEmptyParagraph(p)) {
+      setBlock(p, b.level ? { ...b, level: b.level - 1 } : null);
+    } else {
+      document.execCommand('insertParagraph');
+      const q = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+      // A new to-do starts unticked; the browser may or may not have copied the kind over.
+      if (q && q !== p) setBlock(q, b ? { ...b, done: undefined } : null);
+    }
+    this.onEditorInput();
+  }
+
+  /** Backspace at the very start of a formatted paragraph: out a level, or back to plain. */
+  protected blockBackspace(): boolean {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || !sel?.rangeCount) return false;
+    const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    const b = p ? blockOf(p) : null;
+    if (!p || !b || caretOffset(p) !== 0) return false;
+    setBlock(p, b.level ? { ...b, level: b.level - 1 } : null);
+    this.onEditorInput();
+    return true;
+  }
+
+  /** "- ", "1. ", "[] " or "> " typed at the start of a plain paragraph: it becomes that kind. */
+  protected markdownShortcut(): boolean {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || !sel?.rangeCount || !sel.isCollapsed) return false;
+    const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    if (!p || blockOf(p)) return false;
+    const off = caretOffset(p);
+    if (off === null || off === 0 || off > 4) return false;
+    const b = markdownBlock((p.textContent ?? '').slice(0, off));
+    if (!b) return false;
+    // The prefix goes the way typing does, so the field's own undo can bring it back.
+    const at = sel.getRangeAt(0);
+    const range = document.createRange();
+    range.setStart(p, 0);
+    range.setEnd(at.startContainer, at.startOffset);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    if (!document.execCommand?.('delete')) range.deleteContents();
+    setBlock(p, b);
+    this.onEditorInput();
+    return true;
+  }
+
+  /** A tap on a to-do's box while typing ticks it, and leaves the caret where it was. */
+  protected onFieldPointer = (e: PointerEvent): void => {
+    const ed = this.editing;
+    if (!ed) return;
+    const p = paragraphAt(ed.field, e.target as Node);
+    const b = p ? blockOf(p) : null;
+    if (!p || b?.kind !== 'todo') return;
+    const x = (e.clientX - p.getBoundingClientRect().left) / this.camera.zoom;
+    if (x > parseFloat(p.style.paddingLeft || '0')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setBlock(p, { ...b, done: b.done ? undefined : true });
+    this.onEditorInput();
+  };
+
+  /**
+   * Pasted text keeps its bold, italic, underline and strikethrough, and (in a text box or
+   * note) its lists, to-dos and quotes; nothing else.
+   */
   protected onFieldPaste = (e: ClipboardEvent): void => {
     e.preventDefault();
     e.stopPropagation();
     const html = e.clipboardData?.getData('text/html');
     const plain = e.clipboardData?.getData('text/plain') ?? '';
-    let rich: { text: string; marks: TextMark[] | undefined } = {
+    let rich: { text: string; marks: TextMark[] | undefined; blocks?: (Block | null)[] } = {
       text: plain.replace(/\r\n?/g, '\n'),
       marks: undefined,
     };
     if (html) {
       const read = readMarkup(new DOMParser().parseFromString(html, 'text/html').body);
       if (read.text.trim()) rich = read;
+    } else if (!this.editing?.cell) {
+      rich = { ...rich, ...markdownText(rich.text) };
     }
     const text = rich.text.replace(/\n+$/, '');
     if (!text) return;
+    if (this.editing && !this.editing.cell && (text.includes('\n') || rich.blocks)) {
+      this.pasteParagraphs({ text, marks: rich.marks, blocks: normalizeBlocks(text, rich.blocks) });
+      return;
+    }
     document.execCommand('insertHTML', false, markupOf(text, rich.marks).replace(/<br>$/, ''));
   };
+
+  /** Paragraphs pasted in at the caret: the first joins the caret's paragraph, the rest follow it. */
+  protected pasteParagraphs(add: { text: string; marks?: TextMark[]; blocks?: (Block | null)[] }): void {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || !sel?.rangeCount) return;
+    if (!sel.isCollapsed) document.execCommand?.('delete');
+    const divs = paragraphs(ed.field);
+    const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset) ?? divs[divs.length - 1];
+    const index = divs.indexOf(p);
+    const off = caretOffset(p) ?? (p.textContent ?? '').length;
+    const cur = readField(ed.field);
+    const paras = cur.text.split('\n');
+    const at = paras.slice(0, index).reduce((n, t) => n + t.length + 1, 0) + off;
+    const text = cur.text.slice(0, at) + add.text + cur.text.slice(at);
+    // Styles: the pasted ones slot in at the caret, the rest move along.
+    const was = flagsOf(cur.text.length, cur.marks);
+    const flags = new Uint8Array(text.length);
+    flags.set(was.subarray(0, at), 0);
+    flags.set(flagsOf(add.text.length, add.marks), at);
+    flags.set(was.subarray(at), at + add.text.length);
+    const pasted = add.text.split('\n');
+    const before = cur.blocks ?? [];
+    const own = add.blocks ?? [];
+    // An empty paragraph takes the first pasted one's kind; otherwise it keeps its own.
+    const first = (paras[index] ?? '').length ? (before[index] ?? null) : (own[0] ?? before[index] ?? null);
+    const blocks: (Block | null)[] = [
+      ...paras.slice(0, index).map((_, k) => before[k] ?? null),
+      first,
+      ...pasted.slice(1).map((_, k) => own[k + 1] ?? null),
+      ...paras.slice(index + 1).map((_, k) => before[index + 1 + k] ?? null),
+    ];
+    ed.field.innerHTML = fieldMarkup(
+      text,
+      normalizeMarks(text.length, marksFromFlags(flags)),
+      normalizeBlocks(text, blocks),
+    );
+    const last = pasted[pasted.length - 1].length + (pasted.length === 1 ? off : 0);
+    placeCaret(ed.field, index + pasted.length - 1, last);
+    this.onEditorInput();
+  }
 
   /** Bold, italic, underline or strike the words selected while typing (or what is typed next). */
   formatText(key: MarkKey): void {
@@ -226,6 +420,76 @@ export abstract class TypingPart extends FramingPart {
     const command = { b: 'bold', i: 'italic', u: 'underline', s: 'strikeThrough' }[key];
     document.execCommand(command);
     this.onEditorInput();
+  }
+
+  /**
+   * Turn the paragraphs at the caret (or in the selection) into a kind of paragraph, or
+   * back to plain if they all are that kind already. List items keep their level.
+   */
+  formatBlock(kind: BlockKind | 'plain'): void {
+    const ed = this.editing;
+    if (!ed || ed.cell) return;
+    if (document.activeElement !== ed.field) ed.field.focus({ preventScroll: true });
+    const divs = selectedParagraphs(ed.field);
+    if (!divs.length) return;
+    const all = kind !== 'plain' && divs.every((d) => blockOf(d)?.kind === kind);
+    const callout = divs.map(blockOf).find((b) => b?.kind === 'callout');
+    for (const d of divs) {
+      const was = blockOf(d);
+      if (kind === 'plain' || all) setBlock(d, null);
+      else setBlock(d, { kind, level: was?.level, icon: callout?.icon, tone: callout?.tone });
+    }
+    this.onEditorInput();
+  }
+
+  /** List items and to-dos at the caret (or in the selection) in or out a level. False when none are list items. */
+  indentBlock(delta: 1 | -1): boolean {
+    const ed = this.editing;
+    if (!ed || ed.cell) return false;
+    const divs = selectedParagraphs(ed.field).filter((d) => {
+      const k = blockOf(d)?.kind;
+      return k === 'bullet' || k === 'number' || k === 'todo';
+    });
+    if (!divs.length) return false;
+    for (const d of divs) {
+      const b = blockOf(d)!;
+      setBlock(d, { ...b, level: Math.max(0, Math.min(3, (b.level ?? 0) + delta)) });
+    }
+    this.onEditorInput();
+    return true;
+  }
+
+  /** A new icon or tint for the callout the caret is in: the whole callout, all its paragraphs. */
+  setCallout(patch: { icon?: CalloutIcon; tone?: CalloutTone }): void {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || ed.cell || !sel?.rangeCount) return;
+    if (document.activeElement !== ed.field) ed.field.focus({ preventScroll: true });
+    const divs = paragraphs(ed.field);
+    const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    const at = p ? divs.indexOf(p) : -1;
+    const b = p ? blockOf(p) : null;
+    if (at < 0 || b?.kind !== 'callout') return;
+    const tone = b.tone ?? 'yellow';
+    const same = (d: HTMLElement) => {
+      const o = blockOf(d);
+      return o?.kind === 'callout' && (o.tone ?? 'yellow') === tone;
+    };
+    let i = at;
+    let j = at;
+    while (i > 0 && same(divs[i - 1])) i--;
+    while (j < divs.length - 1 && same(divs[j + 1])) j++;
+    for (let k = i; k <= j; k++) setBlock(divs[k], { ...blockOf(divs[k])!, ...patch });
+    this.onEditorInput();
+  }
+
+  /** The paragraph format at the caret, for the formatting bar; null in plain text or a table cell. */
+  blockState(): Block | null {
+    const ed = this.editing;
+    const sel = window.getSelection();
+    if (!ed || ed.cell || !sel?.rangeCount) return null;
+    const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    return p ? blockOf(p) : null;
   }
 
   /** Which styles the words at the caret have, for the formatting bar. */
@@ -259,12 +523,12 @@ export abstract class TypingPart extends FramingPart {
       return;
     }
     if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) return;
-    const { text, marks } = readMarkup(ed.field);
+    const { text, marks, blocks } = readField(ed.field);
 
     let next: TextElement | StickyElement;
     if (el.type === 'text') {
       // The box grows down and to the right; its top-left corner stays put.
-      const box = layoutText({ ...el, text, marks }, canvasMeasure);
+      const box = layoutText({ ...el, text, marks, blocks }, canvasMeasure);
       const [left, top] = boxCorners(el)[0];
       const cos = Math.cos(el.rotation);
       const sin = Math.sin(el.rotation);
@@ -272,15 +536,17 @@ export abstract class TypingPart extends FramingPart {
         ...el,
         text,
         marks,
+        blocks,
         w: box.w,
         h: box.h,
         cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
         cy: top + (box.w / 2) * sin + (box.h / 2) * cos,
       };
     } else {
-      next = { ...el, text, marks };
+      next = { ...el, text, marks, blocks };
     }
     if (!marks) delete next.marks;
+    if (!blocks) delete next.blocks;
     this.scene.replace(el, next);
     this.layoutEditor();
     this.keepEditorVisible();
@@ -329,6 +595,8 @@ export abstract class TypingPart extends FramingPart {
       const fit = fitSticky(el.text, el.w, el.h, canvasMeasure, style, {
         scale: stickyScale(el),
         fontSize: el.fontSize,
+        marks: el.marks,
+        blocks: el.blocks,
       });
       s.width = `${el.w}px`;
       s.height = `${el.h}px`;
@@ -340,6 +608,7 @@ export abstract class TypingPart extends FramingPart {
       s.color = stickyInk(el.color);
       s.caretColor = s.color;
       s.textAlign = el.align ?? 'left';
+      decorateField(ed.field, fit.fontSize, { dark: isDarkColor(el.color), ink: s.color });
     } else {
       // A little spare width so the caret never forces a wrap (unless it wraps by design).
       s.width = el.width ? `${el.w}px` : `${el.w + el.fontSize}px`;
@@ -353,6 +622,7 @@ export abstract class TypingPart extends FramingPart {
       s.fontWeight = String(style.weight);
       s.color = resolveColor(el.color, dark);
       s.caretColor = s.color;
+      decorateField(ed.field, el.fontSize, { dark, ink: s.color, spare: el.width ? 0 : el.fontSize });
     }
     const [left, top] = boxCorners(el)[0];
     const sx = (left - cam.x) * cam.zoom;
@@ -404,6 +674,7 @@ export abstract class TypingPart extends FramingPart {
     ed.field.removeEventListener('keydown', this.onFieldKey);
     ed.field.removeEventListener('beforeinput', this.onFieldBeforeInput);
     ed.field.removeEventListener('paste', this.onFieldPaste);
+    ed.field.removeEventListener('pointerdown', this.onFieldPointer);
     ed.field.remove();
 
     const table = this.scene.byId(ed.id);
@@ -440,7 +711,9 @@ export abstract class TypingPart extends FramingPart {
           if (removed) this.history.commit([removed]);
         } else if (
           ed.original.type !== 'table' &&
-          (el.text !== ed.original.text || JSON.stringify(el.marks) !== JSON.stringify(ed.original.marks))
+          (el.text !== ed.original.text ||
+            JSON.stringify(el.marks) !== JSON.stringify(ed.original.marks) ||
+            JSON.stringify(el.blocks) !== JSON.stringify(ed.original.blocks))
         ) {
           this.history.commit([{ op: 'update', before: ed.original, after: el }]);
         }
