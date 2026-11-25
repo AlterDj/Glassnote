@@ -179,7 +179,7 @@ export abstract class TypingPart extends FramingPart {
       textAlign: el.type === 'text' || el.type === 'sticky' ? (el.align ?? 'left') : 'left',
       overflowWrap: 'anywhere',
     });
-    ta.addEventListener('input', this.onEditorInput);
+    ta.addEventListener('input', blockField ? this.onFieldInput : this.onEditorInput);
     ta.addEventListener('blur', this.onEditorBlur);
     ta.addEventListener('keydown', this.onFieldKey);
     ta.addEventListener('beforeinput', this.onFieldBeforeInput);
@@ -259,8 +259,7 @@ export abstract class TypingPart extends FramingPart {
 
   /**
    * Phone keyboards send a new paragraph without a key press: in a table it moves to the
-   * next cell, elsewhere it is Enter. A space after "-", "1.", "[]" or ">" at the start of
-   * a line turns the line into that kind of paragraph.
+   * next cell, elsewhere it is Enter.
    */
   protected onFieldBeforeInput = (e: InputEvent): void => {
     const cell = !!this.editing?.cell;
@@ -270,7 +269,13 @@ export abstract class TypingPart extends FramingPart {
       else this.blockEnter();
       return;
     }
-    if (!cell && e.inputType === 'insertText' && e.data === ' ' && this.markdownShortcut()) e.preventDefault();
+  };
+
+  /** Typing in a text box or note: a Markdown prefix just finished turns its line into a block. */
+  protected onFieldInput = (e: Event): void => {
+    const type = (e as InputEvent).inputType;
+    if ((type === 'insertText' || type === 'insertCompositionText') && this.markdownShortcut()) return;
+    this.onEditorInput();
   };
 
   /** A new paragraph at the caret, of the same kind; an empty list item steps out a level, or out of the list. */
@@ -304,16 +309,23 @@ export abstract class TypingPart extends FramingPart {
     return true;
   }
 
-  /** "- ", "1. ", "[] " or "> " typed at the start of a plain paragraph: it becomes that kind. */
+  /**
+   * "- ", "1. ", "[] " or "> " just typed at the start of a plain paragraph: it becomes
+   * that kind. Checked after the input lands, so it works however the keyboard sent the
+   * space (key by key, a whole word, or through a phone keyboard's composition).
+   */
   protected markdownShortcut(): boolean {
     const ed = this.editing;
     const sel = window.getSelection();
-    if (!ed || !sel?.rangeCount || !sel.isCollapsed) return false;
+    if (!ed || ed.cell || !sel?.rangeCount || !sel.isCollapsed) return false;
     const p = paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
     if (!p || blockOf(p)) return false;
     const off = caretOffset(p);
-    if (off === null || off === 0 || off > 4) return false;
-    const b = markdownBlock((p.textContent ?? '').slice(0, off));
+    if (off === null || off < 2 || off > 5) return false;
+    const typed = (p.textContent ?? '').slice(0, off);
+    // Browsers keep a trailing space in editable text as a non-breaking one.
+    if (!/[ \u00a0]$/.test(typed)) return false;
+    const b = markdownBlock(typed.slice(0, -1));
     if (!b) return false;
     // The prefix goes the way typing does, so the field's own undo can bring it back.
     const at = sel.getRangeAt(0);
@@ -613,7 +625,8 @@ export abstract class TypingPart extends FramingPart {
       // A little spare width so the caret never forces a wrap (unless it wraps by design).
       s.width = el.width ? `${el.w}px` : `${el.w + el.fontSize}px`;
       s.textAlign = el.align ?? 'left';
-      s.height = `${el.h}px`;
+      // As tall as its text lays out, even if the box was stored at another height.
+      s.height = `${Math.max(el.h, layoutText(el, canvasMeasure).h)}px`;
       s.padding = '0';
       const style = styleOf(el);
       s.fontSize = `${drawnSize(el.fontSize, style)}px`;
@@ -670,6 +683,7 @@ export abstract class TypingPart extends FramingPart {
     }
     ed.field.removeEventListener('blur', this.onEditorBlur);
     ed.field.removeEventListener('input', this.onEditorInput);
+    ed.field.removeEventListener('input', this.onFieldInput);
     ed.field.removeEventListener('keydown', this.onCellKey);
     ed.field.removeEventListener('keydown', this.onFieldKey);
     ed.field.removeEventListener('beforeinput', this.onFieldBeforeInput);
