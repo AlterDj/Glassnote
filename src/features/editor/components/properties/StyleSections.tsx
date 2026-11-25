@@ -22,7 +22,15 @@ import {
 } from './styleIcons';
 import type { StylePatch } from '@/engine/style';
 import { MARK_KEYS, type MarkKey } from '@/engine/richText';
-import { MarkIcon, MARK_NAMES } from './FormatBar';
+import { BLOCK_BUTTONS, MarkIcon, MARK_NAMES, TONE_NAMES } from './FormatBar';
+import {
+  CALLOUT_ICONS,
+  CALLOUT_TONES,
+  TONE_FILL,
+  type BlockKind,
+  type CalloutIcon,
+  type CalloutTone,
+} from '@/engine/blocks';
 import { WRITING_PENS } from '../../tools';
 import {
   PEN_SIZES,
@@ -61,6 +69,12 @@ export interface Look {
   valign?: 'top' | 'middle';
   noteSize?: StickySize;
   marks?: Partial<Record<MarkKey, boolean>>;
+  /** The paragraph kind the text shares: null when plain, absent when mixed. */
+  block?: BlockKind | null;
+  calloutIcon?: CalloutIcon;
+  calloutTone?: CalloutTone;
+  /** Which way the paper is, for showing callout tints as they will look. */
+  dark?: boolean;
 }
 
 /** Which sections to show. */
@@ -82,6 +96,8 @@ export interface Parts {
   opacity?: boolean;
   /** Bold, italic, underline and strikethrough over the whole text. */
   marks?: boolean;
+  /** Lists, to-dos, quotes and callouts: every paragraph, or the ones at the caret while typing. */
+  blocks?: boolean;
 }
 
 interface SectionProps {
@@ -268,6 +284,53 @@ function TextSections({ look, parts, apply }: SectionProps) {
                 icon={<MarkIcon mark={k} />}
                 on={look.marks?.[k] === true}
                 onChange={() => apply({ mark: { key: k, on: look.marks?.[k] !== true } })}
+              />
+            ))}
+          </div>
+        </Section>
+      )}
+      {parts.blocks && (
+        <Section label="Paragraph">
+          <div className="icon-choice">
+            {BLOCK_BUTTONS.map((b) => (
+              <IconToggle
+                key={b.kind}
+                label={b.name}
+                icon={b.icon}
+                on={look.block === b.kind}
+                keepFocus
+                onChange={() => apply({ block: look.block === b.kind ? 'plain' : b.kind })}
+              />
+            ))}
+          </div>
+        </Section>
+      )}
+      {parts.blocks && look.block === 'callout' && (
+        <Section label="Callout">
+          <IconChoice
+            label="Callout icon"
+            value={look.calloutIcon ?? ''}
+            keepFocus
+            options={CALLOUT_ICONS.map((icon) => ({
+              value: icon,
+              label: icon,
+              icon: <span className="props__emoji">{icon}</span>,
+            }))}
+            onChange={(icon) => apply({ callout: { icon } })}
+          />
+          <div className="swatches props__tones" role="radiogroup" aria-label="Callout colour">
+            {CALLOUT_TONES.map((tone) => (
+              <button
+                key={tone}
+                type="button"
+                role="radio"
+                className="swatch"
+                aria-label={TONE_NAMES[tone]}
+                aria-checked={look.calloutTone === tone}
+                title={TONE_NAMES[tone]}
+                style={{ background: TONE_FILL[tone][look.dark ? 'dark' : 'light'] }}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => apply({ callout: { tone } })}
               />
             ))}
           </div>

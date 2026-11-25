@@ -1190,6 +1190,17 @@
   gap: 9px 0;
 }
 
+/* A callout's icons and tints. */
+.props__emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.props .props__tones {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 10px;
+}
+
 .props .swatch {
   width: 26px;
   height: 26px;

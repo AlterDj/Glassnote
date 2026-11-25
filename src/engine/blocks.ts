@@ -13,6 +13,7 @@ import {
   MAX_LEVEL,
   normalizeBlocks,
   type Block,
+  type BlockKind,
   type CalloutIcon,
   type CalloutTone,
 } from './blockTypes';
@@ -338,4 +339,63 @@ export function blocksText(text: string, blocks: readonly (Block | null)[] | und
       }
     })
     .join('\n');
+}
+
+/**
+ * Every paragraph of a text made one kind (or plain): what the options panel does to a
+ * whole text box or note. List items keep their levels and to-dos their ticks; a callout
+ * keeps the icon and tint of one already in the text.
+ */
+export function blocksFor(
+  text: string,
+  blocks: readonly (Block | null)[] | undefined,
+  kind: BlockKind | 'plain',
+): (Block | null)[] | undefined {
+  if (kind === 'plain') return undefined;
+  const callout = blocks?.find((b) => b?.kind === 'callout');
+  const out = text.split('\n').map((_, i) => {
+    const was = blocks?.[i] ?? null;
+    return { kind, level: was?.level, done: was?.done, icon: callout?.icon, tone: callout?.tone } as Block;
+  });
+  return normalizeBlocks(text, out);
+}
+
+/** A new icon or tint for every callout in a text. */
+export function recolourCallouts(
+  text: string,
+  blocks: readonly (Block | null)[] | undefined,
+  patch: { icon?: CalloutIcon; tone?: CalloutTone },
+): (Block | null)[] | undefined {
+  if (!blocks) return undefined;
+  return normalizeBlocks(
+    text,
+    blocks.map((b) => (b?.kind === 'callout' ? { ...b, ...patch } : b)),
+  );
+}
+
+/** The kind every paragraph of these texts shares: null when all are plain, undefined when they differ. */
+export function commonBlock(texts: readonly { text: string; blocks?: (Block | null)[] }[]): {
+  kind: BlockKind | null | undefined;
+  icon?: CalloutIcon;
+  tone?: CalloutTone;
+} {
+  const kinds = new Set<BlockKind | null>();
+  const icons = new Set<CalloutIcon>();
+  const tones = new Set<CalloutTone>();
+  for (const t of texts) {
+    t.text.split('\n').forEach((_, i) => {
+      const b = t.blocks?.[i] ?? null;
+      kinds.add(b?.kind ?? null);
+      if (b?.kind === 'callout') {
+        icons.add(b.icon ?? CALLOUT_ICONS[0]);
+        tones.add(b.tone ?? 'yellow');
+      }
+    });
+  }
+  const kind = kinds.size === 1 ? [...kinds][0] : kinds.size === 0 ? null : undefined;
+  return {
+    kind,
+    icon: icons.size === 1 ? [...icons][0] : undefined,
+    tone: tones.size === 1 ? [...tones][0] : undefined,
+  };
 }

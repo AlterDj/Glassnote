@@ -402,6 +402,11 @@ export abstract class FramingPart extends SelectingPart {
    * that mean something for it. Text boxes are re-measured (top-left kept), tables refit.
    */
   setStyle(patch: StylePatch): void {
+    if (this.editing && !this.editing.cell && (patch.block || patch.callout)) {
+      if (patch.block) this.formatBlock(patch.block);
+      if (patch.callout) this.setCallout(patch.callout);
+      return;
+    }
     this.updateSelected((el) => {
       const next = applyStyle(el, patch);
       if (patch.mark && next.type === 'table') {

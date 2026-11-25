@@ -24,7 +24,7 @@ export const MARK_KEYS_TEXT: Record<MarkKey, string> = {
   s: `${MOD} Shift X`,
 };
 
-const BLOCK_BUTTONS: { kind: BlockKind; name: string; keys: string; icon: ReactNode }[] = [
+export const BLOCK_BUTTONS: { kind: BlockKind; name: string; keys: string; icon: ReactNode }[] = [
   { kind: 'bullet', name: 'Bulleted list', keys: '- space', icon: <BulletListIcon /> },
   { kind: 'number', name: 'Numbered list', keys: '1. space', icon: <NumberListIcon /> },
   { kind: 'todo', name: 'To-do list', keys: '[] space', icon: <TodoListIcon /> },
@@ -32,7 +32,7 @@ const BLOCK_BUTTONS: { kind: BlockKind; name: string; keys: string; icon: ReactN
   { kind: 'callout', name: 'Callout', keys: '', icon: <CalloutIcon /> },
 ];
 
-const TONE_NAMES: Record<CalloutTone, string> = {
+export const TONE_NAMES: Record<CalloutTone, string> = {
   yellow: 'Yellow',
   blue: 'Blue',
   green: 'Green',

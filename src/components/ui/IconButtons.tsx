@@ -12,12 +12,15 @@ export function IconChoice<T extends string>({
   options,
   value,
   onChange,
+  keepFocus,
 }: {
   label: string;
   options: IconOption<T>[];
   /** The chosen one; '' when nothing (or a mix) is chosen. */
   value: T | '';
   onChange(value: T): void;
+  /** Pressing it leaves the focus (and the keyboard) where it is, in text being typed. */
+  keepFocus?: boolean;
 }) {
   return (
     <div className="icon-choice" role="radiogroup" aria-label={label}>
@@ -30,6 +33,7 @@ export function IconChoice<T extends string>({
           aria-checked={o.value === value}
           aria-label={o.label}
           data-tip={o.label}
+          onPointerDown={keepFocus ? (e) => e.preventDefault() : undefined}
           onClick={() => onChange(o.value)}
         >
           {o.icon}
@@ -45,11 +49,14 @@ export function IconToggle({
   icon,
   on,
   onChange,
+  keepFocus,
 }: {
   label: string;
   icon: ReactNode;
   on: boolean;
   onChange(on: boolean): void;
+  /** Pressing it leaves the focus (and the keyboard) where it is, in text being typed. */
+  keepFocus?: boolean;
 }) {
   return (
     <button
@@ -58,6 +65,7 @@ export function IconToggle({
       aria-pressed={on}
       aria-label={label}
       data-tip={label}
+      onPointerDown={keepFocus ? (e) => e.preventDefault() : undefined}
       onClick={() => onChange(!on)}
     >
       {icon}

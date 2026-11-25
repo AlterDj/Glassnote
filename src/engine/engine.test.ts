@@ -318,6 +318,19 @@ describe('paragraph blocks', () => {
     expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'todo' }, { kind: 'todo', done: true }]);
   });
 
+  it('the options panel makes a whole text box a list, and back, in one undo step each', () => {
+    t = makeEngine();
+    t.engine.insertText('one\ntwo');
+    t.engine.selectAll();
+    t.engine.setStyle({ block: 'number' });
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'number' }, { kind: 'number' }]);
+    expect(t.engine.getState().selection?.style.block).toBe('number');
+    t.engine.setStyle({ block: 'plain' });
+    expect((t.elements()[0] as TextElement).blocks).toBeUndefined();
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).blocks).toEqual([{ kind: 'number' }, { kind: 'number' }]);
+  });
+
   it('blocks survive typing in the box, and a change to them is one undo step', async () => {
     t = makeEngine();
     const el = t.engine.insertText('- one\n- two')!;
