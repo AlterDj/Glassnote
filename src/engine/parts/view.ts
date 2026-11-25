@@ -1,4 +1,5 @@
 /** Measuring and drawing the canvases, and moving the view: pan, zoom, momentum. */
+import { endsOf } from '../route';
 import { unionBounds } from '../geometry';
 import { type Patch } from '../history';
 import { type GestureDelta, type SwipeDirection } from '../input/arbiter';
@@ -107,8 +108,10 @@ export abstract class ViewPart extends EngineBase {
                   handles: !locked,
                   sides: locked ? false : this.sideHandles(),
                   rotate: !this.hasFrameSelected(),
+                  ends: this.lineEnds(),
                 }
               : null,
+          connect: this.connectHints,
           marquee: this.marquee,
           outline: this.hoverOutline(),
           guides: this.guides,
@@ -556,5 +559,17 @@ export abstract class ViewPart extends EngineBase {
     this.closeWords();
     this.commit(patches);
     return true;
+  }
+
+  /** A single selected line's two ends, which stand in for its frame. */
+  protected lineEnds(): [number, number][] | undefined {
+    if (this.selection.length !== 1) return undefined;
+    const el = this.scene.byId(this.selection[0]);
+    if (!el || el.type !== 'shape' || (el.kind !== 'line' && el.kind !== 'arrow')) return undefined;
+    const [ax, ay, bx, by] = endsOf(el);
+    return [
+      [ax, ay],
+      [bx, by],
+    ];
   }
 }

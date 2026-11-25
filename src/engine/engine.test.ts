@@ -9,7 +9,7 @@ import { defaultSetup } from './pageSetup';
 import { canvasMeasure, layoutText } from './text';
 import type { Paper, SceneElement, ShapeElement, TableElement, TextElement } from './types';
 import { attachTo, sidePoint } from './connectors';
-import { boxBetween, endsOf } from './route';
+import { boxBetween, endsOf, routePoints } from './route';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
 let t: TestEngine;
@@ -570,6 +570,67 @@ describe('connectors', () => {
     const ids = new Set(copies.map((e) => e.id));
     expect(ids.has(arrow.start!.id)).toBe(true);
     expect(ids.has(arrow.end!.id)).toBe(true);
+  });
+
+  it('with Connect on, an arrow drawn from one box to another attaches to both', async () => {
+    t = makeEngine();
+    t.engine.load([box('a', 150, 150), box('b', 450, 150)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'shape', kind: 'arrow', color: '#222222', size: 2, style: { connect: true } });
+    t.pen.stroke(line(160, 160, 440, 140));
+    await t.settle();
+    const arrow = t.elements().find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    expect(arrow.start).toMatchObject({ id: 'a', side: 'right' });
+    expect(arrow.end).toMatchObject({ id: 'b', side: 'left' });
+    expect(endsOf(arrow).map((v) => Math.round(v))).toEqual([206, 150, 394, 150]);
+  });
+
+  it('without Connect, the same arrow is not attached', async () => {
+    t = makeEngine();
+    t.engine.load([box('a', 150, 150), box('b', 450, 150)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'shape', kind: 'arrow', color: '#222222', size: 2 });
+    t.pen.stroke(line(160, 160, 440, 140));
+    await t.settle();
+    const arrow = t.elements().find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    expect(arrow.start).toBeUndefined();
+    expect(arrow.end).toBeUndefined();
+  });
+
+  it('an elbow arrow keeps its route', async () => {
+    t = makeEngine();
+    t.engine.load([box('a', 150, 150), box('b', 450, 350)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({
+      type: 'shape',
+      kind: 'arrow',
+      color: '#222222',
+      size: 2,
+      style: { connect: true, route: 'elbow' },
+    });
+    t.pen.stroke(line(160, 160, 440, 340));
+    await t.settle();
+    const arrow = t.elements().find((e) => e.type === 'shape' && e.kind === 'arrow') as ShapeElement;
+    expect(arrow.route).toBe('elbow');
+    expect(routePoints(arrow).length).toBeGreaterThan(4);
+  });
+
+  it("dragging a selected line's end onto a box attaches it there; off into space lets go", async () => {
+    t = makeEngine();
+    joined();
+    t.elements().push(box('d', 450, 420));
+    t.engine.load(t.elements(), { x: 0, y: 0, zoom: 1 });
+    t.engine.setConnecting(true);
+    await pick(300, 150);
+    expect(t.engine.getState().selection?.count).toBe(1);
+    // The arrow's end, at (394, 150), onto the box below.
+    t.engine.setTool({ type: 'lasso' });
+    t.pen.stroke(line(394, 150, 440, 420));
+    await t.settle();
+    expect(byId('c').end).toMatchObject({ id: 'd' });
+    expect(byId('c').start?.id).toBe('a');
+    const [, , ex, ey] = endsOf(byId('c'));
+    t.pen.stroke(line(ex, ey, 650, 600));
+    await t.settle();
+    expect(byId('c').end).toBeUndefined();
+    expect(ends('c').slice(2)).toEqual([650, 600]);
   });
 
   it('a connector moved on its own lets go of both ends', async () => {

@@ -3,7 +3,8 @@ import { CORNERS, handlePoint, SIDES, type ResizeHandle } from './resize';
 import type { Bounds, Box, SceneElement } from './types';
 import type { Camera } from './viewport';
 
-export type Handle = 'move' | 'rotate' | ResizeHandle;
+/** `start` and `end` are a single selected line's two ends. */
+export type Handle = 'move' | 'rotate' | ResizeHandle | 'start' | 'end';
 
 /** Space between the selected content and the frame drawn around it, in screen px. */
 export const FRAME_PAD = 8;

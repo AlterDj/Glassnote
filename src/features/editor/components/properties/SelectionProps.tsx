@@ -83,6 +83,7 @@ export function SelectionProps({
           dash: has('shape'),
           edges: roundable,
           heads: lines,
+          route: lines,
           font: textual,
           textSize:
             style.types.length === 1

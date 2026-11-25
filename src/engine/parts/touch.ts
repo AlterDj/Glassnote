@@ -6,7 +6,7 @@ import { type PointerDown, type PointerSample } from '../input/arbiter';
 import { cellAt, layoutTable } from '../table/layout';
 import { isWriting } from '../ink/neaten';
 import { StrokeBuilder } from '../ink/strokeBuilder';
-import { tightBounds, HANDLE_REACH, HANDLE_REACH_FINE, handleAt } from '../select';
+import { tightBounds, HANDLE_REACH, HANDLE_REACH_FINE } from '../select';
 import { cloneElements } from '../clipboard';
 import { markdownText } from '../blocks';
 import { canvasMeasure, layoutText, measureTextBox, wrapText } from '../text';
@@ -16,16 +16,7 @@ import { flowOf } from '../pageSetup';
 import { hitFrame, isFrame, nextFrameName } from '../frames';
 import { expandToGroups } from '../groups';
 import { panBy, screenToWorld } from '../viewport';
-import {
-  HOLD_RADIUS,
-  HOLD_MS,
-  UNSNAP_RADIUS,
-  within,
-  TAP_LENGTH,
-  TAP_SLOP,
-  type Transforming,
-  shapeLook,
-} from './shared';
+import { HOLD_RADIUS, HOLD_MS, UNSNAP_RADIUS, within, TAP_LENGTH, TAP_SLOP, type Transforming } from './shared';
 import { WritingPart } from './writing';
 
 export abstract class TouchPart extends WritingPart {
@@ -111,8 +102,8 @@ export abstract class TouchPart extends WritingPart {
         const mouse = p.kind === 'mouse';
         const reach = mouse ? HANDLE_REACH_FINE : HANDLE_REACH;
         let handle =
-          this.frame && !locked
-            ? handleAt(this.frame, this.camera, p.x, p.y, {
+          (this.frame || this.singleLine()) && !locked
+            ? this.handleOn(p.x, p.y, {
                 sides: this.sideHandles(),
                 reach,
                 rotate: !this.hasFrameSelected(),
@@ -179,10 +170,7 @@ export abstract class TouchPart extends WritingPart {
       }
 
       case 'shape':
-        this.shapeDraft = {
-          ...this.makeShape(tool.kind, w.x, w.y, w.x, w.y, tool.color, tool.size, this.keys.shift),
-          ...shapeLook(tool.kind, tool.style),
-        };
+        this.shapeDraft = this.shapeDraftFor(w.x, w.y, w.x, w.y);
         this.armLongPress();
         return;
 
@@ -308,12 +296,7 @@ export abstract class TouchPart extends WritingPart {
 
     if (this.shapeDraft && this.tool.type === 'shape') {
       const start = screenToWorld(this.camera, this.downX, this.downY);
-      const t = this.tool;
-      this.shapeDraft = {
-        ...this.makeShape(t.kind, start.x, start.y, w.x, w.y, t.color, t.size, this.keys.shift),
-        ...shapeLook(t.kind, t.style),
-        id: this.shapeDraft.id,
-      };
+      this.shapeDraft = this.shapeDraftFor(start.x, start.y, w.x, w.y, this.shapeDraft.id);
       this.liveDirty = true;
       this.requestFrame();
       return;
@@ -394,6 +377,7 @@ export abstract class TouchPart extends WritingPart {
       this.transformTo(w.x, w.y);
       const t = this.transforming;
       this.transforming = null;
+      this.connectHints = null;
       this.guides = [];
       this.lastEvent = t.mode;
       if (t.mode === 'move' && Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) {
@@ -476,6 +460,7 @@ export abstract class TouchPart extends WritingPart {
     if (this.shapeDraft) {
       const draft = this.shapeDraft;
       this.shapeDraft = null;
+      this.connectHints = null;
       this.liveDirty = true;
       const big = Math.max(draft.w, draft.h) * this.camera.zoom >= 8;
       if (big) {
@@ -532,7 +517,7 @@ export abstract class TouchPart extends WritingPart {
   protected fingerGrab(x: number, y: number): boolean {
     if (!this.frame || this.selection.length === 0 || this.editing) return false;
     if (this.state.selection?.locked) return false;
-    return handleAt(this.frame, this.camera, x, y, { sides: this.sideHandles() }) !== null;
+    return this.handleOn(x, y, { sides: this.sideHandles() }) !== null;
   }
 
   protected releaseFinger(): void {

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { attachAt, attachTo, followTargets, nearestSide, releaseUnmoved, sidePoint, ATTACH_GAP } from './connectors';
+import {
+  attachAt,
+  attachTo,
+  followTargets,
+  nearestSide,
+  releaseStray,
+  sideFacing,
+  sidePoint,
+  ATTACH_GAP,
+} from './connectors';
 import { boxBetween, endsOf } from './route';
 import type { SceneElement, ShapeElement } from './types';
 
@@ -87,15 +96,24 @@ describe('attaching', () => {
     expect(endsOf(gone).map(round)).toEqual(endsOf(line).map(round));
   });
 
-  it('a connector moved on its own lets go of what did not move with it', () => {
-    const line = lineBetween(0, 0, 100, 0, {
-      start: { id: 'a', side: 'right', exit: 'right' },
-      end: { id: 'b', side: 'left', exit: 'left' },
-    });
-    const alone = releaseUnmoved(line, new Set(['l']));
+  it('an end that no longer sits on its side point lets go, unless its thing moved too', () => {
+    const a = rect('a', 0, 0);
+    const b = rect('b', 300, 0);
+    const lookup = (id: string) => (id === 'a' ? a : id === 'b' ? b : undefined);
+    const from = sidePoint(a, 'right');
+    const to = sidePoint(b, 'left');
+    const line = lineBetween(from.x, from.y, to.x, to.y, { start: attachTo(a, 'right'), end: attachTo(b, 'left') });
+    expect(releaseStray(line, lookup, new Set(['l']))).toBe(line);
+    const shifted = { ...line, cy: line.cy + 40 };
+    const alone = releaseStray(shifted, lookup, new Set(['l']));
     expect(alone.start).toBeUndefined();
     expect(alone.end).toBeUndefined();
-    expect(releaseUnmoved(line, new Set(['l', 'a', 'b']))).toBe(line);
-    expect(releaseUnmoved(line, new Set(['l', 'a'])).start).toEqual(line.start);
+    expect(releaseStray(shifted, lookup, new Set(['l', 'a', 'b']))).toBe(shifted);
+  });
+
+  it('the side facing a point, measured against the shape', () => {
+    const wide = rect('w', 0, 0, 400, 40);
+    expect(sideFacing(wide, 100, 60)).toBe('bottom');
+    expect(sideFacing(wide, 300, 10)).toBe('right');
   });
 });

@@ -137,6 +137,11 @@ export abstract class FramingPart extends SelectingPart {
     this.snapping = on;
   }
 
+  /** Whether dragging a line's end onto something attaches it there (the line tool's Connect). */
+  setConnecting(on: boolean): void {
+    this.connectOn = on;
+  }
+
   /** What things other than these can snap to: the edges and middles of what is in view, and the pages. */
   protected snapTargetsBesides(moving: readonly SceneElement[]): SnapTargets {
     const skip = new Set(moving.map((el) => el.id));

@@ -17,6 +17,8 @@ export function useEngineSettings(engine: Engine, tools: ToolsState, say: (text:
 
   const snap = useSettings((s) => s.snap ?? true);
   useEffect(() => engine.setSnapping(snap), [engine, snap]);
+  const connect = !!tools.shapeStyle.connect;
+  useEffect(() => engine.setConnecting(connect), [engine, connect]);
   const palm = useSettings((s) => s.palm);
   useEffect(() => engine.setPalmContact(PALM_CONTACT[palm]), [engine, palm]);
   const neat = useSettings((s) => s.neat);
