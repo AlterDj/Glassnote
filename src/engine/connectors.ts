@@ -161,13 +161,43 @@ export function connectorsOf(elements: readonly SceneElement[], ids: ReadonlySet
   );
 }
 
-/** A connector moved on its own: it lets go of whatever its ends were attached to that did not move with it. */
-export function releaseUnmoved(line: ShapeElement, moved: ReadonlySet<string>): ShapeElement {
-  const keepStart = line.start && moved.has(line.start.id);
-  const keepEnd = line.end && moved.has(line.end.id);
-  if ((!line.start || keepStart) && (!line.end || keepEnd)) return line;
+/**
+ * A connector whose end no longer sits where its attachment puts it (the line was moved,
+ * turned or stretched on its own) lets go of that attachment. Ends attached to things in
+ * `moved` are kept: they follow those things next.
+ */
+export function releaseStray(
+  line: ShapeElement,
+  lookup: (id: string) => SceneElement | undefined,
+  moved: ReadonlySet<string>,
+): ShapeElement {
+  const [ax, ay, bx, by] = endsOf(line);
+  const stray = (a: Attach | undefined, x: number, y: number) => {
+    if (!a || moved.has(a.id)) return false;
+    const target = lookup(a.id);
+    if (!target) return true;
+    const p = sidePoint(target, a.side);
+    return Math.hypot(p.x - x, p.y - y) > 0.5;
+  };
+  const dropStart = stray(line.start, ax, ay);
+  const dropEnd = stray(line.end, bx, by);
+  if (!dropStart && !dropEnd) return line;
   const next = { ...line };
-  if (!keepStart) delete next.start;
-  if (!keepEnd) delete next.end;
+  if (dropStart) delete next.start;
+  if (dropEnd) delete next.end;
   return next;
+}
+
+/** The side of a thing that faces a point: where a line towards that point would leave it. */
+export function sideFacing(el: SceneElement, x: number, y: number): Side {
+  if (el.type === 'stroke') return 'right';
+  const cos = Math.cos(-el.rotation);
+  const sin = Math.sin(-el.rotation);
+  const dx = x - el.cx;
+  const dy = y - el.cy;
+  // In the thing's own frame, measured against its shape, so a wide box still faces up or down.
+  const lx = (dx * cos - dy * sin) / Math.max(1, el.w);
+  const ly = (dx * sin + dy * cos) / Math.max(1, el.h);
+  if (Math.abs(lx) >= Math.abs(ly)) return lx >= 0 ? 'right' : 'left';
+  return ly >= 0 ? 'bottom' : 'top';
 }

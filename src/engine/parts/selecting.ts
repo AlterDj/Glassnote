@@ -1,20 +1,30 @@
 /** What is picked and what can be done to it, shapes as they are dragged out, and the eraser. */
-import { connectorsOf, followTargets, releaseUnmoved } from '../connectors';
-import { endsOf } from '../route';
-import { lassoHits, transformBox, transformElement, type Similarity } from '../elements';
+import {
+  attachAt,
+  attachTo,
+  connectorsOf,
+  followTargets,
+  releaseStray,
+  sideFacing,
+  SIDES,
+  sidePoint,
+} from '../connectors';
+import { boxBetween, endsOf } from '../route';
+import { isLineKind } from '../shapeGeometry';
+import { hitElement, lassoHits, transformBox, transformElement, type Similarity } from '../elements';
 import { boundsOf, intersects } from '../geometry';
 import { type Patch } from '../history';
 import { cellAt, layoutTable } from '../table/layout';
-import { snapAngle, stepAngle } from '../select';
+import { HANDLE_REACH, handleAt, snapAngle, stepAngle, type Handle } from '../select';
 import { cornerScale, HANDLE_DIR, handlePoint, isCorner, resizeBox, stretchable } from '../resize';
 import { cloneElements } from '../clipboard';
 import { canvasMeasure, layoutText, stickyScale } from '../text';
 import { erasePartial, strokeHit } from '../tools/eraser';
-import { newId, type ShapeElement, type TextElement } from '../types';
+import { newId, type Attach, type ShapeElement, type TextElement, type ToolConfig } from '../types';
 import { expandToGroups, outerGroupOf } from '../groups';
 import { snapBox, snapPoint } from '../snap';
-import { worldToScreen } from '../viewport';
-import { SNAP_PX, DOUBLE_TAP_MS } from './shared';
+import { screenToWorld, worldToScreen } from '../viewport';
+import { CONNECT_REACH, SNAP_PX, DOUBLE_TAP_MS, shapeLook, type Transforming } from './shared';
 import { ViewPart } from './view';
 
 export abstract class SelectingPart extends ViewPart {
@@ -191,6 +201,7 @@ export abstract class SelectingPart extends ViewPart {
   protected transformTo(x: number, y: number): void {
     const t = this.transforming;
     if (!t) return;
+    if (t.mode === 'start' || t.mode === 'end') return this.dragLineEnd(t, x, y);
     const o = t.frame0;
     let sim: Similarity;
     if (t.mode === 'move') {
@@ -429,7 +440,7 @@ export abstract class SelectingPart extends ViewPart {
       const was = endsOf(p.before);
       const now = endsOf(p.after);
       if (was.every((v, k) => Math.abs(v - now[k]) < 1e-6)) return;
-      const released = releaseUnmoved(p.after, changed);
+      const released = releaseStray(p.after, (id) => this.scene.byId(id), changed);
       if (released === p.after) return;
       this.scene.replace(p.after, released);
       out[i] = { ...p, after: released };
@@ -457,5 +468,129 @@ export abstract class SelectingPart extends ViewPart {
     }
     this.connectorBefore.clear();
     return out;
+  }
+
+  /** The one line or arrow selected, if that is the selection. */
+  protected singleLine(): ShapeElement | null {
+    if (this.selection.length !== 1) return null;
+    const el = this.scene.byId(this.selection[0]);
+    return el && el.type === 'shape' && isLineKind(el.kind) && !el.locked ? el : null;
+  }
+
+  /**
+   * The handle under a point on screen: a single line's two ends (it has no frame to
+   * stretch), or else the selection frame's handles.
+   */
+  protected handleOn(
+    sx: number,
+    sy: number,
+    opts: { sides?: boolean | 'ew'; reach?: number; rotate?: boolean } = {},
+  ): Handle | null {
+    const line = this.singleLine();
+    if (line) {
+      const reach = opts.reach ?? HANDLE_REACH;
+      const cam = this.camera;
+      const [ax, ay, bx, by] = endsOf(line);
+      const near = (x: number, y: number) =>
+        Math.hypot((x - cam.x) * cam.zoom - sx, (y - cam.y) * cam.zoom - sy) <= reach;
+      if (near(ax, ay)) return 'start';
+      if (near(bx, by)) return 'end';
+      const w = screenToWorld(cam, sx, sy);
+      return hitElement(line, w.x, w.y, reach / cam.zoom) ? 'move' : null;
+    }
+    return this.frame ? handleAt(this.frame, this.camera, sx, sy, opts) : null;
+  }
+
+  /**
+   * Where a line's end goes for a point: on the middle of a side of the thing there, and
+   * attached to it, when connecting (Ctrl holds it off); else the point itself. The
+   * thing's side points are shown as hints, the one taken lit.
+   */
+  protected connectEnd(
+    x: number,
+    y: number,
+    on: boolean,
+    skip: ReadonlySet<string>,
+    hints: { x: number; y: number; on: boolean }[],
+    /** The line's other end: inside a thing, the side facing it is taken. */
+    toward?: { x: number; y: number },
+  ): { x: number; y: number; at?: Attach } {
+    if (!on || this.keys.ctrl) return { x, y };
+    const reach = CONNECT_REACH / this.camera.zoom;
+    const hit = attachAt(this.scene.elements, x, y, reach, skip);
+    if (!hit) return { x, y };
+    // Close to a side point, that one; anywhere else on the thing, the side facing the other end.
+    const near = sidePoint(hit.el, hit.side);
+    const side =
+      toward && Math.hypot(near.x - x, near.y - y) > reach * 0.6 ? sideFacing(hit.el, toward.x, toward.y) : hit.side;
+    for (const s of SIDES) {
+      const p = sidePoint(hit.el, s);
+      hints.push({ x: p.x, y: p.y, on: s === side });
+    }
+    const p = sidePoint(hit.el, side);
+    return { x: p.x, y: p.y, at: attachTo(hit.el, side) };
+  }
+
+  /** The side points of the thing a resting pointer is over, while the line tool connects. */
+  protected connectHover(x: number, y: number): void {
+    const tool = this.tool;
+    const on = tool.type === 'shape' && isLineKind(tool.kind) && !!tool.style?.connect;
+    const hints: { x: number; y: number; on: boolean }[] = [];
+    if (on) this.connectEnd(x, y, true, new Set(), hints);
+    const next = hints.length ? hints : null;
+    if (JSON.stringify(next) === JSON.stringify(this.connectHints)) return;
+    this.connectHints = next;
+    this.liveDirty = true;
+    this.requestFrame();
+  }
+
+  /**
+   * A shape being dragged out from (x0, y0) to (x1, y1) with the shape tool. A line or
+   * arrow with Connect on starts and ends on the sides of what it is drawn from and to.
+   */
+  protected shapeDraftFor(x0: number, y0: number, x1: number, y1: number, id?: string): ShapeElement {
+    const t = this.tool as Extract<ToolConfig, { type: 'shape' }>;
+    const base = {
+      ...this.makeShape(t.kind, x0, y0, x1, y1, t.color, t.size, this.keys.shift),
+      ...shapeLook(t.kind, t.style),
+    };
+    if (id) base.id = id;
+    if (!isLineKind(t.kind) || !t.style?.connect) return base;
+    const hints: { x: number; y: number; on: boolean }[] = [];
+    const s = this.connectEnd(x0, y0, true, new Set(), hints, { x: x1, y: y1 });
+    const startHints = hints.filter((h) => h.on);
+    hints.length = 0;
+    const e = this.connectEnd(x1, y1, true, new Set(s.at ? [s.at.id] : []), hints, { x: s.x, y: s.y });
+    this.connectHints = [...startHints, ...hints];
+    if (!s.at && !e.at) return base;
+    const el: ShapeElement = { ...base, ...boxBetween(s.x, s.y, e.x, e.y) };
+    if (s.at) el.start = s.at;
+    if (e.at) el.end = e.at;
+    return el;
+  }
+
+  /** One end of the selected line dragged to (x, y): attached where it is dropped, when connecting. */
+  protected dragLineEnd(t: Transforming, x: number, y: number): void {
+    const line = t.originals[0] as ShapeElement;
+    const [ax, ay, bx, by] = endsOf(line);
+    const moving = t.mode === 'start' ? 'start' : 'end';
+    const other = moving === 'start' ? line.end : line.start;
+    const hints: { x: number; y: number; on: boolean }[] = [];
+    const fixed = moving === 'start' ? { x: bx, y: by } : { x: ax, y: ay };
+    const to = this.connectEnd(x, y, this.connectOn, new Set([line.id, ...(other ? [other.id] : [])]), hints, fixed);
+    this.connectHints = hints.length ? hints : null;
+    const next: ShapeElement =
+      moving === 'start'
+        ? { ...line, ...boxBetween(to.x, to.y, bx, by) }
+        : { ...line, ...boxBetween(ax, ay, to.x, to.y) };
+    if (to.at) next[moving] = to.at;
+    else delete next[moving];
+    this.scene.replace(t.current[0], next);
+    t.current[0] = next;
+    t.changed = true;
+    this.frame = { cx: next.cx, cy: next.cy, w: next.w, h: next.h, rotation: next.rotation };
+    this.sceneDirty = true;
+    this.liveDirty = true;
+    this.requestFrame();
   }
 }

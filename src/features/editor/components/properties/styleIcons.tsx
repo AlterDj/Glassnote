@@ -232,3 +232,29 @@ export const MagnetIcon = () => (
     <path d="M6 8h4M14 8h4" />
   </Icon>
 );
+
+/** A line straight from end to end. */
+export const RouteStraightIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+    <circle cx="5" cy="18" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="6" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M6.2 16.8 17.8 7.2" />
+  </svg>
+);
+
+/** A line that turns at right angles. */
+export const RouteElbowIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="5" cy="18" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="6" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M6.6 18H10a2 2 0 0 0 2-2V8a2 2 0 0 1 2-2h3.4" />
+  </svg>
+);
