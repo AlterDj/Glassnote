@@ -9,6 +9,7 @@ import { canvasMeasure, measureTextBox } from '../text';
 import { rulerZone, settleAngle, snapToEdge, turnRuler } from '../tools/ruler';
 import { isDarkColor, newId, type StrokeElement, type TextElement } from '../types';
 import { activePages, backdropColor, flowOf, type PageSetup } from '../pageSetup';
+import { findMatches } from '../find';
 import { unitsOf } from '../groups';
 import { selectionStyle } from '../style';
 import { fitBounds, lerpCamera, panBy, screenToWorld, zoomAt, type Camera } from '../viewport';
@@ -120,6 +121,10 @@ export abstract class ViewPart extends EngineBase {
           hover: this.hover,
           zoomTarget: this.box ? this.box.target : null,
           marks: this.marks,
+          find: this.finding && {
+            quads: this.finding.matches.map((m) => m.quads),
+            current: this.finding.current,
+          },
           others: this.others,
         },
         this.paper,
@@ -210,6 +215,15 @@ export abstract class ViewPart extends EngineBase {
    * almost nothing; it is repainted properly once the view rests for a moment, and at
    * least every so often during a long pan, so the page stays smooth on slow devices.
    */
+  /** Look for the query again after the note changed, keeping the place in the matches. */
+  protected refind(): void {
+    const f = this.finding;
+    if (!f) return;
+    const matches = findMatches(this.scene.elements, f.query, canvasMeasure, this.camera.zoom);
+    const current = matches.length === 0 ? -1 : Math.min(Math.max(f.current, 0), matches.length - 1);
+    this.finding = { ...f, matches, current };
+  }
+
   protected setCamera(c: Camera): void {
     this.camera = c;
     this.viewMoved = true;
@@ -263,6 +277,8 @@ export abstract class ViewPart extends EngineBase {
     const typing = this.typingKind();
     let frames = 0;
     for (const el of this.scene.elements) if (el.type === 'frame') frames++;
+    const f = this.finding;
+    const find = f ? { count: f.matches.length, current: f.current } : null;
     if (
       s.page?.index === page?.index &&
       s.page?.count === page?.count &&
@@ -274,6 +290,8 @@ export abstract class ViewPart extends EngineBase {
       s.zoom === this.camera.zoom &&
       s.isEmpty === isEmpty &&
       s.ruler === !!this.ruler &&
+      s.find?.count === find?.count &&
+      s.find?.current === find?.current &&
       sameSelection
     ) {
       return;
@@ -289,6 +307,7 @@ export abstract class ViewPart extends EngineBase {
       zoomBox: !!this.box,
       typing,
       frames,
+      find,
     };
     for (const fn of this.listeners) fn();
   }
@@ -307,6 +326,7 @@ export abstract class ViewPart extends EngineBase {
 
   protected afterDocChange(): void {
     this.pageCountCache = null;
+    this.refind();
     this.growPages();
     this.sceneDirty = true;
     this.liveDirty = true;

@@ -1,5 +1,6 @@
 /** Everything the engine keeps track of, and the calls one part makes into another. */
 import type { BlockKind, CalloutIcon, CalloutTone } from '../blocks';
+import type { FindMatch } from '../find';
 import { History, Scene, type Patch } from '../history';
 import type { Arbiter } from '../input/arbiter';
 import { type PointerKind } from '../input/arbiter';
@@ -335,6 +336,8 @@ export abstract class EngineBase {
 
   /** Where another device changed this note: outlined over it, never part of it. */
   protected marks: ChangeOutlines | null = null;
+  /** Find in the note: what is looked for, where it was found, and which match is shown. */
+  protected finding: { query: string; matches: FindMatch[]; current: number } | null = null;
 
   /** A guest who may only look: nothing on the board can be changed from here. */
   protected viewOnly = false;
@@ -371,6 +374,7 @@ export abstract class EngineBase {
     ruler: false,
     typing: null,
     frames: 0,
+    find: null,
   };
 
   protected listeners = new Set<() => void>();

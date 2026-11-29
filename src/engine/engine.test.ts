@@ -483,6 +483,25 @@ describe('frames', () => {
   });
 });
 
+describe('find', () => {
+  it('finds typed text, steps round the matches, follows edits and stops', async () => {
+    t = makeEngine();
+    t.engine.insertText('Plan the plan');
+    await t.settle();
+    expect(t.engine.find('PLAN')).toBe(2);
+    expect(t.engine.getState().find).toEqual({ count: 2, current: 0 });
+    t.engine.findGo(1);
+    expect(t.engine.getState().find?.current).toBe(1);
+    t.engine.findGo(2);
+    expect(t.engine.getState().find?.current).toBe(0);
+    t.engine.selectAll();
+    t.engine.deleteSelection();
+    expect(t.engine.getState().find).toEqual({ count: 0, current: -1 });
+    expect(t.engine.find(null)).toBe(0);
+    expect(t.engine.getState().find).toBeNull();
+  });
+});
+
 describe('connectors', () => {
   const box = (id: string, cx: number, cy: number): SceneElement => ({
     id,

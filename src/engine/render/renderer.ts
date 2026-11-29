@@ -56,6 +56,8 @@ export interface LiveLayer {
   zoomTarget?: { x: number; y: number; w: number; h: number } | null;
   /** Where another device changed the note; `current` is the one being looked at. */
   marks?: ChangeOutlines | null;
+  /** Found text: each match's rectangles (four corners in world units), and the one shown. */
+  find?: { quads: number[][][]; current: number } | null;
   /** Other people on a live board: what they are drawing right now, and where they point. */
   others?: OtherPerson[];
 }
@@ -270,6 +272,41 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
+  /**
+   * Found text, lit like a highlighter pen: every match softly, the one being looked at
+   * stronger and outlined, so it stands out among the rest.
+   */
+  private drawFound(
+    ctx: CanvasRenderingContext2D,
+    cam: Camera,
+    find: { quads: number[][][]; current: number },
+    paperDark: boolean,
+  ): void {
+    const soft = paperDark ? 'rgba(255, 214, 10, 0.28)' : 'rgba(255, 200, 0, 0.32)';
+    const strong = paperDark ? 'rgba(255, 159, 10, 0.5)' : 'rgba(255, 149, 0, 0.45)';
+    const edge = paperDark ? 'rgba(255, 179, 64, 1)' : 'rgba(214, 110, 0, 1)';
+    find.quads.forEach((quads, i) => {
+      const now = i === find.current;
+      ctx.beginPath();
+      for (const q of quads) {
+        // A little room round the letters, the same on screen at any zoom.
+        ctx.moveTo((q[0] - cam.x) * cam.zoom - 2, (q[1] - cam.y) * cam.zoom);
+        for (let k = 2; k < q.length; k += 2) {
+          const grow = k === 2 || k === 4 ? 2 : -2;
+          ctx.lineTo((q[k] - cam.x) * cam.zoom + grow, (q[k + 1] - cam.y) * cam.zoom);
+        }
+        ctx.closePath();
+      }
+      ctx.fillStyle = now ? strong : soft;
+      ctx.fill();
+      if (now) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = edge;
+        ctx.stroke();
+      }
+    });
+  }
+
   /** Someone else's pointer: a dot in their colour, with their name beside it. */
   private drawPerson(ctx: CanvasRenderingContext2D, cam: Camera, o: OtherPerson): void {
     const x = (o.at!.x - cam.x) * cam.zoom;
@@ -379,6 +416,7 @@ export class Renderer {
     const line = paperDark ? '#f4f4f6' : '#1b1b1f';
     const halo = paperDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)';
 
+    if (layer.find) this.drawFound(ctx, cam, layer.find, paperDark);
     if (layer.marks) this.drawMarks(ctx, cam, layer.marks, paperDark);
     for (const o of layer.others ?? []) if (o.at) this.drawPerson(ctx, cam, o);
 

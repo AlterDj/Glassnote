@@ -398,6 +398,59 @@ export abstract class ApiPart extends InputPart {
     this.requestFrame();
   }
 
+  /**
+   * Look for typed text in the note (or stop, with null or nothing to look for): every
+   * match is lit, and the first is shown. Returns how many there are.
+   */
+  find(query: string | null): number {
+    if (!query || !query.trim()) {
+      this.finding = null;
+    } else {
+      this.finding = { query, matches: [], current: 0 };
+      this.refind();
+    }
+    this.liveDirty = true;
+    this.requestFrame();
+    this.syncState();
+    if (this.finding?.matches.length) this.findGo(0);
+    return this.finding?.matches.length ?? 0;
+  }
+
+  /** Show one match (counting round from the last to the first), moving the view only if it is out of sight. */
+  findGo(i: number): void {
+    const f = this.finding;
+    if (!f || f.matches.length === 0) return;
+    const n = f.matches.length;
+    const current = ((i % n) + n) % n;
+    this.finding = { ...f, current };
+    const b = f.matches[current].bounds;
+    const cam = this.camera;
+    const view = {
+      minX: cam.x,
+      minY: cam.y,
+      maxX: cam.x + this.width / cam.zoom,
+      maxY: cam.y + this.height / cam.zoom,
+    };
+    // Room for the controls round the edges of the screen.
+    const m = 72 / cam.zoom;
+    const inView =
+      b.minX >= view.minX + m && b.maxX <= view.maxX - m && b.minY >= view.minY + m && b.maxY <= view.maxY - m;
+    if (!inView) {
+      // Centred, keeping the zoom unless the match would not fit.
+      const zoom = Math.min(cam.zoom, (this.width * 0.8) / Math.max(1, b.maxX - b.minX));
+      const target = {
+        zoom,
+        x: (b.minX + b.maxX) / 2 - this.width / 2 / zoom,
+        y: (b.minY + b.maxY) / 2 - this.height / 2 / zoom,
+      };
+      const setup = this.pages();
+      this.animateTo(setup ? this.pagesView(setup, target) : target);
+    }
+    this.liveDirty = true;
+    this.requestFrame();
+    this.syncState();
+  }
+
   fitContent(): void {
     // On pages, fit the width of the page in view.
     const setup = this.pages();
