@@ -120,7 +120,7 @@ export abstract class TouchPart extends WritingPart {
           // be dragged in the same movement. With a pen or finger, ink is left to the lasso
           // loop, which has to be able to start on top of writing; a mouse picks ink up too.
           const hit = this.topmostAt(w.x, w.y);
-          if (hit && !hit.locked && (hit.type !== 'stroke' || mouse)) {
+          if (hit && !this.isLocked(hit) && (hit.type !== 'stroke' || mouse)) {
             const ids = this.pickIds(hit);
             if (mouse && this.keys.shift) {
               const had = this.selection.includes(ids[0]);
@@ -420,7 +420,7 @@ export abstract class TouchPart extends WritingPart {
         maxY: Math.max(m.y0, m.y1),
       };
       const ids = this.scene.elements
-        .filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor) && within(boundsOf(el), r))
+        .filter((el) => !(el.type === 'stroke' && el.anchor) && within(boundsOf(el), r))
         .map((el) => el.id);
       this.lastEvent = `rectangle (${ids.length})`;
       const picked = expandToGroups(ids, this.scene.elements, this.enteredGroup);
@@ -543,7 +543,8 @@ export abstract class TouchPart extends WritingPart {
     this.arbiter.cancel(id, performance.now());
     const w = screenToWorld(this.camera, hold.x, hold.y);
     const hit = this.topmostAt(w.x, w.y);
-    if (hit && !hit.locked) {
+    // Locked things are picked too, so they can be unlocked from the menu.
+    if (hit) {
       this.lastEvent = 'finger hold';
       if (hit.type === 'table') {
         const cell = cellAt(hit, layoutTable(hit, canvasMeasure), w.x, w.y);

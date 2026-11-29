@@ -223,7 +223,7 @@ export abstract class InputPart extends TouchPart {
     if (this.selection.length > 1) return !this.state.selection?.locked;
     if (this.selection.length !== 1) return false;
     const el = this.scene.byId(this.selection[0]);
-    if (!el || el.locked) return false;
+    if (!el || this.isLocked(el)) return false;
     if (stretchable(el)) return true;
     return el.type === 'text' ? 'ew' : false;
   }
@@ -268,7 +268,7 @@ export abstract class InputPart extends TouchPart {
           if (h && this.frame) return resizeCursor(h, this.frame.rotation);
         }
         const hit = this.topmostAt(w.x, w.y);
-        return hit && !hit.locked ? 'move' : 'default';
+        return hit && !this.isLocked(hit) ? 'move' : 'default';
       }
       case 'eraser':
         return 'none';

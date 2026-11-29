@@ -128,7 +128,7 @@ export abstract class TablesPart extends TypingPart {
   tableAction(action: TableAction): void {
     this.commitEditing();
     const t = this.selectedTable();
-    if (!t || t.locked) return;
+    if (!t || this.isLocked(t)) return;
     const { row, col } = this.cellOf(t);
     let change: TableChange;
     let next = { row, col };
@@ -175,7 +175,7 @@ export abstract class TablesPart extends TypingPart {
   nextCell(dr: number, dc: number): void {
     const ed = this.editing;
     const t = (ed && this.scene.byId(ed.id)) ?? this.selectedTable();
-    if (!t || t.type !== 'table' || t.locked) return;
+    if (!t || t.type !== 'table' || this.isLocked(t)) return;
     if (!ed?.cell) {
       const { row, col } = this.cellOf(t);
       this.startEditing(t, false, [row, col]);
@@ -409,7 +409,7 @@ export abstract class TablesPart extends TypingPart {
   /** Pressing on a selected table's column border starts dragging it. */
   protected startColDrag(x: number, y: number): boolean {
     const t = this.selectedTable();
-    if (!t || t.locked) return false;
+    if (!t || this.isLocked(t)) return false;
     const L: TableLayout = layoutTable(t, canvasMeasure);
     const border = borderAt(t, L, x, y, 10 / this.camera.zoom);
     if (!border) return false;
