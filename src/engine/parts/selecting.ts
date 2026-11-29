@@ -60,12 +60,13 @@ export abstract class SelectingPart extends ViewPart {
     this.select(this.selection.map((id) => ids.get(id)).filter((id): id is string => !!id));
   }
 
-  /** Everything that is not locked (handwriting in tables comes with its table). */
+  /**
+   * Everything, locked things too, so all of it can be unlocked at once (handwriting in
+   * tables comes with its table).
+   */
   selectAll(): void {
     this.commitEditing();
-    this.select(
-      this.scene.elements.filter((el) => !el.locked && !(el.type === 'stroke' && el.anchor)).map((el) => el.id),
-    );
+    this.select(this.scene.elements.filter((el) => !(el.type === 'stroke' && el.anchor)).map((el) => el.id));
     if (this.selection.length > 0) this.request('use-lasso');
   }
 
@@ -88,7 +89,7 @@ export abstract class SelectingPart extends ViewPart {
   editSelected(): void {
     if (this.selection.length !== 1) return;
     const el = this.scene.byId(this.selection[0]);
-    if (!el || el.locked) return;
+    if (!el || this.isLocked(el)) return;
     if (el.type === 'text' || el.type === 'sticky') this.startEditing(el, false);
     else if (el.type === 'table') {
       const cell: [number, number] =
@@ -177,7 +178,7 @@ export abstract class SelectingPart extends ViewPart {
       const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
       if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
     }
-    if (again && hit.type === 'frame' && !hit.locked) {
+    if (again && hit.type === 'frame' && !this.isLocked(hit)) {
       this.select([hit.id]);
       this.frameToName = hit.id;
       this.request('frame-name');
@@ -193,15 +194,35 @@ export abstract class SelectingPart extends ViewPart {
       return;
     }
     this.select(this.pickIds(hit));
-    if (again && !hit.locked && (hit.type === 'text' || hit.type === 'sticky')) {
+    const locked = this.isLocked(hit);
+    if (again && !locked && (hit.type === 'text' || hit.type === 'sticky')) {
       this.startEditing(hit, false);
-    } else if (again && !hit.locked && hit.type === 'table' && this.activeCell) {
+    } else if (again && !locked && hit.type === 'table' && this.activeCell) {
       this.startEditing(hit, false, [this.activeCell.row, this.activeCell.col]);
     }
   }
 
+  /**
+   * A click with another tool that lands on a note, picture, text box, shape or table:
+   * pick it and hand over Select, so moving it needs no trip to the toolbar. Ink, frames
+   * and locked things (such as PDF pages) are for writing on, so they are left alone.
+   */
+  protected pickOnClick(x: number, y: number): boolean {
+    const hit = this.topmostAt(x, y);
+    if (!hit || hit.type === 'stroke' || hit.type === 'frame' || this.isLocked(hit)) return false;
+    this.lastEvent = 'click to select';
+    if (hit.type === 'table') {
+      const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
+      if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+    }
+    this.select(this.pickIds(hit));
+    this.request('use-lasso');
+    return true;
+  }
+
   protected lassoSelect(loop: number[]): void {
-    const ids = this.scene.elements.filter((el) => !el.locked && lassoHits(el, loop)).map((el) => el.id);
+    // Locked things are taken too, so they can be unlocked; they just don't move.
+    const ids = this.scene.elements.filter((el) => lassoHits(el, loop)).map((el) => el.id);
     this.lastEvent = `lasso (${ids.length})`;
     this.select(expandToGroups(ids, this.scene.elements, this.enteredGroup));
   }
@@ -333,6 +354,7 @@ export abstract class SelectingPart extends ViewPart {
 
     if (tool.mode === 'stroke') {
       const els = this.scene.elements;
+      const locked = this.locks();
       const box = {
         minX: Math.min(ax, bx) - r,
         minY: Math.min(ay, by) - r,
@@ -341,7 +363,7 @@ export abstract class SelectingPart extends ViewPart {
       };
       for (let i = els.length - 1; i >= 0; i--) {
         const el = els[i];
-        if (el.type !== 'stroke' || el.locked) continue;
+        if (el.type !== 'stroke' || locked(el)) continue;
         if (!intersects(boundsOf(el), box) || !strokeHit(el, ax, ay, bx, by, r)) continue;
         const patch = this.scene.remove(el);
         if (patch) {
@@ -368,11 +390,12 @@ export abstract class SelectingPart extends ViewPart {
   /** Cut the eraser circle out of every stroke it touches, replacing each with its remains. */
   protected eraseAt(cx: number, cy: number, r: number, patches: Patch[]): boolean {
     const els = this.scene.elements;
+    const locked = this.locks();
     const box = { minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r };
     let hit = false;
     for (let i = els.length - 1; i >= 0; i--) {
       const el = els[i];
-      if (el.type !== 'stroke' || el.locked) continue;
+      if (el.type !== 'stroke' || locked(el)) continue;
       if (!intersects(boundsOf(el), box)) continue;
       const remains = erasePartial(el, cx, cy, r);
       if (!remains) continue;
@@ -484,7 +507,7 @@ export abstract class SelectingPart extends ViewPart {
   protected singleLine(): ShapeElement | null {
     if (this.selection.length !== 1) return null;
     const el = this.scene.byId(this.selection[0]);
-    return el && el.type === 'shape' && isLineKind(el.kind) && !el.locked ? el : null;
+    return el && el.type === 'shape' && isLineKind(el.kind) && !this.isLocked(el) ? el : null;
   }
 
   /**
@@ -529,7 +552,14 @@ export abstract class SelectingPart extends ViewPart {
   ): { x: number; y: number; at?: Attach } {
     if (!on || this.keys.ctrl) return { x, y };
     const reach = CONNECT_REACH / this.camera.zoom;
-    const hit = attachAt(this.scene.elements, x, y, reach, skip);
+    const locked = this.locks();
+    const hit = attachAt(
+      this.scene.elements.filter((el) => !locked(el)),
+      x,
+      y,
+      reach,
+      skip,
+    );
     if (!hit) return { x, y };
     // Close to a side point, that one; anywhere else on the thing, the side facing the other end.
     const near = sidePoint(hit.el, hit.side);
