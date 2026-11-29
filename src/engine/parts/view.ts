@@ -7,10 +7,11 @@ import { isScribble, scribbleTargets } from '../ink/scribble';
 import { PENS } from '../pens';
 import { canvasMeasure, measureTextBox } from '../text';
 import { rulerZone, settleAngle, snapToEdge, turnRuler } from '../tools/ruler';
-import { isDarkColor, newId, type StrokeElement, type TextElement } from '../types';
+import { isDarkColor, newId, type SceneElement, type StrokeElement, type TextElement } from '../types';
 import { activePages, backdropColor, flowOf, type PageSetup } from '../pageSetup';
 import { findMatches } from '../find';
 import { rangeQuads, textOf } from '../textRanges';
+import { lockTest } from '../frames';
 import { unitsOf } from '../groups';
 import { selectionStyle } from '../style';
 import { fitBounds, lerpCamera, panBy, screenToWorld, zoomAt, type Camera } from '../viewport';
@@ -241,6 +242,15 @@ export abstract class ViewPart extends EngineBase {
     this.finding = { ...f, matches, current };
   }
 
+  /** A test for whether a thing is locked, by itself or by its frame (see lockTest). */
+  protected locks(): (el: SceneElement) => boolean {
+    return lockTest(this.scene.elements);
+  }
+
+  protected isLocked(el: SceneElement): boolean {
+    return this.locks()(el);
+  }
+
   protected setCamera(c: Camera): void {
     this.camera = c;
     this.viewMoved = true;
@@ -265,7 +275,7 @@ export abstract class ViewPart extends EngineBase {
       els.length > 0
         ? {
             count: els.length,
-            locked: els.some((el) => el.locked),
+            locked: els.some(this.locks()),
             allSticky: els.every((el) => el.type === 'sticky'),
             hasText: els.some((el) => el.type === 'text' || el.type === 'sticky'),
             hasTextBoxes: els.some((el) => el.type === 'text'),
@@ -585,7 +595,12 @@ export abstract class ViewPart extends EngineBase {
     if (!this.gestures.scribble || this.rulerEdge || this.tool.type !== 'pen') return false;
     if (PENS[live.pen].tints) return false;
     if (!isScribble(live.points, this.camera.zoom, t - this.strokeStartT)) return false;
-    const targets = scribbleTargets(live.points, this.scene.elements, live.size + 3 / this.camera.zoom);
+    const locked = this.locks();
+    const targets = scribbleTargets(
+      live.points,
+      this.scene.elements.filter((el) => !locked(el)),
+      live.size + 3 / this.camera.zoom,
+    );
     if (targets.length === 0) return false;
     this.finishTweens();
     const patches: Patch[] = [];

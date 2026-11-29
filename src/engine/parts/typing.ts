@@ -1,4 +1,5 @@
 /** Text boxes and sticky notes: the field typed into, and how the text is laid out. */
+import { caretOverflow, undoScroll } from '../caret';
 import { highlightField } from '../spelling';
 import { boxCorners } from '../geometry';
 import { emptyTable, setCellText } from '../table/edit';
@@ -65,7 +66,7 @@ export abstract class TypingPart extends FramingPart {
     if (tool.type === 'table') {
       // A table tapped is typed in; empty paper gets a new one, typed into at once.
       const hit = this.topmostAt(x, y);
-      if (hit && hit.type === 'table' && !hit.locked) {
+      if (hit && hit.type === 'table' && !this.isLocked(hit)) {
         const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
         this.activeCell = cell ? { id: hit.id, row: cell[0], col: cell[1] } : this.activeCell;
         this.select([hit.id]);
@@ -82,11 +83,13 @@ export abstract class TypingPart extends FramingPart {
     if (this.tickTodoAt(x, y)) return;
 
     const hit = this.topmostAt(x, y);
-    if (hit && hit.type === tool.type && !hit.locked) {
+    // Either tool types into a text box or note it lands on, rather than stacking a new one.
+    if (hit && (hit.type === 'text' || hit.type === 'sticky') && !this.isLocked(hit)) {
       this.startEditing(hit, false);
       return;
     }
-    if (hit && hit.type === 'table' && !hit.locked && tool.type === 'text') {
+    if (hit && hit.type !== 'table' && this.pickOnClick(x, y)) return;
+    if (hit && hit.type === 'table' && !this.isLocked(hit) && tool.type === 'text') {
       const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
       if (cell) {
         this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
@@ -140,7 +143,8 @@ export abstract class TypingPart extends FramingPart {
   /** The to-do box at a world point, in the topmost text box or note there; null when there is none. */
   protected todoBoxAt(x: number, y: number): { el: TextElement | StickyElement; paragraph: number } | null {
     const el = this.topmostAt(x, y);
-    if (!el || el.locked || this.viewOnly || (el.type !== 'text' && el.type !== 'sticky') || !el.blocks) return null;
+    if (!el || this.isLocked(el) || this.viewOnly || (el.type !== 'text' && el.type !== 'sticky') || !el.blocks)
+      return null;
     if (!el.blocks.some((b) => b?.kind === 'todo')) return null;
     // The point in the element's own frame, its middle at 0.
     const cos = Math.cos(-el.rotation);
@@ -255,6 +259,7 @@ export abstract class TypingPart extends FramingPart {
     this.host.appendChild(ta);
     window.visualViewport?.addEventListener('resize', this.keepEditorVisible);
     window.addEventListener('resize', this.keepEditorVisible);
+    document.addEventListener('scroll', this.unscroll, true);
 
     this.editing = {
       id: el.id,
@@ -761,12 +766,30 @@ export abstract class TypingPart extends FramingPart {
       bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
     const margin = 24;
     const over = bottom + margin - visible;
-    if (over <= 0) return;
-    const before = this.keyboardPan?.before ?? this.camera;
-    const after = { ...this.camera, y: this.camera.y + over / this.camera.zoom };
-    this.setCamera(after);
-    this.keyboardPan = { before, after };
+    if (over > 0) {
+      const before = this.keyboardPan?.before ?? this.camera;
+      const after = { ...this.camera, y: this.camera.y + over / this.camera.zoom };
+      this.setCamera(after);
+      this.keyboardPan = { before, after };
+    }
+    this.followCaret();
   };
+
+  /**
+   * A line typed past the edge of the screen: slide the page along so the caret stays in
+   * sight, left, right or top, as the keyboard's pan does for the bottom. Left alone, the
+   * browser would scroll the editor itself sideways instead, leaving a blank strip.
+   */
+  protected followCaret(): void {
+    if (!this.editing) return;
+    const { dx, dy } = caretOverflow(this.editing.field, this.host.getBoundingClientRect());
+    if (dx === 0 && dy === 0) return;
+    const cam = this.camera;
+    this.setCamera({ ...cam, x: cam.x + dx / cam.zoom, y: cam.y + dy / cam.zoom });
+  }
+
+  /** Anything around the canvas that the browser scrolled to show the caret goes back. */
+  protected unscroll = (e: Event): void => undoScroll(e, this.host);
 
   protected commitEditing(): void {
     const ed = this.editing;
@@ -775,6 +798,7 @@ export abstract class TypingPart extends FramingPart {
     queueMicrotask(() => this.syncState());
     window.visualViewport?.removeEventListener('resize', this.keepEditorVisible);
     window.removeEventListener('resize', this.keepEditorVisible);
+    document.removeEventListener('scroll', this.unscroll, true);
     // The page moved only for the keyboard: put it back, unless the person moved it since.
     const pan = this.keyboardPan;
     this.keyboardPan = null;
@@ -835,9 +859,11 @@ export abstract class TypingPart extends FramingPart {
       }
     }
     this.lastEvent = 'text';
-    if (ed.isNew && el && this.scene.byId(el.id)) this.selection = [el.id];
+    // Typed with the Text or Note tool: the box stays picked, and Select comes back to hand.
+    const handBack = ed.isNew || this.tool.type === 'text' || this.tool.type === 'sticky';
+    if (handBack && el && this.scene.byId(el.id)) this.selection = [el.id];
     this.refreshFrame();
     this.afterDocChange();
-    if (ed.isNew) this.request('placed');
+    if (handBack) this.request('placed');
   }
 }

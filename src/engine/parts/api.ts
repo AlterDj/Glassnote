@@ -489,7 +489,7 @@ export abstract class ApiPart extends InputPart {
    */
   fixProblem(problem: TextProblem, replacement: string): boolean {
     const el = this.scene.byId(problem.id);
-    if (!el || el.locked || textOf(el, problem.cell) !== problem.text) return false;
+    if (!el || this.isLocked(el) || textOf(el, problem.cell) !== problem.text) return false;
     this.commitEditing();
     if (el.type === 'table' && problem.cell) {
       const [r, c] = problem.cell;
