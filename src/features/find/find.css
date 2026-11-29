@@ -1,0 +1,71 @@
+/* ── Find in a note ─────────────────────────────────────────────────────── */
+
+/* Above the bottom-right controls on wide screens; across the bottom on phones. */
+.find-bar {
+  position: absolute;
+  right: calc(var(--safe-right) + var(--gap));
+  bottom: calc(var(--safe-bottom) + var(--gap) + var(--bar) + 10px);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: min(380px, calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right)));
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-pill);
+}
+
+.find-bar > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+}
+
+.find-bar__field {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 6px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  /* 16px keeps phones from zooming in on the field. */
+  font-size: 16px;
+}
+
+/* The bar is the field: the caret shows where typing goes, without a ring inside the pill. */
+.find-bar__field:focus-visible {
+  outline: none;
+}
+
+.find-bar__field::-webkit-search-cancel-button {
+  display: none;
+}
+
+.find-bar__count {
+  flex: none;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-bar .icon-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.find-bar__next svg {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 599px) {
+  .find-bar {
+    left: calc(var(--safe-left) + var(--gap));
+    width: auto;
+  }
+}

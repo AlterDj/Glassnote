@@ -1,5 +1,6 @@
 import type { Engine, EngineState } from '@/engine/engine';
-import { HelpIcon, PaletteIcon } from '@/components/ui/icons';
+import { HelpIcon, PaletteIcon, SearchIcon } from '@/components/ui/icons';
+import { MOD } from '@/engine/input/shortcuts';
 
 export interface PageDockProps {
   engine: Engine;
@@ -15,9 +16,12 @@ export interface PageDockProps {
   onPages(): void;
   onOptions(): void;
   onHelp(): void;
+  /** Find in the note; on while the find bar is open. */
+  onFind(): void;
+  findOpen: boolean;
 }
 
-/** Bottom right: the zoom on phones, the page count, the options on phones, and help. */
+/** Bottom right: the zoom on phones, the page count, the options on phones, find, and help. */
 export function PageDock({
   engine,
   compact,
@@ -30,6 +34,8 @@ export function PageDock({
   onPages,
   onOptions,
   onHelp,
+  onFind,
+  findOpen,
 }: PageDockProps) {
   return (
     <div className="dock dock--bottom-right bottom-bar">
@@ -61,6 +67,17 @@ export function PageDock({
           <PaletteIcon />
         </button>
       )}
+      <button
+        type="button"
+        className="glass icon-button round-button"
+        aria-label="Find in this note"
+        aria-pressed={findOpen}
+        data-tip="Find"
+        data-key={`${MOD} F`}
+        onClick={onFind}
+      >
+        <SearchIcon />
+      </button>
       {!compact && (
         <button
           type="button"
