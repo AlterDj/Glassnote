@@ -13,6 +13,10 @@ function offlineWorker(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const files = Object.keys(bundle).filter((name) => !name.endsWith('.map'));
+      // Big files only some people need (the 20 MB spelling checker) are saved the first
+      // time they are fetched, not when the app is installed.
+      const later = files.filter((name) => name.endsWith('.wasm'));
+      const now = files.filter((name) => !later.includes(name));
       const shell = ['./', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
       // Any change to the file list changes the cache name, which retires the old cache.
       let hash = 0;
@@ -21,7 +25,8 @@ function offlineWorker(): Plugin {
 // Saved copies are matched by address alone: servers that answer with a Vary header
 // would otherwise make the saved script look like a different file.
 const MATCH = { cacheName: CACHE, ignoreVary: true };
-const FILES = ${JSON.stringify([...shell, ...files])};
+const FILES = ${JSON.stringify([...shell, ...now])};
+const LATER = ${JSON.stringify(later)};
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -50,8 +55,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // Everything else is named by its contents, so a saved copy is always the right one.
+  const later = LATER.some((name) => request.url.endsWith('/' + name));
   event.respondWith(
-    caches.match(request, MATCH).then((hit) => hit ?? fetch(request)),
+    caches.match(request, MATCH).then(
+      (hit) =>
+        hit ??
+        fetch(request).then((res) => {
+          if (later && res.ok) {
+            const copy = res.clone();
+            event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+          }
+          return res;
+        }),
+    ),
   );
 });
 `;
@@ -64,6 +80,8 @@ export default defineConfig({
   // Relative addresses, so the build works from any folder of a site (GitHub Pages included).
   base: './',
   plugins: [react(), offlineWorker()],
+  // The spelling checker finds its WebAssembly file beside its own code, which pre-bundling would move.
+  optimizeDeps: { exclude: ['harper.js'] },
   // `@/x` is `src/x`, from anywhere.
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

@@ -69,6 +69,15 @@ export const EFFECTS: { value: EffectsSetting; label: string }[] = [
   { value: 'light', label: 'Light' },
 ];
 
+/** Spelling and grammar for typed text: off, or which English it checks against. */
+export type SpellingSetting = 'off' | 'us' | 'uk';
+
+export const SPELLING_OPTIONS: { value: SpellingSetting; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'us', label: 'US English' },
+  { value: 'uk', label: 'UK English' },
+];
+
 export const PALM_CONTACT: Record<PalmLevel, number> = { off: 0, normal: 90, strict: 60 };
 
 interface Settings {
@@ -122,6 +131,8 @@ interface Settings {
   snap: boolean;
   /** What others see this person called on a live board; empty for the device's kind. */
   myName: string;
+  /** Spelling and grammar check for typed text. Off until chosen: its checker is a 20 MB download. */
+  spelling: SpellingSetting;
   set(patch: Partial<Omit<Settings, 'set'>>): void;
 }
 
@@ -158,6 +169,7 @@ export const useSettings = create<Settings>()(
       propsPanel: true,
       snap: true,
       myName: '',
+      spelling: 'off',
       set: (patch) => set(patch.neat && patch.neat !== 'off' ? { ...patch, neatLast: patch.neat } : patch),
     }),
     { name: 'glassnote.settings' },
