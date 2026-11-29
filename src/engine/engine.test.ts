@@ -483,6 +483,77 @@ describe('frames', () => {
   });
 });
 
+describe('locking', () => {
+  const note = (id: string, cx: number, cy: number, locked?: boolean): SceneElement => ({
+    id,
+    type: 'sticky',
+    text: id,
+    color: '#ffe680',
+    cx,
+    cy,
+    w: 80,
+    h: 80,
+    rotation: 0,
+    ...(locked ? { locked } : {}),
+  });
+  const frame = (locked?: boolean): SceneElement => ({
+    id: 'f',
+    type: 'frame',
+    name: 'Frame 1',
+    cx: 250,
+    cy: 200,
+    w: 300,
+    h: 200,
+    rotation: 0,
+    ...(locked ? { locked } : {}),
+  });
+  const at = (id: string) => t.elements().find((e) => e.id === id) as SceneElement & { cx: number };
+
+  it("a locked frame's lock holds what is in it: it can be picked, not moved", async () => {
+    t = makeEngine();
+    t.engine.load([frame(true), note('in', 200, 200), note('out', 600, 200)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'lasso' });
+    t.mouse.stroke(line(200, 200, 260, 260));
+    await t.settle();
+    expect(at('in').cx).toBe(200);
+    t.mouse.tap(200, 200);
+    await t.settle();
+    expect(t.engine.getState().selection?.locked).toBe(true);
+    t.mouse.stroke(line(600, 200, 660, 200));
+    await t.settle();
+    expect(at('out').cx).toBe(660);
+  });
+
+  it('drag-select and Select all take locked things, and Unlock frees all of them', async () => {
+    t = makeEngine();
+    t.engine.load([note('a', 150, 150, true), note('b', 300, 150, true)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'lasso' });
+    t.mouse.stroke(line(50, 50, 400, 260));
+    await t.settle();
+    expect(t.engine.getState().selection).toMatchObject({ count: 2, locked: true });
+    t.engine.toggleLock();
+    expect(t.elements().some((e) => e.locked)).toBe(false);
+    t.engine.selectAll();
+    t.engine.toggleLock();
+    expect(t.elements().every((e) => e.locked)).toBe(true);
+    t.engine.selectAll();
+    expect(t.engine.getState().selection?.count).toBe(2);
+  });
+
+  it('unlocking something held by a locked frame unlocks the frame too', async () => {
+    t = makeEngine();
+    t.engine.load([frame(true), note('in', 200, 200)], { x: 0, y: 0, zoom: 1 });
+    t.engine.setTool({ type: 'lasso' });
+    t.mouse.tap(200, 200);
+    await t.settle();
+    t.engine.toggleLock();
+    expect(at('f').locked).toBeFalsy();
+    t.mouse.stroke(line(200, 200, 230, 200));
+    await t.settle();
+    expect(at('in').cx).toBe(230);
+  });
+});
+
 describe('connectors', () => {
   const box = (id: string, cx: number, cy: number): SceneElement => ({
     id,

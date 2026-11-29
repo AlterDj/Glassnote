@@ -9,7 +9,7 @@ import { type TextFont } from '../text';
 import { newId, type Bounds, type SceneElement } from '../types';
 import { PAGE_INSET, pageOf, pageRect } from '../pageSetup';
 import { alignMoves, distributeMoves, stepOrder, tidyMoves, type AlignHow, type Move } from '../arrange';
-import { frameRect, isFrame, membersOf } from '../frames';
+import { frameOf, frameRect, isFrame, membersOf } from '../frames';
 import { expandToGroups, inGroup, outOfGroup, unitsOf } from '../groups';
 import { snapTargets, type SnapTargets } from '../snap';
 import { setAll } from '../richText';
@@ -387,7 +387,26 @@ export abstract class FramingPart extends SelectingPart {
   }
 
   setSelectionLocked(locked: boolean): void {
-    this.updateSelected((el) => ({ ...el, locked: locked || undefined }));
+    if (locked) {
+      this.updateSelected((el) => ({ ...el, locked: true }));
+      return;
+    }
+    // Something held by a locked frame comes free only with its frame: unlocking it
+    // unlocks that frame too, in the same step.
+    const frames = this.scene.elements.filter(isFrame);
+    const holders = new Set<string>();
+    for (const el of this.selected()) {
+      const f = frameOf(el, frames);
+      if (f?.locked) holders.add(f.id);
+    }
+    const patches: Patch[] = [];
+    for (const el of this.scene.elements) {
+      if (!el.locked || !(this.selection.includes(el.id) || holders.has(el.id))) continue;
+      const p = this.scene.replace(el, { ...el, locked: undefined });
+      if (p) patches.push(p);
+    }
+    this.commit(patches);
+    this.refreshFrame();
   }
 
   /** Recolour the selection. Notes take paper colours; everything else takes ink colours. */

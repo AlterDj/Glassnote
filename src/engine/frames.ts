@@ -31,6 +31,16 @@ export function frameOf(el: SceneElement, frames: readonly FrameElement[]): Fram
   return null;
 }
 
+/**
+ * Whether things are locked: by their own lock, or by the locked frame they sit in, so a
+ * frame's lock holds what is in it. Built once for many questions about one scene.
+ */
+export function lockTest(els: readonly SceneElement[]): (el: SceneElement) => boolean {
+  const frames = els.filter(isFrame);
+  if (!frames.some((f) => f.locked)) return (el) => !!el.locked;
+  return (el) => !!el.locked || !!frameOf(el, frames)?.locked;
+}
+
 /** What is in a frame. */
 export function membersOf(frame: FrameElement, els: readonly SceneElement[]): SceneElement[] {
   const frames = els.filter(isFrame);

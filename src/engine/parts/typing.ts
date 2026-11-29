@@ -65,7 +65,7 @@ export abstract class TypingPart extends FramingPart {
     if (tool.type === 'table') {
       // A table tapped is typed in; empty paper gets a new one, typed into at once.
       const hit = this.topmostAt(x, y);
-      if (hit && hit.type === 'table' && !hit.locked) {
+      if (hit && hit.type === 'table' && !this.isLocked(hit)) {
         const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
         this.activeCell = cell ? { id: hit.id, row: cell[0], col: cell[1] } : this.activeCell;
         this.select([hit.id]);
@@ -82,11 +82,11 @@ export abstract class TypingPart extends FramingPart {
     if (this.tickTodoAt(x, y)) return;
 
     const hit = this.topmostAt(x, y);
-    if (hit && hit.type === tool.type && !hit.locked) {
+    if (hit && hit.type === tool.type && !this.isLocked(hit)) {
       this.startEditing(hit, false);
       return;
     }
-    if (hit && hit.type === 'table' && !hit.locked && tool.type === 'text') {
+    if (hit && hit.type === 'table' && !this.isLocked(hit) && tool.type === 'text') {
       const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
       if (cell) {
         this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
@@ -140,7 +140,8 @@ export abstract class TypingPart extends FramingPart {
   /** The to-do box at a world point, in the topmost text box or note there; null when there is none. */
   protected todoBoxAt(x: number, y: number): { el: TextElement | StickyElement; paragraph: number } | null {
     const el = this.topmostAt(x, y);
-    if (!el || el.locked || this.viewOnly || (el.type !== 'text' && el.type !== 'sticky') || !el.blocks) return null;
+    if (!el || this.isLocked(el) || this.viewOnly || (el.type !== 'text' && el.type !== 'sticky') || !el.blocks)
+      return null;
     if (!el.blocks.some((b) => b?.kind === 'todo')) return null;
     // The point in the element's own frame, its middle at 0.
     const cos = Math.cos(-el.rotation);
