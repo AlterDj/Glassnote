@@ -1,4 +1,5 @@
 /** What is picked and what can be done to it, shapes as they are dragged out, and the eraser. */
+import { inQuad } from '../spelling';
 import {
   attachAt,
   attachTo,
@@ -193,11 +194,24 @@ export abstract class SelectingPart extends ViewPart {
       return;
     }
     this.select(this.pickIds(hit));
+    // A tap on an underlined word offers its fixes (a second tap still types).
+    if (!again && this.tapProblem(x, y, hit.id)) return;
     if (again && !hit.locked && (hit.type === 'text' || hit.type === 'sticky')) {
       this.startEditing(hit, false);
     } else if (again && !hit.locked && hit.type === 'table' && this.activeCell) {
       this.startEditing(hit, false, [this.activeCell.row, this.activeCell.col]);
     }
+  }
+
+  /** A tap on a spelling or grammar problem's wavy line: say which, for the interface to offer fixes. */
+  protected tapProblem(x: number, y: number, id: string): boolean {
+    const s = this.squiggles.find((sq) => sq.id === id && sq.quads.some((q) => inQuad(q, x, y)));
+    if (!s) return false;
+    const at = worldToScreen(this.camera, x, y);
+    this.spellingTap = { problem: s.problem, x: at.x, y: at.y };
+    this.lastEvent = 'spelling';
+    this.request('spelling');
+    return true;
   }
 
   protected lassoSelect(loop: number[]): void {

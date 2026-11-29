@@ -44,6 +44,8 @@ ${f}[data-k="todo"]::before { content: ''; position: absolute; left: var(--mx); 
 ${f}[data-k="todo"][data-done]::after { content: ''; position: absolute; left: calc(var(--mx) + var(--bs) * 0.36); top: calc(var(--bt) + var(--bs) * 0.16); width: calc(var(--bs) * 0.24); height: calc(var(--bs) * 0.46); box-sizing: border-box; border: solid var(--gn-ink); border-width: 0 var(--bw) var(--bw) 0; transform: rotate(45deg); }
 ${f}[data-k="todo"][data-done] { text-decoration: line-through; color: var(--gn-ink-faded); }
 ${f}[data-k="quote"]::before { content: ''; position: absolute; left: var(--qx); width: var(--qw); top: 0; bottom: 0; background: currentColor; }
+::highlight(gn-spelling) { text-decoration: underline wavy rgba(214, 40, 40, 0.9); text-decoration-skip-ink: none; }
+::highlight(gn-grammar) { text-decoration: underline wavy rgba(37, 99, 235, 0.9); text-decoration-skip-ink: none; }
 ${f}[data-k="callout"][data-first]::before { content: attr(data-icon); position: absolute; left: var(--ix); top: var(--iy); transform: translate(-50%, -50%); font-size: var(--is); line-height: 1; font-style: normal; font-weight: 400; text-decoration: none; }
 `;
   document.head.appendChild(style);

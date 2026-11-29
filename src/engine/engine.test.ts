@@ -10,6 +10,7 @@ import { canvasMeasure, layoutText } from './text';
 import type { Paper, SceneElement, ShapeElement, TableElement, TextElement } from './types';
 import { attachTo, sidePoint } from './connectors';
 import { boxBetween, endsOf, routePoints } from './route';
+import { rangeQuads } from './textRanges';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
 let t: TestEngine;
@@ -499,6 +500,46 @@ describe('find', () => {
     expect(t.engine.getState().find).toEqual({ count: 0, current: -1 });
     expect(t.engine.find(null)).toBe(0);
     expect(t.engine.getState().find).toBeNull();
+  });
+});
+
+describe('spelling and grammar', () => {
+  it('a tap on an underlined word offers fixes; a fix is one undo step', async () => {
+    t = makeEngine();
+    const asked: string[] = [];
+    t.engine.onRequest((r) => asked.push(r));
+    const el = t.engine.insertText('teh cat') as TextElement;
+    await t.settle();
+    t.engine.clearSelection();
+    const problem = {
+      id: el.id,
+      text: 'teh cat',
+      start: 0,
+      end: 3,
+      kind: 'spelling' as const,
+      message: 'Did you mean “the”?',
+      suggestions: ['the'],
+    };
+    t.engine.setProblems([problem]);
+    const [q] = rangeQuads(el, 0, 3, canvasMeasure);
+    t.engine.setTool({ type: 'lasso' });
+    t.mouse.tap((q[0] + q[4]) / 2, (q[1] + q[5]) / 2);
+    await t.settle();
+    expect(asked).toContain('spelling');
+    expect(t.engine.spellingTapped()?.problem.start).toBe(0);
+    expect(t.engine.fixProblem(problem, 'the')).toBe(true);
+    expect((t.elements()[0] as TextElement).text).toBe('the cat');
+    // Checked text that has changed since is left alone.
+    expect(t.engine.fixProblem(problem, 'the')).toBe(false);
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).text).toBe('teh cat');
+  });
+
+  it('lists the typed text for the checker: boxes, notes and table cells', async () => {
+    t = makeEngine();
+    t.engine.insertText('hello');
+    await t.settle();
+    expect(t.engine.typedTexts().map((s) => s.text)).toEqual(['hello']);
   });
 });
 
