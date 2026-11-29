@@ -1,4 +1,5 @@
 /** Text boxes and sticky notes: the field typed into, and how the text is laid out. */
+import { caretOverflow, undoScroll } from '../caret';
 import { boxCorners } from '../geometry';
 import { emptyTable, setCellText } from '../table/edit';
 import { cellAt, cellRect, cellStyle, layoutTable, toWorld } from '../table/layout';
@@ -254,6 +255,7 @@ export abstract class TypingPart extends FramingPart {
     this.host.appendChild(ta);
     window.visualViewport?.addEventListener('resize', this.keepEditorVisible);
     window.addEventListener('resize', this.keepEditorVisible);
+    document.addEventListener('scroll', this.unscroll, true);
 
     this.editing = {
       id: el.id,
@@ -741,12 +743,30 @@ export abstract class TypingPart extends FramingPart {
       bottom = Math.max(bottom, (y - this.camera.y) * this.camera.zoom);
     const margin = 24;
     const over = bottom + margin - visible;
-    if (over <= 0) return;
-    const before = this.keyboardPan?.before ?? this.camera;
-    const after = { ...this.camera, y: this.camera.y + over / this.camera.zoom };
-    this.setCamera(after);
-    this.keyboardPan = { before, after };
+    if (over > 0) {
+      const before = this.keyboardPan?.before ?? this.camera;
+      const after = { ...this.camera, y: this.camera.y + over / this.camera.zoom };
+      this.setCamera(after);
+      this.keyboardPan = { before, after };
+    }
+    this.followCaret();
   };
+
+  /**
+   * A line typed past the edge of the screen: slide the page along so the caret stays in
+   * sight, left, right or top, as the keyboard's pan does for the bottom. Left alone, the
+   * browser would scroll the editor itself sideways instead, leaving a blank strip.
+   */
+  protected followCaret(): void {
+    if (!this.editing) return;
+    const { dx, dy } = caretOverflow(this.editing.field, this.host.getBoundingClientRect());
+    if (dx === 0 && dy === 0) return;
+    const cam = this.camera;
+    this.setCamera({ ...cam, x: cam.x + dx / cam.zoom, y: cam.y + dy / cam.zoom });
+  }
+
+  /** Anything around the canvas that the browser scrolled to show the caret goes back. */
+  protected unscroll = (e: Event): void => undoScroll(e, this.host);
 
   protected commitEditing(): void {
     const ed = this.editing;
@@ -755,6 +775,7 @@ export abstract class TypingPart extends FramingPart {
     queueMicrotask(() => this.syncState());
     window.visualViewport?.removeEventListener('resize', this.keepEditorVisible);
     window.removeEventListener('resize', this.keepEditorVisible);
+    document.removeEventListener('scroll', this.unscroll, true);
     // The page moved only for the keyboard: put it back, unless the person moved it since.
     const pan = this.keyboardPan;
     this.keyboardPan = null;
