@@ -1,0 +1,33 @@
+/* ── Spelling and grammar ───────────────────────────────────────────────── */
+
+.spelling-menu {
+  min-width: 200px;
+  max-width: min(300px, calc(100vw - 16px));
+}
+
+.spelling-menu__message {
+  margin: 4px 10px 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--spelling-ink);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.spelling-menu__message--grammar {
+  border-left-color: var(--grammar-ink);
+}
+
+.spelling-menu__fix {
+  font-weight: 650;
+}
+
+.spelling-menu__remove {
+  font-weight: 550;
+}
+
+.spelling-menu__none {
+  margin: 2px 10px 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
