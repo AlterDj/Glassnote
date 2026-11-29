@@ -223,7 +223,7 @@ export abstract class InputPart extends TouchPart {
     if (this.selection.length > 1) return !this.state.selection?.locked;
     if (this.selection.length !== 1) return false;
     const el = this.scene.byId(this.selection[0]);
-    if (!el || el.locked) return false;
+    if (!el || this.isLocked(el)) return false;
     if (stretchable(el)) return true;
     return el.type === 'text' ? 'ew' : false;
   }
@@ -268,7 +268,7 @@ export abstract class InputPart extends TouchPart {
           if (h && this.frame) return resizeCursor(h, this.frame.rotation);
         }
         const hit = this.topmostAt(w.x, w.y);
-        return hit && !hit.locked ? 'move' : 'default';
+        return hit && !this.isLocked(hit) ? 'move' : 'default';
       }
       case 'eraser':
         return 'none';
@@ -536,6 +536,12 @@ export abstract class InputPart extends TouchPart {
     // Typing in a control elsewhere on the page is not a canvas shortcut.
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+
+    // Escape with nothing picked puts Select back in hand, whatever tool was out.
+    if (e.key === 'Escape' && this.selection.length === 0 && this.tool.type !== 'lasso') {
+      this.request('use-lasso');
+      return;
+    }
 
     if (e.code === 'Space') {
       if (!this.spaceHeld) {
