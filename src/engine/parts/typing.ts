@@ -1,4 +1,5 @@
 /** Text boxes and sticky notes: the field typed into, and how the text is laid out. */
+import { highlightField } from '../spelling';
 import { boxCorners } from '../geometry';
 import { emptyTable, setCellText } from '../table/edit';
 import { cellAt, cellRect, cellStyle, layoutTable, toWorld } from '../table/layout';
@@ -279,6 +280,7 @@ export abstract class TypingPart extends FramingPart {
     }
     if (blockField) {
       placeCaret(ta, paragraphs(ta).length - 1, Infinity);
+      this.lightField();
       return;
     }
     const range = document.createRange();
@@ -642,9 +644,27 @@ export abstract class TypingPart extends FramingPart {
     this.followLive([next.id]);
     this.layoutEditor();
     this.keepEditorVisible();
+    this.lightField();
     this.sceneDirty = true;
     this.requestFrame();
   };
+
+  /**
+   * Light spelling and grammar problems in the field being typed in, while its text is
+   * still as it was checked; they come back once the checker has read the new text.
+   */
+  protected lightField(): void {
+    const ed = this.editing;
+    const el = ed && !ed.cell ? this.scene.byId(ed.id) : null;
+    if (!ed || !el || (el.type !== 'text' && el.type !== 'sticky')) {
+      highlightField(null, []);
+      return;
+    }
+    highlightField(
+      ed.field,
+      this.problems.filter((p) => p.id === el.id && !p.cell && p.text === el.text),
+    );
+  }
 
   protected onEditorBlur = (): void => {
     this.commitEditing();
@@ -770,6 +790,7 @@ export abstract class TypingPart extends FramingPart {
     ed.field.removeEventListener('paste', this.onFieldPaste);
     ed.field.removeEventListener('pointerdown', this.onFieldPointer);
     ed.field.remove();
+    highlightField(null, []);
 
     const table = this.scene.byId(ed.id);
     if (table?.type === 'table' && ed.original?.type === 'table') {

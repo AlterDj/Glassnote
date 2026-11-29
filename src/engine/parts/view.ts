@@ -10,6 +10,7 @@ import { rulerZone, settleAngle, snapToEdge, turnRuler } from '../tools/ruler';
 import { isDarkColor, newId, type StrokeElement, type TextElement } from '../types';
 import { activePages, backdropColor, flowOf, type PageSetup } from '../pageSetup';
 import { findMatches } from '../find';
+import { rangeQuads, textOf } from '../textRanges';
 import { unitsOf } from '../groups';
 import { selectionStyle } from '../style';
 import { fitBounds, lerpCamera, panBy, screenToWorld, zoomAt, type Camera } from '../viewport';
@@ -121,6 +122,7 @@ export abstract class ViewPart extends EngineBase {
           hover: this.hover,
           zoomTarget: this.box ? this.box.target : null,
           marks: this.marks,
+          squiggles: this.squiggles.filter((s) => s.id !== this.editing?.id),
           find: this.finding && {
             quads: this.finding.matches.map((m) => m.quads),
             current: this.finding.current,
@@ -215,6 +217,21 @@ export abstract class ViewPart extends EngineBase {
    * almost nothing; it is repainted properly once the view rests for a moment, and at
    * least every so often during a long pan, so the page stays smooth on slow devices.
    */
+  /**
+   * Where the wavy lines under spelling and grammar problems go: only under text still
+   * as it was checked, so a line never sits under words that have changed since.
+   */
+  protected placeSquiggles(): void {
+    this.squiggles = [];
+    for (const problem of this.problems) {
+      const el = this.scene.byId(problem.id);
+      if (!el || textOf(el, problem.cell) !== problem.text) continue;
+      const quads = rangeQuads(el, problem.start, problem.end, canvasMeasure, problem.cell);
+      if (quads.length) this.squiggles.push({ id: el.id, kind: problem.kind, quads, problem });
+    }
+    this.liveDirty = true;
+  }
+
   /** Look for the query again after the note changed, keeping the place in the matches. */
   protected refind(): void {
     const f = this.finding;
@@ -327,6 +344,7 @@ export abstract class ViewPart extends EngineBase {
   protected afterDocChange(): void {
     this.pageCountCache = null;
     this.refind();
+    this.placeSquiggles();
     this.growPages();
     this.sceneDirty = true;
     this.liveDirty = true;
