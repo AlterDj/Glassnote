@@ -1,6 +1,7 @@
 /** Everything the engine keeps track of, and the calls one part makes into another. */
 import type { BlockKind, CalloutIcon, CalloutTone } from '../blocks';
 import type { FindMatch } from '../find';
+import type { TextProblem } from '../engineTypes';
 import { History, Scene, type Patch } from '../history';
 import type { Arbiter } from '../input/arbiter';
 import { type PointerKind } from '../input/arbiter';
@@ -336,6 +337,11 @@ export abstract class EngineBase {
 
   /** Where another device changed this note: outlined over it, never part of it. */
   protected marks: ChangeOutlines | null = null;
+  /** Spelling and grammar problems the checker found, and where their wavy lines go. */
+  protected problems: TextProblem[] = [];
+  protected squiggles: { id: string; kind: 'spelling' | 'grammar'; quads: number[][]; problem: TextProblem }[] = [];
+  /** The problem last tapped, and where on screen, for the interface to offer fixes. */
+  protected spellingTap: { problem: TextProblem; x: number; y: number } | null = null;
   /** Find in the note: what is looked for, where it was found, and which match is shown. */
   protected finding: { query: string; matches: FindMatch[]; current: number } | null = null;
 
