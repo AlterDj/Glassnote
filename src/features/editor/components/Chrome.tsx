@@ -25,6 +25,7 @@ import { TitleName } from './TitleName';
 import { MainMenu, type ChromeSheet } from './MainMenu';
 import { DebugHud } from './DebugHud';
 import { EmptyHint } from './EmptyHint';
+import { FindBar, useFind } from '@/features/find';
 import { PageDock } from './PageDock';
 import { ChromeSheets } from './ChromeSheets';
 import { ChromeOverlays } from './ChromeOverlays';
@@ -208,6 +209,7 @@ export function Chrome({
   useCloseSheets(engine, { setSheet, setMenuOpen, setPropsOpen, roomyRef, pasteAtRef, setPasteAt, setPasteBox });
   useClipboardKeys(engine, pasteAtRef, pasteDataRef);
   useToolKeys(pickToolRef, setShortcuts);
+  const find = useFind();
 
   const propsTitle = panelTitle(selection);
   const showProps = !viewOnly && !!propsTitle && !sheet && !menuOpen && (roomy ? propsPinned : propsOpen);
@@ -331,7 +333,18 @@ export function Chrome({
           setPropsOpen((open) => !open);
         }}
         onHelp={() => setShortcuts(true)}
+        onFind={() => (find.open ? find.close() : find.show())}
+        findOpen={find.open}
       />
+      {find.open && (
+        <FindBar
+          engine={engine}
+          found={state.find}
+          inputRef={find.inputRef}
+          focusTick={find.focusTick}
+          onClose={find.close}
+        />
+      )}
 
       <AnimatePresence>
         {menuOpen && (
