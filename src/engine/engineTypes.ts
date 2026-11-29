@@ -61,6 +61,8 @@ export interface EngineState {
   typing: 'text' | 'sticky' | 'cell' | null;
   /** How many frames the note has. */
   frames: number;
+  /** Find in the note: how many matches, and which one is shown (from 0; -1 for none). */
+  find: { count: number; current: number } | null;
 }
 
 export interface DebugInfo {
