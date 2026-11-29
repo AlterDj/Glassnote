@@ -554,6 +554,86 @@ describe('locking', () => {
   });
 });
 
+describe('picking with any tool', () => {
+  const note = (id: string, cx: number, cy: number, locked?: boolean): SceneElement => ({
+    id,
+    type: 'sticky',
+    text: id,
+    color: '#ffe680',
+    cx,
+    cy,
+    w: 120,
+    h: 120,
+    rotation: 0,
+    ...(locked ? { locked } : {}),
+  });
+  /** A note at 200,200, and what the engine asks of the interface. */
+  const setUp = (locked?: boolean) => {
+    t = makeEngine();
+    const asked: string[] = [];
+    t.engine.onRequest((r) => asked.push(r));
+    t.engine.load([note('n', 200, 200, locked)], { x: 0, y: 0, zoom: 1 });
+    return asked;
+  };
+  const picked = () => t.engine.getState().selection?.count ?? 0;
+
+  it('a mouse click with the pen picks a note and hands over Select; a drag still writes', async () => {
+    const asked = setUp();
+    t.engine.setTool(PEN);
+    t.mouse.tap(200, 200);
+    await t.settle();
+    expect(picked()).toBe(1);
+    expect(asked).toContain('use-lasso');
+    expect(kinds()).toEqual(['sticky']);
+    t.engine.clearSelection();
+    t.mouse.stroke(line(180, 180, 240, 220));
+    await t.settle();
+    expect(kinds()).toEqual(['sticky', 'stroke']);
+  });
+
+  it('a click on a locked page, or a pen tap, still writes', async () => {
+    const asked = setUp(true);
+    t.engine.setTool(PEN);
+    t.mouse.tap(200, 200);
+    await t.settle();
+    expect(asked).not.toContain('use-lasso');
+    t.engine.load([note('n', 200, 200)], { x: 0, y: 0, zoom: 1 });
+    t.pen.tap(200, 200);
+    await t.settle();
+    expect(asked).not.toContain('use-lasso');
+  });
+
+  it('the eraser and the shape tool pick what a click lands on', async () => {
+    const asked = setUp();
+    t.engine.setTool({ type: 'eraser', mode: 'stroke', radius: 14 });
+    t.mouse.tap(200, 200);
+    await t.settle();
+    expect(picked()).toBe(1);
+    t.engine.clearSelection();
+    t.engine.setTool({ type: 'shape', kind: 'rect', color: '#222222', size: 2 });
+    t.pen.tap(200, 200);
+    await t.settle();
+    expect(picked()).toBe(1);
+    expect(asked.filter((r) => r === 'use-lasso')).toHaveLength(2);
+  });
+
+  it('the Text tool types into a note it lands on, rather than stacking a box on it', async () => {
+    setUp();
+    t.engine.setTool({ type: 'text', color: '#222222', fontSize: 22, font: 'sans', weight: 400 });
+    t.mouse.tap(200, 200);
+    await t.settle();
+    expect(t.engine.getState().typing).toBe('sticky');
+    expect(kinds()).toEqual(['sticky']);
+  });
+
+  it('Escape with nothing picked hands over Select', async () => {
+    const asked = setUp();
+    t.engine.setTool(PEN);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(asked).toContain('use-lasso');
+  });
+});
+
 describe('connectors', () => {
   const box = (id: string, cx: number, cy: number): SceneElement => ({
     id,

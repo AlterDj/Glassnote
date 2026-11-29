@@ -360,7 +360,11 @@ export abstract class TouchPart extends WritingPart {
 
     if (this.erasing) {
       this.strokeMove(p);
+      const erased = this.erasing.patches.length > 0;
       this.finishErase(true);
+      if (!erased && this.downKind === 'mouse' && Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) {
+        this.pickOnClick(w.x, w.y);
+      }
       return;
     }
 
@@ -470,6 +474,7 @@ export abstract class TouchPart extends WritingPart {
         this.select([draft.id]);
         this.request('placed');
       } else {
+        if (Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP) this.pickOnClick(w.x, w.y);
         this.requestFrame();
       }
       return;
@@ -488,6 +493,16 @@ export abstract class TouchPart extends WritingPart {
     this.snapped = null;
     this.liveDirty = true;
     if (!live || !builder) {
+      this.requestFrame();
+      return;
+    }
+    // A mouse writes by dragging; a click without one on a note or picture picks it.
+    if (
+      !snapped &&
+      this.downKind === 'mouse' &&
+      Math.hypot(p.x - this.downX, p.y - this.downY) < TAP_SLOP &&
+      this.pickOnClick(w.x, w.y)
+    ) {
       this.requestFrame();
       return;
     }

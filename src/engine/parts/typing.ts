@@ -82,10 +82,12 @@ export abstract class TypingPart extends FramingPart {
     if (this.tickTodoAt(x, y)) return;
 
     const hit = this.topmostAt(x, y);
-    if (hit && hit.type === tool.type && !this.isLocked(hit)) {
+    // Either tool types into a text box or note it lands on, rather than stacking a new one.
+    if (hit && (hit.type === 'text' || hit.type === 'sticky') && !this.isLocked(hit)) {
       this.startEditing(hit, false);
       return;
     }
+    if (hit && hit.type !== 'table' && this.pickOnClick(x, y)) return;
     if (hit && hit.type === 'table' && !this.isLocked(hit) && tool.type === 'text') {
       const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
       if (cell) {
@@ -836,9 +838,11 @@ export abstract class TypingPart extends FramingPart {
       }
     }
     this.lastEvent = 'text';
-    if (ed.isNew && el && this.scene.byId(el.id)) this.selection = [el.id];
+    // Typed with the Text or Note tool: the box stays picked, and Select comes back to hand.
+    const handBack = ed.isNew || this.tool.type === 'text' || this.tool.type === 'sticky';
+    if (handBack && el && this.scene.byId(el.id)) this.selection = [el.id];
     this.refreshFrame();
     this.afterDocChange();
-    if (ed.isNew) this.request('placed');
+    if (handBack) this.request('placed');
   }
 }

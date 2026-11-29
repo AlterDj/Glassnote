@@ -202,6 +202,24 @@ export abstract class SelectingPart extends ViewPart {
     }
   }
 
+  /**
+   * A click with another tool that lands on a note, picture, text box, shape or table:
+   * pick it and hand over Select, so moving it needs no trip to the toolbar. Ink, frames
+   * and locked things (such as PDF pages) are for writing on, so they are left alone.
+   */
+  protected pickOnClick(x: number, y: number): boolean {
+    const hit = this.topmostAt(x, y);
+    if (!hit || hit.type === 'stroke' || hit.type === 'frame' || this.isLocked(hit)) return false;
+    this.lastEvent = 'click to select';
+    if (hit.type === 'table') {
+      const cell = cellAt(hit, layoutTable(hit, canvasMeasure), x, y);
+      if (cell) this.activeCell = { id: hit.id, row: cell[0], col: cell[1] };
+    }
+    this.select(this.pickIds(hit));
+    this.request('use-lasso');
+    return true;
+  }
+
   protected lassoSelect(loop: number[]): void {
     // Locked things are taken too, so they can be unlocked; they just don't move.
     const ids = this.scene.elements.filter((el) => lassoHits(el, loop)).map((el) => el.id);
