@@ -3,6 +3,8 @@
 .editor {
   position: absolute;
   inset: 0;
+  /* Never scrolled, not even to show a caret typed past the edge: the page follows it instead. */
+  overflow: clip;
   color: var(--text);
 }
 
@@ -14,6 +16,7 @@
 .canvas-host {
   position: absolute;
   inset: 0;
+  overflow: clip;
   /* The canvas owns every touch. */
   touch-action: none;
   /* A small dot where the pen or mouse is, ringed so it shows on any paper. */

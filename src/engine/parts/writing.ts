@@ -394,7 +394,7 @@ export abstract class WritingPart extends ZoomWritingPart {
       return;
     }
     // Locked things, such as the pages of a document, are for writing on, not picking up.
-    if (hit.locked) return;
+    if (this.isLocked(hit)) return;
     this.arbiter.abandonStroke();
     this.lastEvent = 'long press';
     this.select([hit.id]);
