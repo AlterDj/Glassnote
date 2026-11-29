@@ -18,6 +18,8 @@ export type {
   StylusConfig,
   LettersConfig,
   TouchReport,
+  TextSpot,
+  TextProblem,
 } from './engineTypes';
 
 /**

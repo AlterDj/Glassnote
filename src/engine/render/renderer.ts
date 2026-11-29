@@ -56,6 +56,10 @@ export interface LiveLayer {
   zoomTarget?: { x: number; y: number; w: number; h: number } | null;
   /** Where another device changed the note; `current` is the one being looked at. */
   marks?: ChangeOutlines | null;
+  /** Wavy lines under spelling (red) and grammar (blue) problems: rectangles round the words. */
+  squiggles?: { kind: 'spelling' | 'grammar'; quads: number[][] }[];
+  /** Found text: each match's rectangles (four corners in world units), and the one shown. */
+  find?: { quads: number[][][]; current: number } | null;
   /** Other people on a live board: what they are drawing right now, and where they point. */
   others?: OtherPerson[];
 }
@@ -270,6 +274,86 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
+  /**
+   * A wavy line along the bottom of each problem's words, as word processors draw them:
+   * red for spelling, blue for grammar, the same size on screen at any zoom.
+   */
+  private drawSquiggles(
+    ctx: CanvasRenderingContext2D,
+    cam: Camera,
+    squiggles: { kind: 'spelling' | 'grammar'; quads: number[][] }[],
+    paperDark: boolean,
+  ): void {
+    const colours = paperDark
+      ? { spelling: 'rgba(255, 105, 97, 0.95)', grammar: 'rgba(100, 160, 255, 0.95)' }
+      : { spelling: 'rgba(214, 40, 40, 0.9)', grammar: 'rgba(37, 99, 235, 0.9)' };
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const s of squiggles) {
+      ctx.strokeStyle = colours[s.kind];
+      ctx.beginPath();
+      for (const q of s.quads) {
+        // From the bottom-left corner to the bottom-right one.
+        const x0 = (q[6] - cam.x) * cam.zoom;
+        const y0 = (q[7] - cam.y) * cam.zoom;
+        const x1 = (q[4] - cam.x) * cam.zoom;
+        const y1 = (q[5] - cam.y) * cam.zoom;
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        if (len < 2) continue;
+        const ux = (x1 - x0) / len;
+        const uy = (y1 - y0) / len;
+        // Sit just under the letters, not at the very bottom of the line's height.
+        const lift = Math.min(6, Math.hypot(q[6] - q[0], q[7] - q[1]) * cam.zoom * 0.12);
+        const bx = x0 + uy * lift;
+        const by = y0 - ux * lift;
+        const wave = 2;
+        const step = 3;
+        ctx.moveTo(bx, by);
+        for (let d = step, k = 1; d <= len; d += step, k++) {
+          const off = k % 2 ? wave : -wave;
+          ctx.lineTo(bx + ux * d - uy * off * 0.5, by + uy * d + ux * off * 0.5);
+        }
+      }
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Found text, lit like a highlighter pen: every match softly, the one being looked at
+   * stronger and outlined, so it stands out among the rest.
+   */
+  private drawFound(
+    ctx: CanvasRenderingContext2D,
+    cam: Camera,
+    find: { quads: number[][][]; current: number },
+    paperDark: boolean,
+  ): void {
+    const soft = paperDark ? 'rgba(255, 214, 10, 0.28)' : 'rgba(255, 200, 0, 0.32)';
+    const strong = paperDark ? 'rgba(255, 159, 10, 0.5)' : 'rgba(255, 149, 0, 0.45)';
+    const edge = paperDark ? 'rgba(255, 179, 64, 1)' : 'rgba(214, 110, 0, 1)';
+    find.quads.forEach((quads, i) => {
+      const now = i === find.current;
+      ctx.beginPath();
+      for (const q of quads) {
+        // A little room round the letters, the same on screen at any zoom.
+        ctx.moveTo((q[0] - cam.x) * cam.zoom - 2, (q[1] - cam.y) * cam.zoom);
+        for (let k = 2; k < q.length; k += 2) {
+          const grow = k === 2 || k === 4 ? 2 : -2;
+          ctx.lineTo((q[k] - cam.x) * cam.zoom + grow, (q[k + 1] - cam.y) * cam.zoom);
+        }
+        ctx.closePath();
+      }
+      ctx.fillStyle = now ? strong : soft;
+      ctx.fill();
+      if (now) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = edge;
+        ctx.stroke();
+      }
+    });
+  }
+
   /** Someone else's pointer: a dot in their colour, with their name beside it. */
   private drawPerson(ctx: CanvasRenderingContext2D, cam: Camera, o: OtherPerson): void {
     const x = (o.at!.x - cam.x) * cam.zoom;
@@ -379,6 +463,8 @@ export class Renderer {
     const line = paperDark ? '#f4f4f6' : '#1b1b1f';
     const halo = paperDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.85)';
 
+    if (layer.squiggles?.length) this.drawSquiggles(ctx, cam, layer.squiggles, paperDark);
+    if (layer.find) this.drawFound(ctx, cam, layer.find, paperDark);
     if (layer.marks) this.drawMarks(ctx, cam, layer.marks, paperDark);
     for (const o of layer.others ?? []) if (o.at) this.drawPerson(ctx, cam, o);
 

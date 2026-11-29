@@ -10,6 +10,7 @@ import { canvasMeasure, layoutText } from './text';
 import type { Paper, SceneElement, ShapeElement, TableElement, TextElement } from './types';
 import { attachTo, sidePoint } from './connectors';
 import { boxBetween, endsOf, routePoints } from './route';
+import { rangeQuads } from './textRanges';
 import { line, makeEngine, type TestEngine } from './test/harness';
 
 let t: TestEngine;
@@ -480,6 +481,65 @@ describe('frames', () => {
     const id = t.elements()[0].id;
     t.engine.renameFrame(id, 'Ideas');
     expect((t.elements()[0] as { name: string }).name).toBe('Ideas');
+  });
+});
+
+describe('find', () => {
+  it('finds typed text, steps round the matches, follows edits and stops', async () => {
+    t = makeEngine();
+    t.engine.insertText('Plan the plan');
+    await t.settle();
+    expect(t.engine.find('PLAN')).toBe(2);
+    expect(t.engine.getState().find).toEqual({ count: 2, current: 0 });
+    t.engine.findGo(1);
+    expect(t.engine.getState().find?.current).toBe(1);
+    t.engine.findGo(2);
+    expect(t.engine.getState().find?.current).toBe(0);
+    t.engine.selectAll();
+    t.engine.deleteSelection();
+    expect(t.engine.getState().find).toEqual({ count: 0, current: -1 });
+    expect(t.engine.find(null)).toBe(0);
+    expect(t.engine.getState().find).toBeNull();
+  });
+});
+
+describe('spelling and grammar', () => {
+  it('a tap on an underlined word offers fixes; a fix is one undo step', async () => {
+    t = makeEngine();
+    const asked: string[] = [];
+    t.engine.onRequest((r) => asked.push(r));
+    const el = t.engine.insertText('teh cat') as TextElement;
+    await t.settle();
+    t.engine.clearSelection();
+    const problem = {
+      id: el.id,
+      text: 'teh cat',
+      start: 0,
+      end: 3,
+      kind: 'spelling' as const,
+      message: 'Did you mean “the”?',
+      suggestions: ['the'],
+    };
+    t.engine.setProblems([problem]);
+    const [q] = rangeQuads(el, 0, 3, canvasMeasure);
+    t.engine.setTool({ type: 'lasso' });
+    t.mouse.tap((q[0] + q[4]) / 2, (q[1] + q[5]) / 2);
+    await t.settle();
+    expect(asked).toContain('spelling');
+    expect(t.engine.spellingTapped()?.problem.start).toBe(0);
+    expect(t.engine.fixProblem(problem, 'the')).toBe(true);
+    expect((t.elements()[0] as TextElement).text).toBe('the cat');
+    // Checked text that has changed since is left alone.
+    expect(t.engine.fixProblem(problem, 'the')).toBe(false);
+    t.engine.undo();
+    expect((t.elements()[0] as TextElement).text).toBe('teh cat');
+  });
+
+  it('lists the typed text for the checker: boxes, notes and table cells', async () => {
+    t = makeEngine();
+    t.engine.insertText('hello');
+    await t.settle();
+    expect(t.engine.typedTexts().map((s) => s.text)).toEqual(['hello']);
   });
 });
 

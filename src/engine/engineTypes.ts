@@ -61,6 +61,8 @@ export interface EngineState {
   typing: 'text' | 'sticky' | 'cell' | null;
   /** How many frames the note has. */
   frames: number;
+  /** Find in the note: how many matches, and which one is shown (from 0; -1 for none). */
+  find: { count: number; current: number } | null;
 }
 
 export interface DebugInfo {
@@ -98,7 +100,26 @@ export type EngineRequest =
   /** A frame's name was double-tapped: rename it (`frameToRename()`, `renameFrame()`). */
   | 'frame-name'
   /** A page's header was tapped: edit it (`headerToEdit()`, `setPageHeader()`). */
-  | 'header-edit';
+  | 'header-edit'
+  /** An underlined spelling or grammar problem was tapped: offer fixes (`spellingTapped()`). */
+  | 'spelling';
+
+/** A stretch of typed text: a text box or note, or one table cell, and what it says now. */
+export interface TextSpot {
+  id: string;
+  cell?: [number, number];
+  text: string;
+}
+
+/** A spelling or grammar problem in typed text, found by the checker outside the engine. */
+export interface TextProblem extends TextSpot {
+  /** Characters [start, end) of `text`, the text as it was checked. */
+  start: number;
+  end: number;
+  kind: 'spelling' | 'grammar';
+  message: string;
+  suggestions: string[];
+}
 
 /** Gestures that can be switched off, for devices whose own gestures get in the way. */
 export interface GestureConfig {

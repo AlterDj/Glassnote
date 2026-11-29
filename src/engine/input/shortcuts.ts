@@ -186,6 +186,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Duplicate', `${MOD} D, or Alt + drag`],
       ['Copy and paste a style', `${MOD} Alt C, V`],
       ['Select all', `${MOD} A`],
+      ['Find in the note', `${MOD} F (again: the browser’s own)`],
       ['Add to the selection', 'Shift + click'],
       ['Delete', 'Delete'],
       ['Nudge', 'Arrows (Shift: further)'],
