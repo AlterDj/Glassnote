@@ -537,6 +537,12 @@ export abstract class InputPart extends TouchPart {
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
 
+    // Escape with nothing picked puts Select back in hand, whatever tool was out.
+    if (e.key === 'Escape' && this.selection.length === 0 && this.tool.type !== 'lasso') {
+      this.request('use-lasso');
+      return;
+    }
+
     if (e.code === 'Space') {
       if (!this.spaceHeld) {
         this.spaceHeld = true;
