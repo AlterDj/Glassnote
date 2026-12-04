@@ -1,4 +1,5 @@
 import { CloseIcon, MoreIcon, PlusIcon, ReceiveIcon, SearchIcon, SortIcon, TutorialIcon } from '@/components/ui/icons';
+import { AccountButton } from '@/features/account';
 import { useSettings } from '@/features/settings';
 import type { Folder } from '@/lib/storage/db';
 import type { LibraryMenu } from '../menu';
@@ -38,6 +39,7 @@ export function LibraryHeader({
           <p>{count === null ? ' ' : count === 1 ? '1 note' : `${count} notes`}</p>
         </div>
         <div className="library__actions glass pill">
+          <AccountButton open={menu?.kind === 'account'} onOpen={() => onMenu({ kind: 'account' })} />
           <button
             type="button"
             className="icon-button"

@@ -1,3 +1,4 @@
+import { AccountSettings } from './AccountSettings';
 import { EffectsSettings } from './EffectsSettings';
 import { GestureSettings } from './GestureSettings';
 import { NewNoteSettings } from './NewNoteSettings';
@@ -9,6 +10,7 @@ import { WritingSettings } from './WritingSettings';
 export function SettingsPanel({ onHandwriting, onTutorial }: { onHandwriting(): void; onTutorial(): void }) {
   return (
     <>
+      <AccountSettings />
       <NewNoteSettings />
       <WritingSettings onHandwriting={onHandwriting} />
       <SpellingSettings />

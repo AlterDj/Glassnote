@@ -66,6 +66,16 @@ export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500
       clearTimeout(timer);
       timer = setTimeout(later, delayMs);
     },
+    /**
+     * Take on the note as it arrived from another device, already saved: it counts as
+     * saved here, so it isn't written (and sent back) again. Where it is looked at stays.
+     */
+    adopt(meta: NoteMeta): void {
+      clearTimeout(timer);
+      current = { ...meta, camera: current.camera };
+      docDirty = false;
+      metaDirty = false;
+    },
     /** The note's details as last known here. */
     meta: (): NoteMeta => current,
     /** Save now; used when the app is hidden or the note is closed. */

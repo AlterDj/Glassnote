@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Engine } from '@/engine/engine';
 import type { Paper } from '@/engine/types';
+import { useOpenNoteSync } from '@/features/account';
 import { clearLive, Guest, Host, liveBoard, stopHosting } from '@/features/live';
 import { createAutosave } from '@/lib/storage/autosave';
 import { backupBlob } from '@/lib/storage/backup';
-import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote } from '@/lib/storage/db';
+import { DEFAULT_TITLE, deleteNote, getAsset, type LoadedNote, type NoteMeta } from '@/lib/storage/db';
 import { writeThumb } from '@/lib/thumbs';
 
 export interface NoteEngineOptions {
@@ -111,6 +112,14 @@ export function useNoteEngine(note: LoadedNote, { temporary, leaveRef }: NoteEng
       clearLive();
     };
   }, [engine, note.meta.id]);
+
+  // Changes made to this note on another device arrive here, in place.
+  const adopt = useCallback((meta: NoteMeta) => {
+    autosaveRef.current?.adopt(meta);
+    setTitle(meta.title);
+  }, []);
+  const paperNow = useCallback(() => autosaveRef.current?.meta().paper ?? note.meta.paper, [note]);
+  useOpenNoteSync(engine, note.meta.id, adopt, paperNow, temporary);
 
   const rename = useCallback((next: string) => {
     const clean = next.trim() || DEFAULT_TITLE;

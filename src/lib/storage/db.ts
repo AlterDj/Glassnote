@@ -72,6 +72,24 @@ function db(): Promise<IDBPDatabase<Schema>> {
   return dbPromise;
 }
 
+/* ── Changes ─────────────────────────────────────────────────────────────── */
+
+type StorageChange = 'notes' | 'folders' | 'prefs';
+const changeListeners = new Set<(what: StorageChange) => void>();
+
+/**
+ * Hear about every change to the stored notes, folders or preferences, made here or by
+ * syncing: the library redraws, and the account's syncer sends what changed.
+ */
+export function onStorageChange(fn: (what: StorageChange) => void): () => void {
+  changeListeners.add(fn);
+  return () => changeListeners.delete(fn);
+}
+
+function changed(what: StorageChange): void {
+  for (const fn of changeListeners) fn(what);
+}
+
 export async function getPref<T>(key: string): Promise<T | null> {
   const row = await (await db()).get('prefs', key);
   return row ? (row.value as T) : null;
@@ -79,6 +97,7 @@ export async function getPref<T>(key: string): Promise<T | null> {
 
 export async function setPref(key: string, value: unknown): Promise<void> {
   await (await db()).put('prefs', { key, value });
+  changed('prefs');
 }
 
 /** Notes written before folders and pins existed lack those fields. */
@@ -93,6 +112,16 @@ export async function listNotes(): Promise<NoteMeta[]> {
     .filter((n) => n.deletedAt === undefined)
     .map(normalise)
     .reverse();
+}
+
+/** Every stored note, those in the trash included, for syncing. */
+export async function listAllNotes(): Promise<NoteMeta[]> {
+  return (await (await db()).getAll('notes')).map(normalise);
+}
+
+/** A note's ink and contents as stored, in the trash or not. */
+export async function loadElements(id: string): Promise<SceneElement[]> {
+  return (await (await db()).get('noteData', id))?.elements ?? [];
 }
 
 /** A new, empty note that has not been written to storage. */
@@ -152,6 +181,7 @@ export async function saveNote(meta: NoteMeta, elements?: SceneElement[]): Promi
   void tx.objectStore('notes').put(meta);
   if (elements) void tx.objectStore('noteData').put({ id: meta.id, elements });
   await tx.done;
+  changed('notes');
 }
 
 /** Change a few fields of a stored note (title, folder, pin) without touching the rest. */
@@ -162,6 +192,7 @@ export async function updateNote(id: string, patch: Partial<Omit<NoteMeta, 'id'>
   const next = normalise({ ...meta, ...patch });
   await tx.store.put(next);
   await tx.done;
+  changed('notes');
   return next;
 }
 
@@ -175,6 +206,7 @@ export async function deleteNote(id: string): Promise<void> {
   void tx.objectStore('thumbs').delete(id);
   await tx.done;
   await dropUnusedAssets(assetIdsIn(data?.elements ?? []));
+  changed('notes');
 }
 
 /** Delete a note in a way that can be undone until the bin is emptied. */
@@ -190,6 +222,7 @@ export async function restoreNote(id: string): Promise<void> {
     await tx.store.put(meta);
   }
   await tx.done;
+  changed('notes');
 }
 
 /** Remove for good every note that was deleted and not brought back. */
@@ -261,7 +294,8 @@ export async function copyNoteAs(
   return meta;
 }
 
-function assetIdsIn(elements: SceneElement[]): Set<string> {
+/** The pictures a note shows, by id. */
+export function assetIdsIn(elements: readonly SceneElement[]): Set<string> {
   const ids = new Set<string>();
   for (const el of elements) if (el.type === 'image') ids.add(el.assetId);
   return ids;
@@ -289,6 +323,7 @@ export async function listFolders(): Promise<Folder[]> {
 export async function createFolder(name: string): Promise<Folder> {
   const folder: Folder = { id: newId(), name, createdAt: Date.now() };
   await (await db()).put('folders', folder);
+  changed('folders');
   return folder;
 }
 
@@ -297,6 +332,7 @@ export async function renameFolder(id: string, name: string): Promise<void> {
   const folder = await tx.store.get(id);
   if (folder) await tx.store.put({ ...folder, name });
   await tx.done;
+  changed('folders');
 }
 
 /** Remove a folder. Its notes are kept and become loose. */
@@ -309,6 +345,14 @@ export async function deleteFolder(id: string): Promise<void> {
     cursor = await cursor.continue();
   }
   await tx.done;
+  changed('folders');
+  changed('notes');
+}
+
+/** Put a folder as it is elsewhere (from syncing), or add it. */
+export async function putFolder(folder: Folder): Promise<void> {
+  await (await db()).put('folders', folder);
+  changed('folders');
 }
 
 /* ── Thumbnails ──────────────────────────────────────────────────────────── */
