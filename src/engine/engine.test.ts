@@ -424,6 +424,22 @@ describe('text, notes and tables', () => {
 describe('pages', () => {
   const pagesPaper = (): Paper => ({ color: '#ffffff', pattern: 'ruled', pages: defaultSetup() });
 
+  it('typing a long line on a page wraps at its right margin, not off the paper', async () => {
+    t = makeEngine();
+    t.engine.load([], undefined, pagesPaper());
+    t.engine.setTool({ type: 'text', color: '#222222', fontSize: 22, font: 'sans', weight: 400 });
+    t.pen.tap(400, 300);
+    await t.settle();
+    const field = t.host.querySelector('[contenteditable]') as HTMLDivElement;
+    field.textContent = 'a long line typed on and on, well past the right edge of the page it was started on';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    const box = t.elements().find((e) => e.type === 'text') as TextElement;
+    const page = t.engine.pageRects()[0];
+    expect(box.width).toBeDefined();
+    expect(box.cx + box.w / 2).toBeLessThanOrEqual(page.maxX);
+    expect(field.style.whiteSpace).toBe('pre-wrap');
+  });
+
   it('a pages note reports its page; pages can be added, moved and deleted', () => {
     t = makeEngine();
     t.engine.load([], undefined, pagesPaper());

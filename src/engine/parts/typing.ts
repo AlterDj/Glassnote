@@ -1,4 +1,5 @@
 /** Text boxes and sticky notes: the field typed into, and how the text is laid out. */
+import { MM, pageIndexAt, pageRect } from '../pageSetup';
 import { caretOverflow, undoScroll } from '../caret';
 import { highlightField } from '../spelling';
 import { boxCorners } from '../geometry';
@@ -56,6 +57,9 @@ import {
 import { STICKY_PRESETS } from '../style';
 import { worldToScreen } from '../viewport';
 import { FramingPart } from './framing';
+
+/** Room kept free at a page's right edge, where typed lines wrap. */
+const PAGE_RIGHT_MARGIN = 12 * MM;
 
 export abstract class TypingPart extends FramingPart {
   // ── Text and sticky notes ───────────────────────────────────────────────────
@@ -625,8 +629,12 @@ export abstract class TypingPart extends FramingPart {
 
     let next: TextElement | StickyElement;
     if (el.type === 'text') {
-      // The box grows down and to the right; its top-left corner stays put.
-      const box = layoutText({ ...el, text, marks, blocks }, canvasMeasure);
+      // The box grows down and to the right; its top-left corner stays put. On a page it
+      // wraps at the page's right margin rather than running off the paper.
+      let width = el.width;
+      const room = width ? null : this.roomOnPage(el);
+      if (room !== null && layoutText({ ...el, text, marks, blocks }, canvasMeasure).w > room) width = room;
+      const box = layoutText({ ...el, text, marks, blocks, width }, canvasMeasure);
       const [left, top] = boxCorners(el)[0];
       const cos = Math.cos(el.rotation);
       const sin = Math.sin(el.rotation);
@@ -635,6 +643,7 @@ export abstract class TypingPart extends FramingPart {
         text,
         marks,
         blocks,
+        ...(width ? { width } : {}),
         w: box.w,
         h: box.h,
         cx: left + (box.w / 2) * cos - (box.h / 2) * sin,
@@ -669,6 +678,19 @@ export abstract class TypingPart extends FramingPart {
       ed.field,
       this.problems.filter((p) => p.id === el.id && !p.cell && p.text === el.text),
     );
+  }
+
+  /**
+   * How wide a text box may grow from its left edge before it reaches the right margin of
+   * the page it starts on; null off the pages, or for a box turned at an angle.
+   */
+  protected roomOnPage(el: TextElement): number | null {
+    const setup = this.pages();
+    if (!setup || el.rotation) return null;
+    const [left, top] = boxCorners(el)[0];
+    const page = pageRect(setup, pageIndexAt(setup, left, top));
+    if (left < page.minX || left > page.maxX || top < page.minY || top > page.maxY) return null;
+    return Math.max(el.fontSize * 2, page.maxX - PAGE_RIGHT_MARGIN - left);
   }
 
   protected onEditorBlur = (): void => {
@@ -729,6 +751,8 @@ export abstract class TypingPart extends FramingPart {
     } else {
       // A little spare width so the caret never forces a wrap (unless it wraps by design).
       s.width = el.width ? `${el.w}px` : `${el.w + el.fontSize}px`;
+      // A box can start wrapping as it is typed (at a page's edge).
+      s.whiteSpace = el.width ? 'pre-wrap' : 'pre';
       s.textAlign = el.align ?? 'left';
       // As tall as its text lays out, even if the box was stored at another height.
       s.height = `${Math.max(el.h, layoutText(el, canvasMeasure).h)}px`;
