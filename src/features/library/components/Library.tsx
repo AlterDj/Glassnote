@@ -1,3 +1,4 @@
+import { AccountSheet } from '@/features/account';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui';
@@ -181,6 +182,11 @@ export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
               fileRef.current?.click();
             }}
           />
+        )}
+        {menu?.kind === 'account' && (
+          <Modal key="account" title="Account" onClose={close}>
+            <AccountSheet />
+          </Modal>
         )}
         {menu?.kind === 'settings' && (
           <Modal key="settings" title="Settings" onClose={close}>

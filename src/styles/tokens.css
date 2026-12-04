@@ -49,6 +49,7 @@
   --illustration-accent: #2358d8; /* The tutorial pictures: finger, pen tip, guides. */
   --spelling-ink: #d62828; /* Spelling problems in typed text. */
   --grammar-ink: #2563eb; /* Grammar problems in typed text. */
+  --sync-ink: #2f9e5b; /* A change on its way to the account. */
   --changed: #e2840a; /* Marks of changes made on another device. */
   --changed-dark: #ffb84d; /* The same over dark glass, and their text there. */
   --changed-text: #b8690a; /* Their text over light glass. */
