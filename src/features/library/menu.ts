@@ -6,6 +6,7 @@ export type LibraryMenu =
   | { kind: 'sort' }
   | { kind: 'more' }
   | { kind: 'settings' }
+  | { kind: 'account' }
   | { kind: 'handwriting' }
   | { kind: 'tutorial' }
   | { kind: 'new-note'; from: DOMRect }
