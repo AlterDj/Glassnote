@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AccountIcon } from '@/components/ui/icons';
-import { signIn, signOut, syncNow, useAccount } from '../session';
+import { removeFromDevice, signIn, signOut, syncNow, useAccount } from '../session';
 import type { SyncStatus } from '../sync/syncer';
 
 /** How syncing stands, in a few words. */
@@ -30,6 +30,7 @@ export function syncLine(sync: SyncStatus | null, now = Date.now()): string {
 export function AccountSheet() {
   const { status, user, sync, message } = useAccount();
   const [, tick] = useState(0);
+  const [sure, setSure] = useState(false);
   // "Synced 3 minutes ago" keeps up while the sheet is open.
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
@@ -87,6 +88,14 @@ export function AccountSheet() {
         </button>
       </div>
       <p className="sheet__note">Signing out stops syncing. Your notes stay on this device.</p>
+      <button
+        type="button"
+        className={`soft-button account__remove${sure ? ' account__remove--sure' : ''}`}
+        onClick={() => (sure ? void removeFromDevice() : setSure(true))}
+        onBlur={() => setSure(false)}
+      >
+        {sure ? 'Sign out and remove them? They stay in your account' : 'Remove this account’s notes from this device'}
+      </button>
     </div>
   );
 }
