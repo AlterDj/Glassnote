@@ -1,0 +1,100 @@
+/* ── Account ────────────────────────────────────────────────────────────── */
+
+.account-button__photo {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* A small dot while a change is on its way, so it's clear syncing is working. */
+.account-button {
+  position: relative;
+}
+
+.account-button[data-sync='syncing']::after {
+  content: '';
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sync-ink);
+  box-shadow: 0 0 0 2px var(--glass-tint-dense);
+}
+
+.account {
+  display: grid;
+  gap: 12px;
+}
+
+.account__lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.account__google {
+  width: 100%;
+}
+
+.account__message {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger-ink);
+}
+
+.surface-dark .account__message {
+  color: var(--danger-ink-dark);
+}
+
+.account__who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account__photo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account__photo--none {
+  display: grid;
+  place-items: center;
+  background: var(--well);
+}
+
+.account__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.account__email {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.account__sync {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--well);
+  font-size: 13px;
+}
+
+.account__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.account__actions > button {
+  flex: 1;
+  height: 44px;
+}

@@ -589,6 +589,14 @@ export const CaretIcon = () => (
 );
 
 /** People: working on a board together. */
+/** One person: an account. */
+export const AccountIcon = () => (
+  <Icon>
+    <circle cx="12" cy="8.6" r="3.6" />
+    <path d="M5 19.5c.9-3.6 3.6-5.7 7-5.7s6.1 2.1 7 5.7" />
+  </Icon>
+);
+
 export const PeopleIcon = () => (
   <Icon>
     <circle cx="9" cy="8.5" r="3.2" />

@@ -1,0 +1,198 @@
+import { create } from 'zustand';
+import type { User } from 'firebase/auth';
+import { accountsAvailable, firebase } from './firebase';
+import type { OpenNote, Syncer, SyncStatus } from './sync/syncer';
+
+/**
+ * The person's account: signing in with Google and out again, and the syncer that runs
+ * while they are signed in. Firebase is only fetched once someone signs in, or was
+ * signed in when the app was last open.
+ */
+
+export interface AccountUser {
+  uid: string;
+  name: string;
+  email: string;
+  photo: string | null;
+}
+
+export type AccountStatus = 'unavailable' | 'signed-out' | 'working' | 'signed-in';
+
+interface AccountState {
+  status: AccountStatus;
+  user: AccountUser | null;
+  sync: SyncStatus | null;
+  /** Something to tell the person, such as why signing in did not work. */
+  message: string | null;
+}
+
+export const useAccount = create<AccountState>(() => ({
+  status: accountsAvailable ? 'signed-out' : 'unavailable',
+  user: null,
+  sync: null,
+  message: null,
+}));
+
+/** Set while signed in, so the next start reconnects without a tap. */
+const SIGNED_IN = 'glassnote.account.signedIn';
+/** Set while a sign-in left the page for Google's, to finish it on return. */
+const REDIRECTING = 'glassnote.account.redirecting';
+
+const flag = {
+  get: (k: string, s: Storage = localStorage) => {
+    try {
+      return s.getItem(k) === '1';
+    } catch {
+      return false;
+    }
+  },
+  set: (k: string, on: boolean, s: Storage = localStorage) => {
+    try {
+      if (on) s.setItem(k, '1');
+      else s.removeItem(k);
+    } catch {
+      // Storage blocked: the person signs in again next time.
+    }
+  },
+};
+
+/** What kind of device this is, to name a copy kept from it: "(from your phone)". */
+export function deviceKind(): string {
+  const touch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua))) return 'tablet';
+  if (touch && /Mobile|iPhone|Android/.test(ua)) return 'phone';
+  return 'computer';
+}
+
+let syncer: Syncer | null = null;
+let open: OpenNote | null = null;
+let connected: Promise<void> | null = null;
+
+/** Tell syncing which note is open in the editor, so changes to it arrive in place. */
+export function syncOpenNote(note: OpenNote | null): () => void {
+  open = note;
+  syncer?.setOpen(note);
+  return () => {
+    if (open === note) {
+      open = null;
+      syncer?.setOpen(null);
+    }
+  };
+}
+
+async function begin(user: User): Promise<void> {
+  const services = await firebase();
+  const [{ Syncer }, { firebaseRemote }, { deviceLocal }] = await Promise.all([
+    import('./sync/syncer'),
+    import('./sync/firebaseRemote'),
+    import('./sync/deviceLocal'),
+  ]);
+  syncer?.stop();
+  syncer = new Syncer(firebaseRemote(services, user.uid), deviceLocal(user.uid), deviceKind(), (sync) =>
+    useAccount.setState({ sync }),
+  );
+  syncer.setOpen(open);
+  syncer.start();
+}
+
+function end(): void {
+  syncer?.stop();
+  syncer = null;
+  useAccount.setState({ sync: null });
+}
+
+/** Load Firebase and follow who is signed in. */
+function connect(): Promise<void> {
+  connected ??= (async () => {
+    const { auth } = await firebase();
+    const { onAuthStateChanged, getRedirectResult } = await import('firebase/auth');
+    if (flag.get(REDIRECTING, sessionStorage)) {
+      flag.set(REDIRECTING, false, sessionStorage);
+      await getRedirectResult(auth).catch((err) => say(err));
+    }
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        flag.set(SIGNED_IN, true);
+        useAccount.setState({
+          status: 'signed-in',
+          user: {
+            uid: user.uid,
+            name: user.displayName ?? '',
+            email: user.email ?? '',
+            photo: user.photoURL,
+          },
+        });
+        void begin(user).catch((err) => say(err));
+      } else {
+        flag.set(SIGNED_IN, false);
+        end();
+        useAccount.setState({ status: 'signed-out', user: null });
+      }
+    });
+  })();
+  return connected;
+}
+
+/** Explain a failed sign-in in plain words. */
+function say(err: unknown): void {
+  const code = (err as { code?: string } | null)?.code ?? '';
+  console.error('Account', err);
+  const message =
+    code === 'auth/network-request-failed'
+      ? "Couldn't reach Google. Check the connection and try again."
+      : code === 'auth/unauthorized-domain'
+        ? "Signing in isn't set up for this address yet."
+        : 'Signing in did not work. Try again in a moment.';
+  useAccount.setState({ message, status: useAccount.getState().user ? 'signed-in' : 'signed-out' });
+}
+
+/** At start: reconnect if signed in last time, or finish a sign-in that left the page. */
+export function startAccount(): void {
+  if (!accountsAvailable) return;
+  if (flag.get(SIGNED_IN) || flag.get(REDIRECTING, sessionStorage)) {
+    useAccount.setState({ status: 'working' });
+    void connect().catch((err) => say(err));
+  }
+}
+
+/** Sign in with Google: a pop-up, or the whole page where pop-ups can't open. */
+export async function signIn(): Promise<void> {
+  useAccount.setState({ status: 'working', message: null });
+  try {
+    await connect();
+    const { auth } = await firebase();
+    const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = await import('firebase/auth');
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        useAccount.setState({ status: 'signed-out' });
+        return;
+      }
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        flag.set(REDIRECTING, true, sessionStorage);
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+      throw err;
+    }
+  } catch (err) {
+    say(err);
+  }
+}
+
+/** Sign out: syncing stops, and every note stays on this device. */
+export async function signOut(): Promise<void> {
+  const { auth } = await firebase();
+  const { signOut: out } = await import('firebase/auth');
+  await out(auth);
+}
+
+/** Sync now: after signing in, or when asked. */
+export function syncNow(): void {
+  void syncer?.run();
+}
