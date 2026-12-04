@@ -15,9 +15,9 @@ In the [Firebase console](https://console.firebase.google.com), open the project
 1. **Build → Authentication → Get started → Sign-in method → Google → Enable.** Pick the
    support email, then **Save**.
 2. **Authentication → Settings → Authorized domains → Add domain**:
-   - `glassnotes.vercel.app` (and any domain of your own);
+   - the site's own address, `glassnotes-ten.vercel.app` (and any domain of your own);
    - to sign in on a branch preview, its address too, such as
-     `glassnotes-git-account-sync-<team>.vercel.app`. Firebase takes no wildcards, so a
+     `glassnotes-git-<branch>-your-team-projects.vercel.app`. Firebase takes no wildcards, so a
      preview whose address isn't listed shows "Signing in isn't set up for this address
      yet".
 
@@ -44,6 +44,10 @@ In the [Firebase console](https://console.firebase.google.com), open the project
    | `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain`          |
    | `VITE_FIREBASE_PROJECT_ID`  | `projectId`           |
    | `VITE_FIREBASE_APP_ID`      | `appId`               |
+
+   Copy each value from the `firebaseConfig` code block itself. Some screens show keys as
+   dots (`AIzaSyBW•••`); a key copied from there has the dots in it, and signing in fails
+   with "This build's Firebase API key isn't right".
 
 3. For development, the same four lines in `.env.local` at the project's root (it stays
    out of git), for example `VITE_FIREBASE_API_KEY=AIza…`.

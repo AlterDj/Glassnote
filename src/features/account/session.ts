@@ -142,8 +142,12 @@ function say(err: unknown): void {
     code === 'auth/network-request-failed'
       ? "Couldn't reach Google. Check the connection and try again."
       : code === 'auth/unauthorized-domain'
-        ? "Signing in isn't set up for this address yet."
-        : 'Signing in did not work. Try again in a moment.';
+        ? `Signing in isn't set up for ${location.hostname} yet: add it to Firebase's authorized domains.`
+        : code.startsWith('auth/api-key') || code === 'auth/invalid-api-key'
+          ? "This build's Firebase API key isn't right: check VITE_FIREBASE_API_KEY."
+          : code === 'auth/operation-not-allowed'
+            ? 'Google sign-in is turned off in the Firebase project.'
+            : `Signing in did not work (${code || 'unknown error'}). Try again in a moment.`;
   useAccount.setState({ message, status: useAccount.getState().user ? 'signed-in' : 'signed-out' });
 }
 
