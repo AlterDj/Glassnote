@@ -192,6 +192,22 @@ export async function signOut(): Promise<void> {
   await out(auth);
 }
 
+/**
+ * Sign out and remove from this device every note and folder that came with the account.
+ * Syncing stops first, so the removal never reaches the account or other devices.
+ */
+export async function removeFromDevice(): Promise<void> {
+  const uid = useAccount.getState().user?.uid;
+  if (!uid) return;
+  end();
+  await signOut();
+  const { deleteFolder, deleteNote, getPref, setPref } = await import('@/lib/storage/db');
+  const state = await getPref<{ notes: Record<string, unknown>; folders: Record<string, unknown> }>(`sync:${uid}`);
+  for (const id of Object.keys(state?.notes ?? {})) await deleteNote(id);
+  for (const id of Object.keys(state?.folders ?? {})) await deleteFolder(id);
+  await setPref(`sync:${uid}`, null);
+}
+
 /** Sync now: after signing in, or when asked. */
 export function syncNow(): void {
   void syncer?.run();
