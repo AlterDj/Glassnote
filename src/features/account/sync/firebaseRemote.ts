@@ -1,18 +1,16 @@
 import { collection, doc, onSnapshot, runTransaction, setDoc, type DocumentData } from 'firebase/firestore';
-import { deleteObject, getBlob, getMetadata, ref, uploadBytes } from 'firebase/storage';
 import { newId, type SceneElement } from '@/engine/types';
 import type { Handwriting } from '@/lib/storage/handwriting';
 import type { Services } from '../firebase';
+import { blobStore } from './blobs';
 import type { FolderDoc, HandwritingDoc, NoteDoc, NoteUpload, Remote } from './types';
 
 /**
- * The account's copy in Firebase. Each person's things live under users/{uid}: details
- * in Firestore (small, so every device hears of changes at once), contents and pictures
- * in Storage (a note full of ink can be bigger than a Firestore document may be).
+ * The account's copy in Firebase, all in Firestore so it runs on the free plan. Each
+ * person's things live under users/{uid}: details as small documents (so every device
+ * hears of changes at once), and contents, pictures and handwriting as files cut into
+ * parts (see blobs.ts), since a note full of ink can be bigger than a document may be.
  */
-
-/** Largest download accepted, so a damaged file can't fill the device. */
-const MAX_BYTES = 200 * 1024 * 1024;
 
 async function gzip(value: unknown): Promise<Blob> {
   const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'));
@@ -24,12 +22,18 @@ async function gunzip<T>(blob: Blob): Promise<T> {
   return JSON.parse(await new Response(stream).text()) as T;
 }
 
-export function firebaseRemote({ db, storage }: Services, uid: string): Remote {
+export function firebaseRemote({ db }: Services, uid: string): Remote {
   const notes = collection(db, 'users', uid, 'notes');
   const folders = collection(db, 'users', uid, 'folders');
   const hwDoc = doc(db, 'users', uid, 'meta', 'handwriting');
-  const file = (path: string) => ref(storage, `users/${uid}/${path}`);
-  const forget = (path: string | undefined) => (path ? deleteObject(file(path)).catch(() => undefined) : undefined);
+  const files = blobStore(db, uid);
+  const forget = (id: string | undefined) => (id ? files.remove(id).catch(() => undefined) : undefined);
+  /** A file that should be there; missing, it is reported rather than read as nothing. */
+  const must = async (id: string) => {
+    const blob = await files.get(id);
+    if (!blob) throw new Error(`Missing from the account: ${id}`);
+    return blob;
+  };
 
   return {
     watch(onNotes, onFolders, onHandwriting, onError) {
@@ -42,15 +46,15 @@ export function firebaseRemote({ db, storage }: Services, uid: string): Remote {
     },
 
     async getContents(path) {
-      return gunzip<SceneElement[]>(await getBlob(file(path), MAX_BYTES));
+      return gunzip<SceneElement[]>(await must(path));
     },
 
     async putNote(upload: NoteUpload, contents, expect) {
       const rev = expect + 1;
       // The contents go first, under a name of their own; the details only point at them
       // once they are safely up.
-      const path = contents ? `notes/${upload.id}/${rev}-${newId()}.json.gz` : undefined;
-      if (path) await uploadBytes(file(path), await gzip(contents), { contentType: 'application/gzip' });
+      const path = contents ? `note-${upload.id}-${rev}-${newId()}` : undefined;
+      if (path) await files.put(path, await gzip(contents));
       const target = doc(notes, upload.id);
       let old: string | undefined;
       const written = await runTransaction(db, async (tx) => {
@@ -82,30 +86,15 @@ export function firebaseRemote({ db, storage }: Services, uid: string): Remote {
       await setDoc(doc(folders, f.id), f);
     },
 
-    async hasAsset(id) {
-      try {
-        await getMetadata(file(`assets/${id}`));
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    hasAsset: (id) => files.has(`asset-${id}`),
 
-    async putAsset(id, blob) {
-      await uploadBytes(file(`assets/${id}`), blob, { contentType: blob.type || 'application/octet-stream' });
-    },
+    putAsset: (id, blob) => files.put(`asset-${id}`, blob),
 
-    async getAsset(id) {
-      try {
-        return await getBlob(file(`assets/${id}`), MAX_BYTES);
-      } catch {
-        return null;
-      }
-    },
+    getAsset: (id) => files.get(`asset-${id}`),
 
     async putHandwriting(h, key, updatedAt) {
-      const path = `handwriting/${updatedAt}-${newId()}.json.gz`;
-      await uploadBytes(file(path), await gzip(h), { contentType: 'application/gzip' });
+      const path = `handwriting-${updatedAt}-${newId()}`;
+      await files.put(path, await gzip(h));
       const before = await runTransaction(db, async (tx) => {
         const now = await tx.get(hwDoc);
         tx.set(hwDoc, { key, updatedAt, data: path } satisfies HandwritingDoc);
@@ -116,7 +105,7 @@ export function firebaseRemote({ db, storage }: Services, uid: string): Remote {
 
     async getHandwriting(d) {
       try {
-        return await gunzip<Handwriting>(await getBlob(file(d.data), MAX_BYTES));
+        return await gunzip<Handwriting>(await must(d.data));
       } catch {
         return null;
       }

@@ -1,7 +1,7 @@
 rules_version = '2';
 
-// Each person's notes, folders and handwriting live under users/{their uid}, and only
-// they, signed in, can read or write them. Nothing else in the database can be reached.
+// Each person's notes, folders, pictures and handwriting live under users/{their uid},
+// and only they, signed in, can read or write them. Nothing else can be reached.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
