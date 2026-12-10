@@ -63,12 +63,18 @@ every note stays usable on its device meanwhile.
 
 ## How it fits together
 
-- Notes stay in each device's own storage, as before; the account keeps a copy. Each
-  person's things live under `users/{uid}`: a note's details in `notes/{id}`, and its
-  contents, pictures and handwriting as files in `blobs/{id}`, cut into parts of 700 KB
-  (`blobs/{id}/parts/{i}`), as a Firestore document holds at most 1 MiB.
-- Changes sync on opening the app, a few seconds after writing pauses, when the
-  connection returns, and as soon as another device saves.
-- A note changed on two devices before they synced is kept twice: the one saved last as
-  the note, the other as "Title (from your phone)".
-- Signing out stops syncing and keeps every note on the device.
+- The account holds the notes; each device keeps a working copy while signed in, so
+  writing never waits for a connection. Each person's things live under `users/{uid}`: a
+  note's details in `notes/{id}`, and its contents, pictures and handwriting as files in
+  `blobs/{id}`, cut into parts of 256 KB (`blobs/{id}/parts/{i}`) that get through on a
+  slow connection too.
+- Changes go out about a second after a note is saved, and at once when the app is hidden
+  or the note is closed. Other devices hear of them straight away, and a note open there
+  changes in place. Coming back to the app or online again asks for anything newer.
+- There is only ever one of each note. Changed on two devices before they synced, it is
+  merged: what either added stays, what either deleted goes, and the later change counts
+  where both changed the same stroke or text box (`src/features/account/sync/merge.ts`).
+- The first sync on a device also folds older copies, such as "Plan (from your phone)",
+  and exact duplicates back into one note (`sync/fold.ts`).
+- Signing out sends the last changes, then takes the account's notes off the device. If
+  some can't be sent it asks first, and those stay. Signing in brings everything back.
