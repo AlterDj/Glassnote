@@ -87,6 +87,9 @@ export function onStorageChange(fn: (what: StorageChange, key?: string) => void)
   return () => changeListeners.delete(fn);
 }
 
+/** Notes were changed by another window of the app on this device. */
+export const changedElsewhere = (): void => changed('notes');
+
 function changed(what: StorageChange, key?: string): void {
   for (const fn of changeListeners) fn(what, key);
 }

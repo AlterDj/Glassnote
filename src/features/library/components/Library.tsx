@@ -1,4 +1,4 @@
-import { AccountSheet } from '@/features/account';
+import { AccountSheet, useArriving } from '@/features/account';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui';
@@ -111,6 +111,7 @@ export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
     await refresh();
   };
 
+  const arriving = useArriving();
   const total = notes?.length ?? 0;
   const menuNote = menu?.kind === 'note' ? notes?.find((n) => n.id === menu.id) : undefined;
   const menuFolder = menu?.kind === 'folder' ? folders.find((f) => f.id === menu.id) : undefined;
@@ -135,6 +136,7 @@ export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
           changed={changed}
           search={search}
           total={total}
+          arriving={arriving}
           onOpen={(id, rect) => onOpen(id, rect)}
           onMenu={(id) => setMenu({ kind: 'note', id })}
         />

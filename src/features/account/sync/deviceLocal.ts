@@ -1,3 +1,4 @@
+import { useHandwriting } from '@/features/handwriting';
 import {
   deleteFolder,
   deleteNote,
@@ -46,7 +47,11 @@ export function deviceLocal(uid: string): Local {
     getAsset,
     putAsset,
     handwriting: loadHandwriting,
-    setHandwriting: saveHandwriting,
+    async setHandwriting(h) {
+      await saveHandwriting(h);
+      // The letters in use follow at once.
+      await useHandwriting.getState().load();
+    },
     state: async () => (await getPref<SyncState>(stateKey(uid))) ?? emptyState(),
     setState: (s) => setPref(stateKey(uid), s),
     prints: (id) => getPref<NotePrints>(printsKey(id)),

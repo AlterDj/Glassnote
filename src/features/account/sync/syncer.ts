@@ -1,6 +1,7 @@
 import { newId, type SceneElement } from '@/engine/types';
 import { assetIdsIn, DEFAULT_TITLE, type Folder, type NoteMeta } from '@/lib/storage/db';
 import type { Handwriting } from '@/lib/storage/handwriting';
+import { findFolds, fold } from './fold';
 import { mergeDetails, mergeElements, noteKey, printsOf, type Prints } from './merge';
 import { fingerprint, stable } from './stable';
 import { TooSlow } from './timing';
@@ -62,6 +63,29 @@ class Stopped extends Error {}
 function connectionLost(err: unknown): boolean {
   const code = (err as { code?: string } | null)?.code;
   return err instanceof TooSlow || err instanceof TypeError || code === 'unavailable' || code === 'deadline-exceeded';
+}
+
+/** Changed here since it was last in step. */
+function dirty(n: NoteMeta, state: SyncState): boolean {
+  const seen = state.notes[n.id];
+  return !seen || n.updatedAt !== seen.updatedAt || noteKey(n) !== seen.key;
+}
+
+/** The blank note a new device starts with, or one thrown away before it was ever sent. */
+async function notWorthSending(n: NoteMeta, state: SyncState, local: Local): Promise<boolean> {
+  if (state.notes[n.id]) return false;
+  if (n.deletedAt) return true;
+  return n.title === DEFAULT_TITLE && (await local.elements(n.id)).length === 0;
+}
+
+/** The notes written here that the account doesn't have yet, by id. */
+export async function unsentNotes(local: Local): Promise<string[]> {
+  const state = await local.state();
+  const out: string[] = [];
+  for (const n of await local.listNotes()) {
+    if (dirty(n, state) && !(await notWorthSending(n, state, local))) out.push(n.id);
+  }
+  return out;
 }
 
 export class Syncer {
@@ -197,16 +221,6 @@ export class Syncer {
     return this.queue;
   }
 
-  /** The notes written here that the account doesn't have yet, by id. */
-  async unsent(): Promise<string[]> {
-    const state = await this.local.state();
-    const out: string[] = [];
-    for (const n of await this.local.listNotes()) {
-      if (this.dirty(n, state) && !(await this.notWorthSending(n, state))) out.push(n.id);
-    }
-    return out;
-  }
-
   private failed(err: unknown): void {
     if (this.stopped || err instanceof Stopped) return;
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -297,18 +311,6 @@ export class Syncer {
 
   // ── Notes ────────────────────────────────────────────────────────────────────
 
-  private dirty(n: NoteMeta, state: SyncState): boolean {
-    const seen = state.notes[n.id];
-    return !seen || n.updatedAt !== seen.updatedAt || noteKey(n) !== seen.key;
-  }
-
-  /** The blank note a new device starts with, or one thrown away before it was ever sent. */
-  private async notWorthSending(n: NoteMeta, state: SyncState): Promise<boolean> {
-    if (state.notes[n.id]) return false;
-    if (n.deletedAt) return true;
-    return n.title === DEFAULT_TITLE && (await this.local.elements(n.id)).length === 0;
-  }
-
   /**
    * Bring in and send every note that changed, the newest first. A note that fails is
    * left for the next round and the others go on, unless the connection itself is gone.
@@ -329,7 +331,7 @@ export class Syncer {
       add(d.id, d.updatedAt ?? 0, () => this.pull(d, state));
     }
     for (const n of here.values()) {
-      if (!this.dirty(n, state) || (await this.notWorthSending(n, state))) continue;
+      if (!dirty(n, state) || (await notWorthSending(n, state, this.local))) continue;
       add(n.id, n.updatedAt, () => this.push(n.id, state));
     }
     const last = (id: string) => (this.trouble.has(id) ? 1 : 0);
@@ -355,7 +357,20 @@ export class Syncer {
     }
     if (failure) return failure;
     await this.forgetDeleted(state);
+    if (!state.folded) await this.foldCopies(state);
     return null;
+  }
+
+  /** Once, with all of the account's notes here: copies go back into their note. */
+  private async foldCopies(state: SyncState): Promise<void> {
+    const folds = await findFolds(this.local);
+    // Never under someone's pen: it waits until that note is closed.
+    if (folds.notes.some((f) => [f.keep, ...f.remove].some((n) => n.id === this.open?.id))) return;
+    this.still();
+    await fold(this.local, folds);
+    state.folded = true;
+    await this.save(state);
+    if (folds.notes.length || folds.folders.length) this.soon(0);
   }
 
   /** Deleted for good here (the trash emptied): it goes from every device. */
@@ -410,7 +425,7 @@ export class Syncer {
 
     let meta = theirs;
     let elements = fetched;
-    if (mine && before && this.dirty(mine, state)) {
+    if (mine && before && dirty(mine, state)) {
       const theirElements = fetched ?? before;
       const later = mine.updatedAt > d.updatedAt;
       const wroteIn = { mine: !seen || mine.updatedAt !== seen.updatedAt, theirs: !!fetched };
@@ -444,7 +459,7 @@ export class Syncer {
   private async pullDeleted(d: NoteDoc, mine: NoteMeta | undefined, state: SyncState): Promise<void> {
     const seen = state.notes[d.id];
     const wroteIn = mine && !mine.deletedAt && mine.updatedAt !== seen?.updatedAt;
-    if (wroteIn && !(await this.notWorthSending(mine, state))) {
+    if (wroteIn && !(await notWorthSending(mine, state, this.local))) {
       state.notes[d.id] = { rev: d.rev, updatedAt: -1, key: '' };
       await this.save(state);
       await this.local.setPrints(d.id, null);
@@ -457,7 +472,7 @@ export class Syncer {
 
   private async push(id: string, state: SyncState): Promise<void> {
     const n = (await this.local.listNotes()).find((m) => m.id === id);
-    if (!n || !this.dirty(n, state)) return;
+    if (!n || !dirty(n, state)) return;
     const seen = state.notes[id];
     const contentsChanged = !seen || n.updatedAt !== seen.updatedAt || !seen.data;
     const elements = contentsChanged ? await this.local.elements(id) : null;
