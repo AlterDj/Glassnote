@@ -75,19 +75,20 @@ function db(): Promise<IDBPDatabase<Schema>> {
 /* ── Changes ─────────────────────────────────────────────────────────────── */
 
 type StorageChange = 'notes' | 'folders' | 'prefs';
-const changeListeners = new Set<(what: StorageChange) => void>();
+const changeListeners = new Set<(what: StorageChange, key?: string) => void>();
 
 /**
  * Hear about every change to the stored notes, folders or preferences, made here or by
- * syncing: the library redraws, and the account's syncer sends what changed.
+ * syncing: the library redraws, and the account's syncer sends what changed. A changed
+ * preference comes with its key.
  */
-export function onStorageChange(fn: (what: StorageChange) => void): () => void {
+export function onStorageChange(fn: (what: StorageChange, key?: string) => void): () => void {
   changeListeners.add(fn);
   return () => changeListeners.delete(fn);
 }
 
-function changed(what: StorageChange): void {
-  for (const fn of changeListeners) fn(what);
+function changed(what: StorageChange, key?: string): void {
+  for (const fn of changeListeners) fn(what, key);
 }
 
 export async function getPref<T>(key: string): Promise<T | null> {
@@ -97,7 +98,18 @@ export async function getPref<T>(key: string): Promise<T | null> {
 
 export async function setPref(key: string, value: unknown): Promise<void> {
   await (await db()).put('prefs', { key, value });
-  changed('prefs');
+  changed('prefs', key);
+}
+
+/** Forget preferences: these, or every one whose key starts with `prefix`. */
+export async function dropPrefs(which: string[] | { prefix: string }): Promise<void> {
+  const tx = (await db()).transaction('prefs', 'readwrite');
+  const keys = Array.isArray(which)
+    ? which
+    : await tx.store.getAllKeys(IDBKeyRange.bound(which.prefix, `${which.prefix}\uffff`));
+  for (const key of keys) void tx.store.delete(key);
+  await tx.done;
+  for (const key of keys) changed('prefs', key);
 }
 
 /** Notes written before folders and pins existed lack those fields. */
@@ -182,6 +194,24 @@ export async function saveNote(meta: NoteMeta, elements?: SceneElement[]): Promi
   if (elements) void tx.objectStore('noteData').put({ id: meta.id, elements });
   await tx.done;
   changed('notes');
+}
+
+/**
+ * Write a note only if the copy here is still the one last looked at: its time of change
+ * then, or null when it was not here. False, and nothing written, when it changed since.
+ */
+export async function replaceNote(meta: NoteMeta, elements: SceneElement[] | undefined, was: number | null) {
+  const tx = (await db()).transaction(['notes', 'noteData'], 'readwrite');
+  const now = await tx.objectStore('notes').get(meta.id);
+  if ((now?.updatedAt ?? null) !== was) {
+    await tx.done;
+    return false;
+  }
+  void tx.objectStore('notes').put(meta);
+  if (elements) void tx.objectStore('noteData').put({ id: meta.id, elements });
+  await tx.done;
+  changed('notes');
+  return true;
 }
 
 /** Change a few fields of a stored note (title, folder, pin) without touching the rest. */
