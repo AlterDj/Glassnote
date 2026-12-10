@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SceneElement, StrokeElement } from '@/engine/types';
 import type { NoteMeta } from '@/lib/storage/db';
 import { MemoryLocal, MemoryRemote } from './memory';
-import { Syncer } from './syncer';
+import { Syncer, unsentNotes } from './syncer';
 
 const stroke = (id: string): StrokeElement => ({
   id,
@@ -223,7 +223,7 @@ describe('a round cut short', () => {
     await p.run();
     await c.run();
     expect(titles(computer)).toHaveLength(5);
-    expect(await p.unsent()).toEqual(['bad']);
+    expect(await unsentNotes(phone)).toEqual(['bad']);
   });
 
   it('once stopped, a round under way deletes nothing from the account', async () => {

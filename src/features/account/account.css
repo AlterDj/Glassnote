@@ -94,19 +94,6 @@
   gap: 8px;
 }
 
-.account__remove {
-  min-height: 40px;
-  font-size: 13px;
-}
-
-.account__remove--sure {
-  color: var(--danger-ink);
-}
-
-.surface-dark .account__remove--sure {
-  color: var(--danger-ink-dark);
-}
-
 .account__actions > button {
   flex: 1;
   height: 44px;
