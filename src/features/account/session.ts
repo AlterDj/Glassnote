@@ -89,9 +89,9 @@ async function begin(user: User): Promise<void> {
     import('./sync/deviceLocal'),
   ]);
   syncer?.stop();
-  syncer = new Syncer(firebaseRemote(services, user.uid), deviceLocal(user.uid), deviceKind(), (sync) =>
-    useAccount.setState({ sync }),
-  );
+  syncer = new Syncer(firebaseRemote(services, user.uid), deviceLocal(user.uid), deviceKind(), {
+    onStatus: (sync) => useAccount.setState({ sync }),
+  });
   syncer.setOpen(open);
   syncer.start();
 }

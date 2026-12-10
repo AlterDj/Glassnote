@@ -1,6 +1,7 @@
 import type { SceneElement } from '@/engine/types';
 import type { Folder, NoteMeta } from '@/lib/storage/db';
 import type { Handwriting } from '@/lib/storage/handwriting';
+import type { Prints } from './merge';
 
 /**
  * What syncing works with: the account's copy in the cloud (`Remote`), and this device's
@@ -22,8 +23,10 @@ export interface NoteDoc {
   deletedAt?: number | null;
   /** Deleted for good: it goes from every device. */
   gone?: boolean;
-  /** What kind of device uploaded it ('phone', 'tablet', 'computer'), for naming kept copies. */
+  /** What kind of device uploaded it: 'phone', 'tablet' or 'computer'. */
   by: string;
+  /** A mark of its own for every upload, so a device knows its own when it meets it again. */
+  stamp?: string;
   /** Where its contents are kept. */
   data?: string;
 }
@@ -53,6 +56,8 @@ export interface Remote {
     onHandwriting: (doc: HandwritingDoc | null) => void,
     onError: (err: unknown) => void,
   ): () => void;
+  /** Reconnect now rather than when the connection next tries, and hear what is new. */
+  wake(): Promise<void>;
   getContents(path: string): Promise<SceneElement[]>;
   /**
    * Upload a note: its contents first (when given), then its details, but only if the
@@ -60,8 +65,8 @@ export interface Remote {
    * another device got there first.
    */
   putNote(doc: NoteUpload, contents: SceneElement[] | null, expect: number): Promise<NoteDoc | null>;
-  /** Delete a note for good, everywhere. */
-  forgetNote(id: string): Promise<void>;
+  /** Delete a note for good, everywhere. Gives the upload number of its tombstone. */
+  forgetNote(id: string): Promise<number>;
   putFolder(doc: FolderDoc): Promise<void>;
   hasAsset(id: string): Promise<boolean>;
   putAsset(id: string, blob: Blob): Promise<void>;
@@ -72,12 +77,24 @@ export interface Remote {
 
 /** What was last synced, per note and folder, so changes on either side can be told apart. */
 export interface SyncState {
-  notes: Record<string, { rev: number; updatedAt: number; key: string; data?: string }>;
+  notes: Record<string, { rev: number; updatedAt: number; key: string; data?: string; stamp?: string }>;
   folders: Record<string, string>;
   /** Pictures known to be in the account. */
   assets: string[];
   /** The handwriting's fingerprint as last synced, here and in the account. */
   handwriting?: { mine?: string; theirs?: string };
+  /** The copies made before notes were merged have been folded back into their notes. */
+  folded?: boolean;
+}
+
+/**
+ * Each element of a note as last in step with the account, to tell what changed since.
+ * `sending` is the same for an upload on its way: it counts once the note's `stamp` is
+ * this one, however the sending ended.
+ */
+export interface NotePrints {
+  base: Prints | null;
+  sending?: { stamp: string; updatedAt: number; key: string; prints: Prints | null };
 }
 
 export const emptyState = (): SyncState => ({ notes: {}, folders: {}, assets: [] });
@@ -85,7 +102,11 @@ export const emptyState = (): SyncState => ({ notes: {}, folders: {}, assets: []
 export interface Local {
   listNotes(): Promise<NoteMeta[]>;
   elements(id: string): Promise<SceneElement[]>;
-  saveNote(meta: NoteMeta, elements?: SceneElement[]): Promise<void>;
+  /**
+   * Write a note if the copy here is still the one changed at `was` (null: not here).
+   * False, with nothing written, when it changed meanwhile.
+   */
+  replaceNote(meta: NoteMeta, elements: SceneElement[] | undefined, was: number | null): Promise<boolean>;
   deleteNote(id: string): Promise<void>;
   listFolders(): Promise<Folder[]>;
   putFolder(f: Folder): Promise<void>;
@@ -96,6 +117,10 @@ export interface Local {
   setHandwriting(h: Handwriting): Promise<void>;
   state(): Promise<SyncState>;
   setState(s: SyncState): Promise<void>;
+  prints(id: string): Promise<NotePrints | null>;
+  setPrints(id: string, prints: NotePrints | null): Promise<void>;
+  /** Do this while no other window of the app on this device is syncing. */
+  alone<T>(work: () => Promise<T>): Promise<T>;
   /** Hear about changes made on this device. */
   onChange(fn: () => void): () => void;
 }
