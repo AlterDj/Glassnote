@@ -6,6 +6,7 @@ import {
   type FolderDoc,
   type HandwritingDoc,
   type Local,
+  type NotePrints,
   type NoteDoc,
   type Remote,
   type SyncState,
@@ -59,6 +60,10 @@ export class MemoryRemote implements Remote {
     };
   }
 
+  async wake(): Promise<void> {
+    if (this.online) this.tell();
+  }
+
   async getContents(path: string): Promise<SceneElement[]> {
     this.check();
     return clone(this.contents.get(path) ?? []);
@@ -80,12 +85,14 @@ export class MemoryRemote implements Remote {
     return clone(next);
   }
 
-  async forgetNote(id: string): Promise<void> {
+  async forgetNote(id: string): Promise<number> {
     this.check();
     const now = this.notes.get(id);
     if (now?.data) this.contents.delete(now.data);
-    this.notes.set(id, { ...(now ?? ({ id } as NoteDoc)), id, rev: (now?.rev ?? 0) + 1, gone: true, data: undefined });
+    const rev = (now?.rev ?? 0) + 1;
+    this.notes.set(id, { id, rev, gone: true } as NoteDoc);
     this.tell();
+    return rev;
   }
 
   async putFolder(doc: FolderDoc): Promise<void> {
@@ -130,6 +137,7 @@ export class MemoryLocal implements Local {
   assets = new Map<string, Blob>();
   hw: Handwriting | null = null;
   saved: SyncState = emptyState();
+  printed = new Map<string, NotePrints>();
   private listeners = new Set<() => void>();
 
   private changed(): void {
@@ -146,6 +154,11 @@ export class MemoryLocal implements Local {
     this.notes.set(meta.id, clone(meta));
     if (elements) this.data.set(meta.id, clone(elements));
     this.changed();
+  }
+  async replaceNote(meta: NoteMeta, elements: SceneElement[] | undefined, was: number | null): Promise<boolean> {
+    if ((this.notes.get(meta.id)?.updatedAt ?? null) !== was) return false;
+    await this.saveNote(meta, elements);
+    return true;
   }
   async deleteNote(id: string): Promise<void> {
     this.notes.delete(id);
@@ -181,6 +194,16 @@ export class MemoryLocal implements Local {
   }
   async setState(s: SyncState): Promise<void> {
     this.saved = clone(s);
+  }
+  async prints(id: string): Promise<NotePrints | null> {
+    return clone(this.printed.get(id) ?? null);
+  }
+  async setPrints(id: string, prints: NotePrints | null): Promise<void> {
+    if (prints) this.printed.set(id, clone(prints));
+    else this.printed.delete(id);
+  }
+  alone<T>(work: () => Promise<T>): Promise<T> {
+    return work();
   }
   onChange(fn: () => void): () => void {
     this.listeners.add(fn);

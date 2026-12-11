@@ -11,13 +11,23 @@ interface NoteGridProps {
   search: string;
   /** How many notes there are in all, to tell an empty library from an empty folder. */
   total: number;
+  /** The account's notes are on their way to this device. */
+  arriving: boolean;
   onOpen(id: string, from: DOMRect): void;
   onMenu(id: string): void;
 }
 
 /** The notes as cards, or what to do when there are none. */
-export function NoteGrid({ shown, thumbs, changed, search, total, onOpen, onMenu }: NoteGridProps) {
+export function NoteGrid({ shown, thumbs, changed, search, total, arriving, onOpen, onMenu }: NoteGridProps) {
   const searching = search.trim() !== '';
+  if (shown !== null && total === 0 && arriving && !searching) {
+    return (
+      <div className="library__empty" role="status">
+        <p className="hint__title">Getting your notes…</p>
+        <p className="hint__body">They are coming from your account, the newest first.</p>
+      </div>
+    );
+  }
   if (shown !== null && shown.length === 0) {
     return (
       <div className="library__empty">
