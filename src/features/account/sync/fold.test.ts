@@ -43,6 +43,15 @@ describe('folding copies into their note', () => {
     expect([...l.folders.keys()]).toEqual(['f1']);
   });
 
+  it('a loose note takes over the folder its copy was filed in', async () => {
+    const l = new MemoryLocal();
+    await l.putFolder({ id: 'f', name: 'German', createdAt: 1 });
+    await l.saveNote(meta('n', 'PPT', 1), [el('a')]);
+    await l.saveNote(meta('c', 'PPT (from your computer)', 2, { folderId: 'f' }), [el('a')]);
+    await fold(l, await findFolds(l));
+    expect([...l.notes.values()]).toEqual([meta('n', 'PPT', 1, { folderId: 'f' })]);
+  });
+
   it('leaves alone what is not a copy', async () => {
     const l = new MemoryLocal();
     await l.saveNote(meta('n', 'Plan', 1), [el('a')]);

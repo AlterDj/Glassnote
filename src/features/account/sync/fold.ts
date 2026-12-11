@@ -89,9 +89,11 @@ export async function findFolds(local: Pick<Local, 'listNotes' | 'elements' | 'l
 /** Fold them. A note changed since it was looked at is left as it is. */
 export async function fold(local: Local, { notes, folders }: Folds): Promise<void> {
   for (const { keep, elements, remove } of notes) {
-    if (elements) {
-      const updatedAt = Math.max(keep.updatedAt, ...remove.map((n) => n.updatedAt)) + 1;
-      if (!(await local.replaceNote({ ...keep, updatedAt }, elements, keep.updatedAt))) continue;
+    // A loose note goes into the folder one of its copies was filed in.
+    const folderId = keep.folderId ?? remove.find((n) => n.folderId)?.folderId ?? null;
+    if (elements || folderId !== keep.folderId) {
+      const updatedAt = elements ? Math.max(keep.updatedAt, ...remove.map((n) => n.updatedAt)) + 1 : keep.updatedAt;
+      if (!(await local.replaceNote({ ...keep, folderId, updatedAt }, elements ?? undefined, keep.updatedAt))) continue;
     }
     const now = new Map((await local.listNotes()).map((n) => [n.id, n.updatedAt]));
     for (const n of remove) if (now.get(n.id) === n.updatedAt) await local.deleteNote(n.id);
