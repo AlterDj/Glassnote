@@ -47,7 +47,8 @@ describe('folding copies into their note', () => {
     const l = new MemoryLocal();
     await l.putFolder({ id: 'f', name: 'German', createdAt: 1 });
     await l.saveNote(meta('n', 'PPT', 1), [el('a')]);
-    await l.saveNote(meta('c', 'PPT (from your computer)', 2, { folderId: 'f' }), [el('a')]);
+    await l.saveNote(meta('c1', 'PPT (from your computer)', 2, { folderId: 'deleted' }), [el('a')]);
+    await l.saveNote(meta('c2', 'PPT (from your computer)', 3, { folderId: 'f' }), [el('a')]);
     await fold(l, await findFolds(l));
     expect([...l.notes.values()]).toEqual([meta('n', 'PPT', 1, { folderId: 'f' })]);
   });
