@@ -351,6 +351,26 @@ describe('text layout', () => {
     expect(big.pad).toBe(28);
   });
 
+  it('text set to fit grows as the note is stretched, and still fits', () => {
+    const k = 1;
+    const plain = fitSticky('Buy milk', STICKY_SIZE, STICKY_SIZE, measure, undefined, { scale: k });
+    const wide = fitSticky('Buy milk', STICKY_SIZE * 3, STICKY_SIZE, measure, undefined, { scale: k });
+    const stretched = fitSticky('Buy milk', STICKY_SIZE * 3, STICKY_SIZE * 2, measure, undefined, { scale: k });
+    expect(plain.fontSize).toBe(22);
+    expect(wide.fontSize).toBe(22);
+    expect(stretched.fontSize).toBe(44);
+    const long = 'word '.repeat(60).trim();
+    const full = fitSticky(long, STICKY_SIZE * 3, STICKY_SIZE * 2, measure, undefined, { scale: k });
+    const small = fitSticky(long, STICKY_SIZE, STICKY_SIZE, measure, undefined, { scale: k });
+    expect(full.fontSize).toBeGreaterThan(small.fontSize);
+    expect(full.layout.h).toBeLessThanOrEqual(STICKY_SIZE * 2 - full.pad * 2);
+  });
+
+  it('a set text size stays that size in a stretched note', () => {
+    const set = fitSticky('Buy milk', STICKY_SIZE * 3, STICKY_SIZE * 2, measure, undefined, { scale: 1, fontSize: 18 });
+    expect(set.fontSize).toBe(18);
+  });
+
   it('sizes a text box to its longest line', () => {
     const box = measureTextBox('hello\nhi', 20, measure);
     expect(box.w).toBe(50);
