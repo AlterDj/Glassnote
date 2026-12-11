@@ -14,8 +14,8 @@ every note on the device it was written on.
   other.
 - **Work together** on a _live board_ that others join with the same kind of code.
 
-There's no account and no server of Glassnote's own. Notes live in the browser's storage (IndexedDB) until they're
-exported or handed off.
+No account is needed: notes live in the browser's storage (IndexedDB) until they're exported or handed off. **Signing in
+with Google** is optional and keeps one library on every device, through Firebase (see `docs/firebase-setup.md`).
 
 ## Stack
 

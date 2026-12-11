@@ -2,6 +2,11 @@ import type { Paper, SceneElement } from '@/engine/types';
 import type { Camera } from '@/engine/viewport';
 import { saveNote, type NoteMeta } from './db';
 
+export interface Unsaved {
+  doc: boolean;
+  meta: boolean;
+}
+
 type Snapshot = () => { elements: SceneElement[]; camera: Camera; paper: Paper };
 
 /**
@@ -16,6 +21,8 @@ export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500
   let timer: ReturnType<typeof setTimeout> | undefined;
   let docDirty = false;
   let metaDirty = false;
+  /** The title was changed here and is not saved yet. */
+  let renamed = false;
   let current = meta;
 
   async function write(): Promise<void> {
@@ -30,6 +37,7 @@ export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500
     };
     docDirty = false;
     metaDirty = false;
+    renamed = false;
     try {
       await saveNote(current, withDoc ? snap.elements : undefined);
     } catch (err) {
@@ -63,18 +71,25 @@ export function createAutosave(meta: NoteMeta, snapshot: Snapshot, delayMs = 500
     update(patch: Partial<Pick<NoteMeta, 'title'>>): void {
       current = { ...current, ...patch };
       metaDirty = true;
+      renamed ||= patch.title !== undefined;
       clearTimeout(timer);
       timer = setTimeout(later, delayMs);
     },
+    /** What changed here and is still waiting to be saved: the drawing, or its details. */
+    unsaved: (): Unsaved => ({ doc: docDirty, meta: metaDirty }),
     /**
      * Take on the note as it arrived from another device, already saved: it counts as
      * saved here, so it isn't written (and sent back) again. Where it is looked at stays.
+     * `unsaved` says that something written here was still waiting when it came, which is
+     * then saved on top of it. Gives the title the note now has.
      */
-    adopt(meta: NoteMeta): void {
+    adopt(meta: NoteMeta, unsaved: Unsaved = { doc: false, meta: false }): string {
       clearTimeout(timer);
-      current = { ...meta, camera: current.camera };
-      docDirty = false;
-      metaDirty = false;
+      current = { ...meta, camera: current.camera, title: renamed ? current.title : meta.title };
+      docDirty = unsaved.doc;
+      metaDirty = unsaved.meta;
+      if (docDirty || metaDirty) timer = setTimeout(later, delayMs);
+      return current.title;
     },
     /** The note's details as last known here. */
     meta: (): NoteMeta => current,
