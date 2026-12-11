@@ -80,7 +80,8 @@ export const STICKY_TEXT_SIZES = [14, 18, 24];
 /**
  * The text of a sticky note laid out inside it: the largest size at which it fits (or the
  * size set), its lines at that size, and the padding. `scale` is the note's own (see
- * `stickyScale`), so stretching a note gives its text more room rather than more size.
+ * `stickyScale`). Set to fit, the text also grows as the note is stretched, by as much as
+ * the note grew both ways; a set size stays that size and gets more room instead.
  */
 export function fitSticky(
   text: string,
@@ -96,12 +97,25 @@ export function fitSticky(
   const innerH = h - pad * 2;
   const lay = (size: number): BlockLayout =>
     layoutBlocks(text, opts.marks, opts.blocks, size, measure, style ?? DEFAULT_TEXT_STYLE, innerW);
-  let fontSize = opts.fontSize ? opts.fontSize * k : STICKY_FONT_MAX * k;
-  let layout = lay(fontSize);
-  while (!opts.fontSize && fontSize > STICKY_FONT_MIN * k && layout.h > innerH) {
-    fontSize -= k;
-    layout = lay(fontSize);
+  if (opts.fontSize) {
+    const layout = lay(opts.fontSize * k);
+    return { fontSize: opts.fontSize * k, lines: layout.lines.map((l) => l.text), rich: layout.lines, layout, pad };
   }
+  const stretched = Math.max(1, Math.min(w, h) / (STICKY_SIZE * k));
+  // The largest size, in steps of the note's scale, whose lines fit inside the note.
+  let low = STICKY_FONT_MIN;
+  let high = Math.max(low, Math.floor(STICKY_FONT_MAX * stretched));
+  let layout = lay(high * k);
+  if (layout.h > innerH) {
+    high--;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (lay(mid * k).h > innerH) high = mid - 1;
+      else low = mid;
+    }
+    layout = lay(low * k);
+  }
+  const fontSize = (layout.h > innerH ? low : high) * k;
   return { fontSize, lines: layout.lines.map((l) => l.text), rich: layout.lines, layout, pad };
 }
 
