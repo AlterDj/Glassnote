@@ -15,7 +15,34 @@ export const firebaseConfig = {
   appId: env.VITE_FIREBASE_APP_ID as string | undefined,
 };
 
-export const accountsAvailable = !!(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
+/**
+ * The one account allowed to sync (VITE_ACCOUNT_OWNER_UID). The Firestore rules are what
+ * enforce it; this only signs anyone else straight back out with a plain reason.
+ */
+export const ownerUid = (env.VITE_ACCOUNT_OWNER_UID as string | undefined) || null;
+
+/**
+ * Syncing is the owner's alone, so the account button only appears on a device opened once
+ * with `?account` in the address, or one already signed in. Everyone else gets the app as it
+ * always was, without an account.
+ */
+const DEVICE = 'glassnote.account.device';
+function accountDevice(): boolean {
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has('account')) {
+      localStorage.setItem(DEVICE, '1');
+      url.searchParams.delete('account');
+      history.replaceState(history.state, '', url);
+    }
+    return localStorage.getItem(DEVICE) === '1' || localStorage.getItem('glassnote.account.signedIn') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export const accountsAvailable =
+  !!(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId) && accountDevice();
 
 export interface Services {
   app: FirebaseApp;

@@ -1,8 +1,9 @@
 # Setting up accounts (Firebase, free plan)
 
-Glassnote works without accounts. Once the Firebase project below exists and its
-settings are in the build, a person can **sign in with Google** and their notes, pictures,
-folders, trash and handwriting stay in step on every device they sign in on.
+Glassnote works without accounts. Syncing is for the site's owner only: once the Firebase
+project below exists and its settings are in the build, the owner can **sign in with Google**
+and their notes, pictures, folders, trash and handwriting stay in step on every device they
+sign in on. Everyone else uses the app on their own device, without an account button.
 
 Everything runs on Firebase's free **Spark** plan: Google sign-in and Firestore only, with
 no Storage, no card and no bill. Every value here is safe to be public: what keeps each
@@ -29,7 +30,10 @@ In the [Firebase console](https://console.firebase.google.com), open the project
    start in **production mode**, and pick a location near you (for example `eur3` for
    Europe, `asia-south1` for India). The location can't be changed later.
 2. **Firestore Database → Rules**: replace what is there with the contents of
-   `firestore.rules` from this repository, then **Publish**.
+   `firestore.rules` from this repository. Replace `OWNER_UID` with your account's uid,
+   from **Authentication → Users → User UID** (sign in once first to get one), then
+   **Publish**. Until then nobody, you included, can sync. The uid stays out of the
+   repository.
 
 ## 3. The settings in the build
 
@@ -44,6 +48,10 @@ In the [Firebase console](https://console.firebase.google.com), open the project
    | `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain`          |
    | `VITE_FIREBASE_PROJECT_ID`  | `projectId`           |
    | `VITE_FIREBASE_APP_ID`      | `appId`               |
+   | `VITE_ACCOUNT_OWNER_UID`    | your uid, as above    |
+
+   The last one only gives anyone else who signs in a plain reason as they're signed back
+   out; the rules are what keep them out.
 
    Copy each value from the `firebaseConfig` code block itself. Some screens show keys as
    dots (`AIzaSyBW•••`); a key copied from there has the dots in it, and signing in fails
@@ -51,7 +59,9 @@ In the [Firebase console](https://console.firebase.google.com), open the project
 
 3. For development, the same four lines in `.env.local` at the project's root (it stays
    out of git), for example `VITE_FIREBASE_API_KEY=AIza…`.
-4. Redeploy. The account button appears in the library's top bar.
+4. Redeploy. The account button is hidden until a device is opened once with `?account`
+   at the end of the address (`glassnotes-ten.vercel.app/?account`). From then on it
+   appears in that device's library top bar.
 
 ## The free plan's limits
 

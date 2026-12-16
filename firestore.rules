@@ -1,11 +1,13 @@
 rules_version = '2';
 
-// Each person's notes, folders, pictures and handwriting live under users/{their uid},
-// and only they, signed in, can read or write them. Nothing else can be reached.
+// Syncing belongs to one account: the site owner's. Put that account's uid (Firebase
+// console → Authentication → Users → User UID) in place of OWNER_UID before publishing.
+// Their notes, folders, pictures and handwriting live under users/{uid}, and only they,
+// signed in, can read or write them. Nothing else can be reached, by anyone.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if request.auth != null && request.auth.uid == uid && uid == 'OWNER_UID';
     }
   }
 }

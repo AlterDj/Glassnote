@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { User } from 'firebase/auth';
-import { accountsAvailable, firebase } from './firebase';
+import { accountsAvailable, firebase, ownerUid } from './firebase';
 import type { SceneElement } from '@/engine/types';
 import { changedElsewhere, getPref, setPref, type NoteMeta } from '@/lib/storage/db';
 import type { OpenNote, Syncer, SyncStatus } from './sync/syncer';
@@ -149,6 +149,12 @@ function connect(): Promise<void> {
       await getRedirectResult(auth).catch((err) => say(err));
     }
     onAuthStateChanged(auth, (user) => {
+      if (user && ownerUid && user.uid !== ownerUid) {
+        leaving = true;
+        useAccount.setState({ message: "Syncing is private to this site's owner. Glassnote works fully without it." });
+        void import('firebase/auth').then((m) => m.signOut(auth));
+        return;
+      }
       if (user) {
         leaving = false;
         flag.set(SIGNED_IN, true);
