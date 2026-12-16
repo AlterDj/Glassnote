@@ -53,6 +53,29 @@ In the [Firebase console](https://console.firebase.google.com), open the project
    out of git), for example `VITE_FIREBASE_API_KEY=AIza…`.
 4. Redeploy. The account button appears in the library's top bar.
 
+## 4. App Check (keeps others out of the project)
+
+The settings above are public, so anyone could use them from a script to sign in and fill the
+free plan's limits. App Check makes Firebase accept only requests from the site itself.
+
+1. **A reCAPTCHA v3 key:** at [reCAPTCHA admin](https://www.google.com/recaptcha/admin/create),
+   choose **Score based (v3)** and add the domain `glassnotes-ten.vercel.app`. To sign in on a
+   branch preview once App Check is enforced, add that preview's address too. `localhost` isn't
+   needed. Keep the **site key** and the **secret key** it shows.
+2. **Firebase console → Build → App Check → Apps → Glassnote web → reCAPTCHA**: paste the
+   secret key, then **Save**.
+3. **Vercel → Environment Variables**, for Production and Preview: `VITE_FIREBASE_APPCHECK_KEY`
+   set to the site key. Redeploy.
+4. **Wait before enforcing.** Under **App Check → APIs**, Cloud Firestore and Authentication
+   show how many requests were verified. Once nearly all are, after a day of use on every
+   device, choose **Enforce** for both. Enforcing earlier blocks devices still on an older
+   version of the app.
+
+For development, add `VITE_FIREBASE_APPCHECK_KEY` to `.env.local` too. The first run prints
+a debug token in the browser console. Register it under **App Check → Apps → ⋮ → Manage debug
+tokens**, and put it in `.env.local` as `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` so it stays the
+same. A debug token lets anything past App Check, so keep it out of git and Vercel.
+
 ## The free plan's limits
 
 Spark allows, per project: **1 GiB stored**, **50,000 reads and 20,000 writes a day**.
