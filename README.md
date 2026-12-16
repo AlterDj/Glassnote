@@ -120,3 +120,10 @@ every part's event handlers exist before the engine starts listening.
 Pushes to `main` deploy on Vercel, and pull requests get preview builds. Handoff and live boards need a real address
 (HTTPS), so test those on a preview. The build uses relative paths (`base: './'`), so `dist/` also works from any
 folder of a static host.
+
+## Copyright
+
+© 2026 AlterDj. All rights reserved.
+
+The code is public so it can be read. It is not open source: no licence is granted to copy, change, distribute or
+reuse any part of it. Pull requests aren't accepted. To report a security problem, see [SECURITY.md](SECURITY.md).
