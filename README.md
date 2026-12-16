@@ -15,7 +15,8 @@ every note on the device it was written on.
 - **Work together** on a _live board_ that others join with the same kind of code.
 
 No account is needed: notes live in the browser's storage (IndexedDB) until they're exported or handed off. **Signing in
-with Google** is optional and keeps one library on every device, through Firebase (see `docs/firebase-setup.md`).
+with Google** is for the site's owner: it keeps one library on every device, through Firebase (see
+`docs/firebase-setup.md`).
 
 ## Stack
 
