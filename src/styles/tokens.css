@@ -47,6 +47,8 @@
   --danger-ink: #d3332b; /* Destructive actions and errors, over light glass. */
   --danger-ink-dark: #ff7a6e; /* The same over dark glass. */
   --illustration-accent: #2358d8; /* The tutorial pictures: finger, pen tip, guides. */
+  --news-ink: #2f6bff; /* What's new: the newest release, its tag and the unseen dot. */
+  --news-glow: rgb(47 107 255 / 0.2); /* The halo round the newest release's dot. */
   --spelling-ink: #d62828; /* Spelling problems in typed text. */
   --grammar-ink: #2563eb; /* Grammar problems in typed text. */
   --sync-ink: #2f9e5b; /* A change on its way to the account. */

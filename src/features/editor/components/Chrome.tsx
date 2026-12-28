@@ -331,6 +331,7 @@ export function Chrome({
         propsTitle={propsTitle}
         propsOpen={propsOpen}
         onPages={() => openSheet('pages')}
+        onWhatsNew={() => setWhatsNew(true)}
         onOptions={() => {
           setSheet(null);
           setPropsOpen((open) => !open);

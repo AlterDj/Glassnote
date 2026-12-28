@@ -100,8 +100,11 @@ export const RELEASES: Release[] = [
   },
 ];
 
-/** A release's date as people read it, such as "28 December 2026". */
-export function releaseDate(date: string): string {
+/** A release's day as people read it, such as "28 December". */
+export function releaseDay(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 }
+
+/** A release's year. */
+export const releaseYear = (date: string): string => date.slice(0, 4);
