@@ -8,6 +8,7 @@ import {
   PagesIcon,
   PaperIcon,
   ShareIcon,
+  SparkleIcon,
   TutorialIcon,
   HandoffIcon,
   PeopleIcon,
@@ -21,7 +22,7 @@ export type ChromeSheet = 'paper' | 'export' | 'import' | 'pages';
 
 /**
  * The main menu (☰): back to the library, the note's paper, bringing things in and
- * sending them out, and the tutorial. It drops from the top left, or rises from the
+ * sending them out, the tutorial and what's new. It drops from the top left, or rises from the
  * bottom left on phones.
  */
 export function MainMenu({
@@ -34,6 +35,7 @@ export function MainMenu({
   onPaper,
   onSheet,
   onTutorial,
+  onWhatsNew,
   onShortcuts,
   onHandoff,
   onInvite,
@@ -48,6 +50,7 @@ export function MainMenu({
   onPaper(paper: Paper): void;
   onSheet(sheet: ChromeSheet): void;
   onTutorial(): void;
+  onWhatsNew(): void;
   /** Where there may be a keyboard. */
   onShortcuts?: () => void;
   /** Hand this note to another device. */
@@ -116,6 +119,7 @@ export function MainMenu({
       <SnapItem />
       {onShortcuts && <MenuItem icon={<KeyboardIcon />} label="Keyboard shortcuts" onClick={onShortcuts} />}
       <MenuItem icon={<TutorialIcon />} label="Tutorial" onClick={onTutorial} />
+      <MenuItem icon={<SparkleIcon />} label="What’s new" onClick={onWhatsNew} />
     </motion.div>
   );
 }
