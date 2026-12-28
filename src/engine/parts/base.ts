@@ -256,6 +256,9 @@ export abstract class EngineBase {
 
   protected editing: Editing | null = null;
 
+  /** The kind of the edit about to land in the field, and what it types, for its undo steps. */
+  protected fieldInput: { kind: string; data: string | null } | null = null;
+
   protected laser: LaserTrail[] = [];
 
   protected laserLive: LaserTrail | null = null;

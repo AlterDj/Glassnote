@@ -379,6 +379,46 @@ describe('text, notes and tables', () => {
     expect(text?.text).toBe('typed here');
   });
 
+  it('Ctrl+Z and Ctrl+Y while typing undo and redo the typing, and the text box follows', async () => {
+    t = makeEngine();
+    t.engine.setTool({ type: 'text', color: '#222222', fontSize: 22, font: 'sans', weight: 400 });
+    t.pen.tap(200, 200);
+    await t.settle();
+    const field = t.host.querySelector('[contenteditable]') as HTMLDivElement;
+    // Each call is one key press: the field's text after it, and the character it typed.
+    const typeIn = async (text: string, data: string) => {
+      field.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data, cancelable: true }));
+      field.textContent = text;
+      field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data, bubbles: true }));
+      await t.settle();
+    };
+    const key = (k: string, shift = false) => {
+      const e = new KeyboardEvent('keydown', {
+        key: k,
+        ctrlKey: true,
+        shiftKey: shift,
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const textNow = () => (t.elements().find((e) => e.type === 'text') as TextElement).text;
+    await typeIn('a', 'a');
+    await typeIn('a ', ' ');
+    await typeIn('a b', 'b');
+    expect(key('z')).toBe(true);
+    expect(field.textContent).toBe('a ');
+    expect(textNow()).toBe('a ');
+    expect(key('y')).toBe(true);
+    expect(textNow()).toBe('a b');
+    key('z');
+    expect(key('z', true)).toBe(true);
+    expect(textNow()).toBe('a b');
+    // The canvas's own undo stays out of it while the field is open.
+    expect(t.engine.getState().typing).toBe('text');
+  });
+
   it('a tap with the sticky tool makes a note', async () => {
     t = makeEngine();
     t.engine.setTool({ type: 'sticky', color: 'yellow', font: 'sans' });

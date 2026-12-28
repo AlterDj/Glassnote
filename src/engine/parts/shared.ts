@@ -1,4 +1,5 @@
 /** The engine's own constants, helper types and small functions, shared by its parts. */
+import type { FieldHistory } from '../fieldHistory';
 import { type Patch } from '../history';
 import { looksLikePen } from '../input/pen';
 import { type LetterLang } from '../letters/recognize';
@@ -109,6 +110,8 @@ export interface Editing {
   cell?: [number, number];
   /** Handwriting in that table as it was, since typing can move it with its rows. */
   inkBefore?: StrokeElement[];
+  /** The field's own undo and redo, while it's open. */
+  history?: FieldHistory;
 }
 
 /** Only active pens report meaningful pressure; touch reports a constant or noise. */

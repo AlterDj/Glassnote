@@ -2,6 +2,7 @@
 import { MM, pageIndexAt, pageRect } from '../pageSetup';
 import { caretOverflow, undoScroll } from '../caret';
 import { highlightField } from '../spelling';
+import { FieldHistory } from '../fieldHistory';
 import { boxCorners } from '../geometry';
 import { emptyTable, setCellText } from '../table/edit';
 import { cellAt, cellRect, cellStyle, layoutTable, toWorld } from '../table/layout';
@@ -289,6 +290,7 @@ export abstract class TypingPart extends FramingPart {
     }
     if (blockField) {
       placeCaret(ta, paragraphs(ta).length - 1, Infinity);
+      this.editing.history = new FieldHistory(ta);
       this.lightField();
       return;
     }
@@ -298,6 +300,7 @@ export abstract class TypingPart extends FramingPart {
     const sel = window.getSelection();
     sel?.removeAllRanges();
     sel?.addRange(range);
+    this.editing.history = new FieldHistory(ta);
   }
 
   /**
@@ -307,6 +310,13 @@ export abstract class TypingPart extends FramingPart {
    */
   protected onFieldKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
+    // Undo and redo are the field's own (see fieldHistory.ts), never the browser's.
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
+      e.preventDefault();
+      this.undoTyping(key === 'y' || e.shiftKey);
+      return;
+    }
     if (this.editing && !this.editing.cell) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -338,6 +348,13 @@ export abstract class TypingPart extends FramingPart {
    * next cell, elsewhere it is Enter.
    */
   protected onFieldBeforeInput = (e: InputEvent): void => {
+    // Undo from the browser's menu, or a phone's shake or keyboard button.
+    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
+      e.preventDefault();
+      this.undoTyping(e.inputType === 'historyRedo');
+      return;
+    }
+    this.fieldInput = { kind: e.inputType, data: e.data };
     const cell = !!this.editing?.cell;
     if (e.inputType === 'insertParagraph' || (!cell && e.inputType === 'insertLineBreak')) {
       e.preventDefault();
@@ -412,7 +429,9 @@ export abstract class TypingPart extends FramingPart {
     sel.removeAllRanges();
     sel.addRange(range);
     if (!document.execCommand?.('delete')) range.deleteContents();
-    setBlock(p, b);
+    // Deleting a paragraph's whole text can leave the browser a new paragraph in its place.
+    const now = p.isConnected ? p : paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    if (now) setBlock(now, b);
     this.onEditorInput();
     this.announceFormat();
     return true;
@@ -608,6 +627,8 @@ export abstract class TypingPart extends FramingPart {
 
   protected onEditorInput = (): void => {
     const ed = this.editing;
+    ed?.history?.record(this.fieldInput?.kind, this.fieldInput?.data);
+    this.fieldInput = null;
     const el = ed && this.scene.byId(ed.id);
     if (ed && el?.type === 'table' && ed.cell) {
       // The row grows or shrinks with its text, and handwriting below moves with it.
@@ -691,6 +712,13 @@ export abstract class TypingPart extends FramingPart {
     const page = pageRect(setup, pageIndexAt(setup, left, top));
     if (left < page.minX || left > page.maxX || top < page.minY || top > page.maxY) return null;
     return Math.max(el.fontSize * 2, page.maxX - PAGE_RIGHT_MARGIN - left);
+  }
+
+  /** Undo (or redo) a step of typing in the open field, and let the text box follow. */
+  protected undoTyping(redo: boolean): void {
+    const history = this.editing?.history;
+    if (!history || !(redo ? history.redo() : history.undo())) return;
+    this.onEditorInput();
   }
 
   protected onEditorBlur = (): void => {
