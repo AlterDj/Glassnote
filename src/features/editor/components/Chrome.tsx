@@ -113,6 +113,7 @@ export function Chrome({
   const [propsOpen, setPropsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [tutorial, setTutorial] = useState(false);
+  const [whatsNew, setWhatsNew] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   /** A mouse or trackpad is about: hints speak of scrolling, not fingers. */
   const finePointer = useMedia('(hover: hover) and (pointer: fine)');
@@ -377,6 +378,10 @@ export function Chrome({
               setMenuOpen(false);
               setTutorial(true);
             }}
+            onWhatsNew={() => {
+              setMenuOpen(false);
+              setWhatsNew(true);
+            }}
             onHandoff={
               onHandoff
                 ? () => {
@@ -560,6 +565,8 @@ export function Chrome({
         setShortcuts={setShortcuts}
         tutorial={tutorial}
         setTutorial={setTutorial}
+        whatsNew={whatsNew}
+        setWhatsNew={setWhatsNew}
       />
 
       <TooltipLayer />

@@ -447,6 +447,14 @@ export const TutorialIcon = () => (
   </Icon>
 );
 
+/** What's new: a sparkle. */
+export const SparkleIcon = () => (
+  <Icon>
+    <path d="M12 3.5c.5 4.2 2.3 6 6.5 6.5-4.2.5-6 2.3-6.5 6.5-.5-4.2-2.3-6-6.5-6.5 4.2-.5 6-2.3 6.5-6.5Z" />
+    <path d="M18.5 15.5c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z" />
+  </Icon>
+);
+
 export const LaserIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />

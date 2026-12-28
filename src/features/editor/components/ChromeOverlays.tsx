@@ -5,6 +5,7 @@ import { HandoffPanel } from '@/features/handoff';
 import { LivePanel } from '@/features/live';
 import { useSettings } from '@/features/settings';
 import { Tutorial } from '@/features/tutorial';
+import { WhatsNew } from '@/features/whatsNew';
 import { Shortcuts } from './Shortcuts';
 
 type Set<T> = Dispatch<SetStateAction<T>>;
@@ -20,9 +21,11 @@ export interface ChromeOverlaysProps {
   setShortcuts: Set<boolean>;
   tutorial: boolean;
   setTutorial: Set<boolean>;
+  whatsNew: boolean;
+  setWhatsNew: Set<boolean>;
 }
 
-/** What opens over the note: the live board, handing off, the shortcuts and the tutorial. */
+/** What opens over the note: the live board, handing off, the shortcuts, the tutorial and what's new. */
 export function ChromeOverlays({
   liveOpen,
   setLiveOpen,
@@ -32,6 +35,8 @@ export function ChromeOverlays({
   setShortcuts,
   tutorial,
   setTutorial,
+  whatsNew,
+  setWhatsNew,
 }: ChromeOverlaysProps) {
   return (
     <>
@@ -77,6 +82,7 @@ export function ChromeOverlays({
           />
         )}
       </AnimatePresence>
+      <AnimatePresence>{whatsNew && <WhatsNew key="whats-new" onClose={() => setWhatsNew(false)} />}</AnimatePresence>
     </>
   );
 }

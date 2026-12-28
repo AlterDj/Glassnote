@@ -9,6 +9,7 @@ export type LibraryMenu =
   | { kind: 'account' }
   | { kind: 'handwriting' }
   | { kind: 'tutorial' }
+  | { kind: 'whats-new' }
   | { kind: 'new-note'; from: DOMRect }
   /** Handing notes to another device: these, or pick them. */
   | { kind: 'handoff'; ids: string[] | null; to?: string }

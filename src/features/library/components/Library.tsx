@@ -9,6 +9,7 @@ import { HandwritingSetup } from '@/features/handwriting';
 import { clearFarewell, JoinPanel, useLive } from '@/features/live';
 import { SettingsPanel, useSettings } from '@/features/settings';
 import { Tutorial } from '@/features/tutorial';
+import { WhatsNew } from '@/features/whatsNew';
 import {
   copyNoteAs,
   createFolder,
@@ -207,6 +208,7 @@ export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
             }}
           />
         )}
+        {menu?.kind === 'whats-new' && <WhatsNew key="whats-new" onClose={() => setMenu({ kind: 'more' })} />}
         {menu?.kind === 'handwriting' && (
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}

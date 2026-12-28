@@ -6,6 +6,7 @@ import {
   ReceiveIcon,
   SaveIcon,
   SettingsIcon,
+  SparkleIcon,
   TutorialIcon,
 } from '@/components/ui/icons';
 import type { Folder } from '@/lib/storage/db';
@@ -19,12 +20,13 @@ interface MoreSheetProps {
   onImport(): void;
 }
 
-/** The library's ⋯ sheet: the tutorial, handoff, backup, import, settings, the folder. */
+/** The library's ⋯ sheet: the tutorial, what's new, handoff, backup, import, settings, the folder. */
 export function MoreSheet({ folder, onMenu, onBackUp, onImport }: MoreSheetProps) {
   return (
     <Modal title="Library" onClose={() => onMenu(null)}>
       <div className="rows">
         <Row icon={<TutorialIcon />} label="Tutorial: what you can do" onPress={() => onMenu({ kind: 'tutorial' })} />
+        <Row icon={<SparkleIcon />} label="What’s new" onPress={() => onMenu({ kind: 'whats-new' })} />
         <Row
           icon={<HandoffIcon />}
           label="Hand off notes to another device"

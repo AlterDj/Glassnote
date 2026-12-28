@@ -10,6 +10,8 @@ The README covers what the app is, the stack and the folder layout. This file ho
 - Lint is **oxlint**, not ESLint. typescript-eslint doesn't support TypeScript 7 (it needs TypeScript below 6.1).
   Its config is in `.oxlintrc.json`, and the React hooks rules are errors.
 - Keep commits small and about one thing. A commit that only reformats goes in `.git-blame-ignore-revs`.
+- A change people can notice gets a line in `src/features/whatsNew/changes.ts`, under the date it goes live, in
+  plain words.
 
 ## Where code goes
 
