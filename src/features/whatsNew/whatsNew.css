@@ -1,27 +1,179 @@
-/* What's new: a release per day, its date over its changes. */
+/* What's new: releases along a line of ink, the newest one lit. */
 .whats-new {
+  gap: 14px;
+}
+
+.whats-new__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 0 6px;
+}
+
+.whats-new__head h2 {
+  position: relative;
+  margin: 0;
+  font-family: 'Caveat Variable', cursive;
+  font-size: 34px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.whats-new__scribble {
+  position: absolute;
+  left: -2px;
+  bottom: -9px;
+  width: 112%;
+  height: 12px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--news-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* The line of ink the releases hang from. */
+.whats-new__list {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin: 0;
+  gap: 6px;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
 
+/* From each dot down to the next; the first release ends the line. */
+.whats-new__release:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 27px;
+  bottom: -19px;
+  left: 13px;
+  border-left: 2px dotted var(--rule);
+}
+
+.whats-new__release {
+  position: relative;
+  padding: 8px 10px 10px 34px;
+  border-radius: var(--radius-tile);
+}
+
+.whats-new__release[data-latest] {
+  background: var(--well);
+}
+
+.whats-new__dot {
+  position: absolute;
+  top: 15px;
+  left: 9px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: 0 0 0 3px var(--glass-tint-dense);
+}
+
+.whats-new__release[data-latest] .whats-new__dot {
+  background: var(--news-ink);
+  box-shadow:
+    0 0 0 3px var(--glass-tint-dense),
+    0 0 0 7px var(--news-glow);
+}
+
 .whats-new__release h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-family: 'Caveat Variable', cursive;
+  font-size: 22px;
   font-weight: 600;
+  line-height: 1.1;
+}
+
+.whats-new__year {
   color: var(--text-muted);
+}
+
+.whats-new__tag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--news-ink);
+  color: #ffffff;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
 }
 
 .whats-new__release ul {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   margin: 0;
-  padding-left: 18px;
-  list-style: disc;
+  padding: 0;
+  list-style: none;
   font-size: 14px;
   line-height: 1.4;
+}
+
+/* Each change gets a short dash of ink, not a bullet. */
+.whats-new__release li {
+  position: relative;
+  padding-left: 14px;
+}
+
+.whats-new__release li::before {
+  content: '';
+  position: absolute;
+  top: 0.68em;
+  left: 0;
+  width: 7px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.45;
+  rotate: -12deg;
+}
+
+.whats-new__foot {
+  margin: 0 0 2px 34px;
+  font-family: 'Caveat Variable', cursive;
+  font-size: 19px;
+  color: var(--text-muted);
+}
+
+/* The button that opens it, with a dot while something is unseen. */
+.whats-new-button {
+  position: relative;
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: var(--radius-pill);
+}
+
+.whats-new-button__dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--news-ink);
+  box-shadow: 0 0 0 2px var(--glass-tint-dense);
+}
+
+/* In the library it sits bottom left, across from New note. */
+.whats-new-fab {
+  position: absolute;
+  left: calc(var(--safe-left) + 18px);
+  bottom: calc(var(--safe-bottom) + 27px);
+}
+
+/* Phones on their side, where New note moves to the corner. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .whats-new-fab {
+    bottom: calc(var(--safe-bottom) + 15px);
+  }
 }

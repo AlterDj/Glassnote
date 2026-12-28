@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RELEASES, releaseDate } from './changes';
+import { RELEASES, releaseDay, releaseYear } from './changes';
 
 describe("what's new", () => {
   it('lists releases newest first, one per day, each with something in it', () => {
@@ -13,6 +13,7 @@ describe("what's new", () => {
   });
 
   it('shows dates the way people read them', () => {
-    expect(releaseDate('2026-12-28')).toBe('28 December 2026');
+    expect(releaseDay('2026-12-28')).toBe('28 December');
+    expect(releaseYear('2026-12-28')).toBe('2026');
   });
 });

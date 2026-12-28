@@ -114,6 +114,8 @@ interface Settings {
   showReadout: boolean;
   /** The tutorial was opened or its invitation put away. */
   tutorialSeen: boolean;
+  /** The date of the newest release in What's new when it was last opened ('' if never). */
+  whatsNewSeen: string;
   /** New notes start as an endless canvas or as pages (class mode), and at what size. */
   newNotes: 'ask' | 'canvas' | 'pages';
   /** A pen pressing less than this (0 to 0.4) counts as lifted. */
@@ -158,6 +160,7 @@ export const useSettings = create<Settings>()(
       effects: 'auto',
       showReadout: false,
       tutorialSeen: false,
+      whatsNewSeen: '',
       newNotes: 'ask',
       penLift: 0.02,
       newPageSize: 'A4',

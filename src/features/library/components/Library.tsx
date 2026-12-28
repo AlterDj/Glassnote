@@ -9,7 +9,7 @@ import { HandwritingSetup } from '@/features/handwriting';
 import { clearFarewell, JoinPanel, useLive } from '@/features/live';
 import { SettingsPanel, useSettings } from '@/features/settings';
 import { Tutorial } from '@/features/tutorial';
-import { WhatsNew } from '@/features/whatsNew';
+import { WhatsNew, WhatsNewButton } from '@/features/whatsNew';
 import {
   copyNoteAs,
   createFolder,
@@ -156,6 +156,8 @@ export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
         New note
       </motion.button>
 
+      <WhatsNewButton className="whats-new-fab" onOpen={() => setMenu({ kind: 'whats-new' })} />
+
       <LibraryToasts deleted={trash.deleted} message={message} onUndo={() => void trash.undo()} />
 
       <input
@@ -208,7 +210,7 @@ export function Library({ onOpen, link, onLink, onOpenLive }: LibraryProps) {
             }}
           />
         )}
-        {menu?.kind === 'whats-new' && <WhatsNew key="whats-new" onClose={() => setMenu({ kind: 'more' })} />}
+        {menu?.kind === 'whats-new' && <WhatsNew key="whats-new" onClose={close} />}
         {menu?.kind === 'handwriting' && (
           <HandwritingSetup key="handwriting" onClose={() => setMenu({ kind: 'settings' })} />
         )}
