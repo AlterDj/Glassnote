@@ -429,7 +429,9 @@ export abstract class TypingPart extends FramingPart {
     sel.removeAllRanges();
     sel.addRange(range);
     if (!document.execCommand?.('delete')) range.deleteContents();
-    setBlock(p, b);
+    // Deleting a paragraph's whole text can leave the browser a new paragraph in its place.
+    const now = p.isConnected ? p : paragraphAt(ed.field, sel.anchorNode, sel.anchorOffset);
+    if (now) setBlock(now, b);
     this.onEditorInput();
     this.announceFormat();
     return true;
